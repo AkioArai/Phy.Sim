@@ -605,7 +605,7 @@ charged:{
     if(Ev.mag>1e-6){
       const fl=Math.min(2.2,0.4+Math.log10(1+Ev.mag)*0.4);
       v.arrow(ctx,p.px,p.py,p.px+Ev.Ex/Ev.mag*fl,p.py+Ev.Ey/Ev.mag*fl,meas);
-      v.label(ctx,`E = ${числоНаСцене(Ev.mag)} В/м`,p.px+Ev.Ex/Ev.mag*fl,p.py+Ev.Ey/Ev.mag*fl,6,0,meas);
+      v.label(ctx,`E = ${numberOnScene(Ev.mag)} В/м`,p.px+Ev.Ex/Ev.mag*fl,p.py+Ev.Ey/Ev.mag*fl,6,0,meas);
     }
     v.label(ctx,'пробу можно перетаскивать',0,-Math.max(p.R*2,10)+0.5,-56,0,ink3);
   }
@@ -697,7 +697,7 @@ capacitor:{
       const n=Math.max(3,Math.round(L*1.4));
       for(let i=0;i<n;i++){ const x=-L+ (i+0.5)*(2*L/n);
         ctx.globalAlpha=.6; v.arrow(ctx,x,half*0.85,x,-half*0.85,ink3); ctx.globalAlpha=1; }
-      v.label(ctx,`E = ${числоНаСцене(c.E)} В/м`,L,0,8,0,ink3);
+      v.label(ctx,`E = ${numberOnScene(c.E)} В/м`,L,0,8,0,ink3);
     }
     // пластины
     ctx.strokeStyle=dang; ctx.lineWidth=v.lw(5);
@@ -835,30 +835,30 @@ resistors:{
      объединяются в один узел. Без этого делитель C₁—провод—C₂ разбирался бы
      как два независимых висячих узла, и каждый уравнение ΣC(φ−φ′)=0 решало бы
      само по себе: оба конденсатора получили бы 0 В вместо 8,16 и 3,84. */
-  зарядить(elsC,phi,извест,elsR){
+  chargeUp(elsC,phi,known,elsR){
     /* Система непересекающихся множеств: точка → её электрический узел.
        Известные узлы не склеиваем — они уже разобраны резистивным расчётом,
        и там у концов резистора потенциалы РАЗНЫЕ (по ним и течёт ток). */
     const par={};
-    const корень=k=>{ if(!(k in par)) par[k]=k; while(par[k]!==k){ par[k]=par[par[k]]; k=par[k]; } return k; };
+    const root=k=>{ if(!(k in par)) par[k]=k; while(par[k]!==k){ par[k]=par[par[k]]; k=par[k]; } return k; };
     for(const e of elsR||[]){
-      if(извест.has(e.a) || извест.has(e.b)) continue;
-      const x=корень(e.a), y=корень(e.b); if(x!==y) par[x]=y;
+      if(known.has(e.a) || known.has(e.b)) continue;
+      const x=root(e.a), y=root(e.b); if(x!==y) par[x]=y;
     }
-    const узел=k=>извест.has(k)?k:корень(k);
+    const node=k=>known.has(k)?k:root(k);
 
-    const неизв=new Map();
+    const unknown=new Map();
     for(const e of elsC) for(const k of [e.a,e.b]){
-      const u=узел(k);
-      if(!извест.has(u) && !неизв.has(u)) неизв.set(u,неизв.size);
+      const u=node(k);
+      if(!known.has(u) && !unknown.has(u)) unknown.set(u,unknown.size);
     }
-    const n=неизв.size;
+    const n=unknown.size;
     if(n){
       const M=Array.from({length:n},()=>new Array(n).fill(0)), b=new Array(n).fill(0);
       for(const e of elsC){
-        const ka=узел(e.a), kb=узел(e.b);
+        const ka=node(e.a), kb=node(e.b);
         if(ka===kb) continue;                      // обе обкладки на одном узле — замкнут
-        const ia=неизв.has(ka)?неизв.get(ka):-1, ib=неизв.has(kb)?неизв.get(kb):-1;
+        const ia=unknown.has(ka)?unknown.get(ka):-1, ib=unknown.has(kb)?unknown.get(kb):-1;
         if(ia>=0) M[ia][ia]+=e.C;
         if(ib>=0) M[ib][ib]+=e.C;
         if(ia>=0&&ib>=0){ M[ia][ib]-=e.C; M[ib][ia]-=e.C; }
@@ -867,13 +867,13 @@ resistors:{
         if(ib>=0&&ia<0) b[ib]+=e.C*(phi[ka]||0);
       }
       const x=this.solveLinear(M,b);
-      for(const [k,i] of неизв) phi[k]=x[i];
+      for(const [k,i] of unknown) phi[k]=x[i];
     }
     /* Найденный потенциал принадлежит всему склеенному узлу, а на схеме это
        несколько точек: пробник и подписи спрашивают потенциал у каждой. */
-    const раздать=k=>{ if(!(k in phi)){ const u=узел(k); if(u in phi) phi[k]=phi[u]; } };
-    for(const e of elsC){ раздать(e.a); раздать(e.b); }
-    for(const e of elsR||[]){ раздать(e.a); раздать(e.b); }
+    const deal=k=>{ if(!(k in phi)){ const u=node(k); if(u in phi) phi[k]=phi[u]; } };
+    for(const e of elsC){ deal(e.a); deal(e.b); }
+    for(const e of elsR||[]){ deal(e.a); deal(e.b); }
 
     let W=0;
     for(const e of elsC){
@@ -1019,7 +1019,7 @@ resistors:{
      Ключом служит полный слепок исходных данных: все параметры из описания и
      все отрезки. Параметры перебираются по самому списку params — так в ключ
      не забудешь добавить новый ползунок, если он когда-нибудь появится. */
-  подпись(p){
+  caption_(p){
     const net=this.netOf(p);
     let s=(net.B?net.B.x+':'+net.B.y:'—')+'|';
     for(const q of this.params) if(q.key) s+=p[q.key]+',';
@@ -1028,13 +1028,13 @@ resistors:{
     return s;
   },
   calc(p){
-    const ключ=this.подпись(p);
-    if(this._ключ===ключ && this._расчёт) return this._расчёт;
-    const res=this.решить(p);
-    this._ключ=ключ; this._расчёт=res;
+    const key_=this.caption_(p);
+    if(this._key===key_ && this._calc) return this._calc;
+    const res=this.solveFor(p);
+    this._key=key_; this._calc=res;
     return res;
   },
-  решить(p){
+  solveFor(p){
     const net=this.netOf(p), els=this.elements(p);
     const kA=this.key(this.A.x,this.A.y);
     const nR=els.filter(e=>e.type==='R').length;
@@ -1058,26 +1058,26 @@ resistors:{
        ёмкостям: U₁/U₂ = C₂/C₁. Ошибка не тонкая — при 47 и 100 мкФ вместо
        8,16 и 3,84 В вышло бы 6 и 6. */
     const elsR=els.filter(e=>e.type!=='C'), elsC=els.filter(e=>e.type==='C');
-    const обход=(набор,старт)=>{
+    const traversal=(preset,startAt)=>{
       const adj={};
-      for(const e of набор){ (adj[e.a]=adj[e.a]||[]).push(e.b); (adj[e.b]=adj[e.b]||[]).push(e.a); }
-      const s=new Set([старт]), q=[старт];
+      for(const e of preset){ (adj[e.a]=adj[e.a]||[]).push(e.b); (adj[e.b]=adj[e.b]||[]).push(e.a); }
+      const s=new Set([startAt]), q=[startAt];
       while(q.length){ const x=q.pop(); for(const y of adj[x]||[]) if(!s.has(y)){ s.add(y); q.push(y); } }
       return s;
     };
-    const seen=обход(elsR,kA);                 // куда дотягивается ток от клеммы A
-    const всё=обход(els,kA);                   // связность с учётом конденсаторов
-    if(!всё.has(kB)) return {status:'open',els,nR};
+    const seen=traversal(elsR,kA);                 // куда дотягивается ток от клеммы A
+    const everything=traversal(els,kA);                   // связность с учётом конденсаторов
+    if(!everything.has(kB)) return {status:'open',els,nR};
     if(!seen.has(kB)){
       /* A и B соединены, но только через конденсатор. Тока нет вовсе, а значит
          нет и падений напряжения: весь остров вокруг A сидит на U, весь остров
          вокруг B — на нуле, промежуточные узлы разберёт ёмкостный расчёт. */
-      const островB=обход(elsR,kB);
+      const islandB=traversal(elsR,kB);
       const phi={};
       for(const k of seen) phi[k]=p.U;
-      for(const k of островB) phi[k]=0;
+      for(const k of islandB) phi[k]=0;
       for(const e of els){ e.I=0; e.dU=0; e.P=0; }
-      const Wc=this.зарядить(elsC,phi,new Set([...seen,...островB]),elsR);
+      const Wc=this.chargeUp(elsC,phi,new Set([...seen,...islandB]),elsR);
       /* Заряд, взятый от источника, — это сумма зарядов тех обкладок, что сидят
          на острове вокруг клеммы A. Отношение Q/U и есть эквивалентная ёмкость
          всей батареи: то же, чем R_экв служит для резисторов. Считать её имеет
@@ -1088,8 +1088,8 @@ resistors:{
         if(seen.has(e.b)) Qa-=e.Q;
       }
       const Ceq=Math.abs(p.U)>1e-12?Qa/p.U:0;
-      return {status:'blocked',els,live:[],nR,nC:elsC.length,phi,seen:всё,Wc,I:0,Req:Infinity,
-              Qa,Ceq,loops:this.контуры(els,всё)};
+      return {status:'blocked',els,live:[],nR,nC:elsC.length,phi,seen:everything,Wc,I:0,Req:Infinity,
+              Qa,Ceq,loops:this.contours(els,everything)};
     }
     const live=elsR.filter(e=>seen.has(e.a)&&seen.has(e.b)&&e.a!==e.b);
 
@@ -1145,11 +1145,11 @@ resistors:{
       e.P =e.I*e.I*e.R;
     }
     // конденсаторы: потенциалы резистивной сети уже известны, достраиваем остальное
-    const Wc=this.зарядить(elsC,phi,new Set(Object.keys(phi)),elsR);
+    const Wc=this.chargeUp(elsC,phi,new Set(Object.keys(phi)),elsR);
     const nC=els.filter(e=>e.type==='C').length;
 
     return {status:'ok',els,live,nR,nC,I,Req,phi,seen,kcl,Psum,Psrc:p.U*I,
-            loops:this.контуры(els,всё),Wc};
+            loops:this.contours(els,everything),Wc};
   },
 
   /* Сколько независимых контуров в собранной цепи — столько уравнений даёт
@@ -1162,10 +1162,10 @@ resistors:{
 
      Считаем по всей связной части схемы, включая конденсаторные ветви: на
      конденсаторе тоже есть напряжение, и в уравнение контура оно входит. */
-  контуры(els,узлы){
-    let рёбер=1;                                    // ветвь источника A→B
-    for(const e of els) if(e.a!==e.b && узлы.has(e.a)) рёбер++;
-    return Math.max(0, рёбер - узлы.size + 1);
+  contours(els,nodesOf){
+    let edgeCount=1;                                    // ветвь источника A→B
+    for(const e of els) if(e.a!==e.b && nodesOf.has(e.a)) edgeCount++;
+    return Math.max(0, edgeCount - nodesOf.size + 1);
   },
 
   /* --- рисование схемы мышью --- */
@@ -1192,9 +1192,9 @@ resistors:{
     const pv=p._preview; p._preview=null;
     if(!pv) return;
     if(Math.abs(pv.x2-pv.x1)+Math.abs(pv.y2-pv.y1)<1) return;
-    const тип = p.tool==='R'?'R' : p.tool==='C'?'C' : 'wire';
+    const type_ = p.tool==='R'?'R' : p.tool==='C'?'C' : 'wire';
     this.netOf(p).segs.push({x1:pv.x1,y1:pv.y1,x2:pv.x2,y2:pv.y2,
-                             type:тип,value:p.Rnew,cap:p.Cnew});
+                             type:type_,value:p.Rnew,cap:p.Cnew});
   },
   /* развилки образуются сами: сегменты, сошедшиеся в одном узле сетки,
      оказываются подключены к одному и тому же потенциалу */
@@ -1253,24 +1253,24 @@ resistors:{
     const deg={}; const bump=k=>deg[k]=(deg[k]||0)+1;
     for(const g of net.segs){ bump(this.key(g.x1,g.y1)); bump(this.key(g.x2,g.y2)); }
     const forks=Object.values(deg).filter(d=>d>=3).length;
-    const конд=c.els?c.els.filter(e=>e.type==='C'):[];
+    const cond=c.els?c.els.filter(e=>e.type==='C'):[];
     const out=[['напряжение источника U',p.U,'В'],
       ['резисторов в схеме',c.nR,''],
-      ['конденсаторов в схеме',конд.length,''],
+      ['конденсаторов в схеме',cond.length,''],
       ['отрезков нарисовано',net.segs.length,''],
       ['развилок (узлов со степенью ≥ 3)',forks,'']];
 
     /* Показания конденсаторов выносим в отдельную часть: они осмысленны и
        тогда, когда ток по цепи вообще не идёт. */
-    const конденсаторы=()=>{
-      for(const e of конд.slice(0,6)){
+    const capacitors=()=>{
+      for(const e of cond.slice(0,6)){
         const i=this.sub(e.idx);
         out.push([`C${i} = ${e.C} мкФ · напряжение U${i}`, Math.abs(e.dU),'В'],
                  [`      заряд Q${i} = C${i}·U${i}`, Math.abs(e.Q),'мкКл'],
                  [`      энергия W${i} = ½C${i}U${i}²`, e.W,'мкДж']);
       }
-      if(конд.length>1) out.push(['запасено всего',c.Wc||0,'мкДж']);
-      if(конд.length) out.push(['ток через конденсаторы',0,'мА — постоянный ток не проходит']);
+      if(cond.length>1) out.push(['запасено всего',c.Wc||0,'мкДж']);
+      if(cond.length) out.push(['ток через конденсаторы',0,'мА — постоянный ток не проходит']);
     };
 
     if(c.status==='noB'){ out.push(['состояние',NaN,'нет вывода B — кнопка «вывод B»']); return out; }
@@ -1282,7 +1282,7 @@ resistors:{
                ['эквивалентное R_экв',Infinity,'Ом'],
                ['потенциал клеммы A',p.U,'В'],
                ['потенциал клеммы B (земля)',0,'В']);
-      конденсаторы();
+      capacitors();
       /* Проверка того же сорта, что баланс мощностей у резисторов: энергия,
          посчитанная по каждому конденсатору отдельно, обязана сойтись с
          ½C_эквU² для всей батареи. */
@@ -1307,7 +1307,7 @@ resistors:{
                [`      падение U${i} = I${i}·R${i}`, Math.abs(e.dU),'В'],
                [`      мощность P${i} = I${i}²·R${i}`, e.P,'Вт']);
     }
-    конденсаторы();
+    capacitors();
     out.push(['независимых контуров (II закон)',c.loops,''],
              ['I закон Кирхгофа: макс. невязка ΣI в узле',c.kcl,'А'],
              ['баланс мощностей: ΣI²R − U·I',c.Psum-c.Psrc,'Вт']);
@@ -1354,7 +1354,7 @@ resistors:{
        и есть весь ответ. Признак заводим один на всю отрисовку — иначе имена
        клемм и их потенциалы разъезжаются по разным условиям и печатаются
        дважды: «A(+) · φ = 12,00 В» и тут же «A (+)». */
-    const сФи = p.phi && (c.status==='ok' || c.status==='blocked');
+    const withPhi = p.phi && (c.status==='ok' || c.status==='blocked');
 
     // ---- узлы сетки, куда можно вести провод
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.globalAlpha=.3;
@@ -1412,7 +1412,7 @@ resistors:{
        наоборот тому, что он делает с постоянным током. */
     for(const e of c.els.filter(e=>e.type==='C')){
       const cx=(e.x1+e.x2)/2, cy=(e.y1+e.y2)/2, horiz=e.y1===e.y2;
-      const зазор=0.17, пласт=0.42;
+      const gap=0.17, layer=0.42;
       ctx.strokeStyle=v.c('--canvas'); ctx.lineWidth=v.lw(4);
       ctx.beginPath();
       if(horiz){ ctx.moveTo(cx-0.3,cy); ctx.lineTo(cx+0.3,cy); }
@@ -1421,11 +1421,11 @@ resistors:{
       ctx.strokeStyle=sec; ctx.lineWidth=v.lw(2.6);
       ctx.beginPath();
       if(horiz){
-        ctx.moveTo(cx-зазор,cy-пласт); ctx.lineTo(cx-зазор,cy+пласт);
-        ctx.moveTo(cx+зазор,cy-пласт); ctx.lineTo(cx+зазор,cy+пласт);
+        ctx.moveTo(cx-gap,cy-layer); ctx.lineTo(cx-gap,cy+layer);
+        ctx.moveTo(cx+gap,cy-layer); ctx.lineTo(cx+gap,cy+layer);
       } else {
-        ctx.moveTo(cx-пласт,cy-зазор); ctx.lineTo(cx+пласт,cy-зазор);
-        ctx.moveTo(cx-пласт,cy+зазор); ctx.lineTo(cx+пласт,cy+зазор);
+        ctx.moveTo(cx-layer,cy-gap); ctx.lineTo(cx+layer,cy-gap);
+        ctx.moveTo(cx-layer,cy+gap); ctx.lineTo(cx+layer,cy+gap);
       }
       ctx.stroke();
       if(p.values){
@@ -1472,7 +1472,7 @@ resistors:{
        это один и тот же электрический узел с одним потенциалом: подписываем
        его один раз, иначе «φ = 12,00 В» дублируется через каждую клетку и
        подписи наезжают друг на друга. */
-    if(сФи){
+    if(withPhi){
       const par={};
       const find=k=>{ if(!(k in par)) par[k]=k; while(par[k]!==k){ par[k]=par[par[k]]; k=par[k]; } return k; };
       const uni=(a,b)=>{ const x=find(a),y=find(b); if(x!==y) par[x]=y; };
@@ -1526,7 +1526,7 @@ resistors:{
     }
 
     // ---- имена клемм: отдельной подписью только когда потенциалы выключены
-    if(!сФи){
+    if(!withPhi){
       v.label(ctx,'A (+)',this.A.x,this.A.y,mid('A (+)'),-17,dang);
       if(net.B) v.label(ctx,'B (−, земля)',net.B.x,net.B.y,mid('B (−, земля)'),-17,sec);
     }
@@ -1543,7 +1543,7 @@ resistors:{
     else st=`R_экв = ${c.Req.toFixed(2)} Ом · I = ${(c.I*1000).toFixed(2)} мА · P = ${c.Psrc.toFixed(3)} Вт`;
     v.label(ctx,st,0,5.1,mid(st),0,col);
     if(c.status==='ok'){
-      const t=`ΣI в узле = ${числоНаСцене(c.kcl)} А · независимых контуров: ${c.loops}`;
+      const t=`ΣI в узле = ${numberOnScene(c.kcl)} А · независимых контуров: ${c.loops}`;
       v.label(ctx,t,0,5.1,mid(t),14,ink3);
     }
     const hint='ЛКМ от узла — вести провод · ПКМ — инструменты · Ctrl+Z — отменить отрезок';

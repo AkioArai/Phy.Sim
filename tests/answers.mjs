@@ -72,9 +72,9 @@ const report = await page.evaluate(({ SAMPLES, READOUT_TOL }) => {
   for (const t of ALL) for (const [i, pr] of (t.problems || []).entries())
     problems.push({ topic: t.id, idx: i, pr });
 
-  const issues = { пустые:[], нетСимуляции:[], падают:[], неЧисло:[],
-                   всегдаNaN:[], сЭкрана:[], сЭкранаУр1:[], чужойКлюч:[], мёртваяВетка:[],
-                   единицы:[], постоянные:[], безОтвета:[] };
+  const issues = { emptyOnes:[], noSimulation:[], fall:[], nonNumber:[],
+                   alwaysNaN:[], fromScreen:[], fromScreenL1:[], foreignKey:[], deadBranch:[],
+                   unitsOf:[], constants:[], noAnswer:[] };
 
   // случайный набор параметров в объявленных границах
   const sample = def => {
@@ -100,64 +100,64 @@ const report = await page.evaluate(({ SAMPLES, READOUT_TOL }) => {
   };
 
   for (const { topic, idx, pr } of problems) {
-    const где = `${topic}#${idx + 1}`;
+    const where = `${topic}#${idx + 1}`;
 
     /* unit:'' — законно: у безразмерного коэффициента единицы нет. Требуем
        только, чтобы поле было строкой, а не забытым undefined. */
-    if (!pr.statement || typeof pr.unit !== 'string' || !pr.level) { issues.пустые.push(где); continue; }
+    if (!pr.statement || typeof pr.unit !== 'string' || !pr.level) { issues.emptyOnes.push(where); continue; }
     const def = SIMS[pr.sim];
-    if (!def) { issues.нетСимуляции.push(`${где} → ${pr.sim}`); continue; }
-    if (typeof pr.answer !== 'function') { issues.пустые.push(где + ' (нет answer)'); continue; }
+    if (!def) { issues.noSimulation.push(`${where} → ${pr.sim}`); continue; }
+    if (typeof pr.answer !== 'function') { issues.emptyOnes.push(where + ' (нет answer)'); continue; }
 
-    const значения = [];
-    let упал = null, неЧисло = false, неопределённых = 0;
+    const valuesOf = [];
+    let fell = null, nonNumber = false, undefinedCount = 0;
 
-    const наборы = [defaults(def)];
+    const presets_ = [defaults(def)];
     /* 9.2: у задачи может быть свой набор условия (pr.setup) — его собирает
        кнопка «Собрать в модели». Это самый законный набор из всех: на нём
        задача и должна решаться, поэтому он идёт сразу после умолчаний. */
-    if (pr.setup) наборы.push(Object.assign(defaults(def), pr.setup));
-    for (let k = 0; k < SAMPLES; k++) наборы.push(sample(def));
+    if (pr.setup) presets_.push(Object.assign(defaults(def), pr.setup));
+    for (let k = 0; k < SAMPLES; k++) presets_.push(sample(def));
 
-    for (const p of наборы) {
+    for (const p of presets_) {
       let v;
       try { v = pr.answer(p); }
-      catch (e) { упал = e.message; break; }
-      if (typeof v !== 'number') { неЧисло = true; break; }
+      catch (e) { fell = e.message; break; }
+      if (typeof v !== 'number') { nonNumber = true; break; }
       // NaN и ±Infinity — законные ответы «события не будет» и «бесконечно»;
       // приложение показывает и то, и другое прочерком
-      if (Number.isFinite(v)) значения.push(v); else неопределённых++;
+      if (Number.isFinite(v)) valuesOf.push(v); else undefinedCount++;
     }
 
-    if (упал)      { issues.падают.push(`${где}: ${упал}`); continue; }
-    if (неЧисло)   { issues.неЧисло.push(где); continue; }
-    if (!значения.length) { issues.всегдаNaN.push(где); continue; }
-    if (неопределённых)
-      issues.безОтвета.push(`${где}: прочерк на ${неопределённых} из ${наборы.length} наборов`);
+    if (fell)      { issues.fall.push(`${where}: ${fell}`); continue; }
+    if (nonNumber)   { issues.nonNumber.push(where); continue; }
+    if (!valuesOf.length) { issues.alwaysNaN.push(where); continue; }
+    if (undefinedCount)
+      issues.noAnswer.push(`${where}: прочерк на ${undefinedCount} из ${presets_.length} наборов`);
 
     /* Читает ли answer параметр, которого у симуляции нет? Такой ключ даёт
        undefined, и формула тихо считает мусор. Ловушка Proxy показывает
        ровно те обращения, что были. */
-    const объявлены = new Set(def.params.filter(q => q.type !== 'group').map(q => q.key));
-    const прочитаны = new Set();
+    const declared = new Set(def.params.filter(q => q.type !== 'group').map(q => q.key));
+    const read = new Set();
     try {
       pr.answer(new Proxy(defaults(def), {
-        get(t, k) { if (typeof k === 'string') прочитаны.add(k); return t[k]; } }));
+        get(t, k) { if (typeof k === 'string') read.add(k); return t[k]; } }));
     } catch (_) {}
-    const чужие = [...прочитаны].filter(k => !объявлены.has(k) &&
+    const foreign = [...read].filter(k => !declared.has(k) &&
       !['toString','valueOf','then','constructor'].includes(k));
-    if (чужие.length) issues.чужойКлюч.push(`${где}: ${чужие.join(', ')}`);
+    if (foreign.length) issues.foreignKey.push(`${where}: ${foreign.join(', ')}`);
 
     /* МЁРТВАЯ ВЕТКА. Ответ сравнивает параметр-переключатель со строкой, которой
        нет среди его значений: ветка недостижима, и для соответствующего варианта
        выдаётся ответ от другого. Так задача про линзу считала рассеивающую
        собирающей, потому что в симуляции значение 'div', а в ответе 'diverging'. */
     {
-      const разрешено = new Set();
-      for (const q of def.params || []) for (const o of q.options || []) разрешено.add(o.v);
+      const permitted = new Set();
+      for (const q of def.params || []) for (const o of q.options || []) permitted.add(o.v);
       const src = pr.answer.toString();
       for (const m of new Set([...src.matchAll(/(['"])([A-Za-z][A-Za-z0-9_]*)\1/g)].map(x => x[2])))
-        if (!разрешено.has(m)) issues.мёртваяВетка.push(`${где}: сравнение с «${m}», а у симуляции значения [${[...разрешено].join(', ')}]`);
+        if (!permitted.has(m)) issues.deadBranch.push(`${where}: сравнение с «${m}», а у симуляции значения [${[...permitted].join(', ')}]`);
     }
 
     /* ЕДИНИЦЫ. Если ответ пропорционален ровно одному параметру с коэффициентом-
@@ -167,27 +167,27 @@ const report = await page.evaluate(({ SAMPLES, READOUT_TOL }) => {
        «мс» у τ = RC и «см» вместо «м» у линзы. */
     {
       const def0 = defaults(def);
-      const единицы = {};
-      for (const q of def.params) if (q.type !== 'group') единицы[q.key] = q.unit || '';
-      const свои = [...прочитаны].filter(k => объявлены.has(k) && typeof def0[k] === 'number');
-      if (свои.length === 1) {
-        const k = свои[0];
+      const unitsOf = {};
+      for (const q of def.params) if (q.type !== 'group') unitsOf[q.key] = q.unit || '';
+      const own = [...read].filter(k => declared.has(k) && typeof def0[k] === 'number');
+      if (own.length === 1) {
+        const k = own[0];
         try {
           const a = pr.answer(def0);
           const p2 = { ...def0 }; p2[k] = def0[k] * 2;
           const bq = pr.answer(p2);
           if (Number.isFinite(a) && Number.isFinite(bq) && a !== 0 && Math.abs(bq / a - 2) < 1e-9) {
-            const ед = единицы[k] || '—';
-            if (ед !== (pr.unit || '—'))
-              issues.единицы.push(`${где}: ответ = ${(a / def0[k]).toPrecision(4)} · ${k} [${ед}], а единица задачи «${pr.unit}»`);
+            const unitOf_ = unitsOf[k] || '—';
+            if (unitOf_ !== (pr.unit || '—'))
+              issues.unitsOf.push(`${where}: ответ = ${(a / def0[k]).toPrecision(4)} · ${k} [${unitOf_}], а единица задачи «${pr.unit}»`);
           }
         } catch (_) {}
       }
     }
 
-    const уникальные = new Set(значения.map(v => v.toPrecision(9)));
-    if (уникальные.size === 1 && значения.length > 3)
-      issues.постоянные.push(`${где} = ${значения[0]} ${pr.unit}`);
+    const uniqueOnes = new Set(valuesOf.map(v => v.toPrecision(9)));
+    if (uniqueOnes.size === 1 && valuesOf.length > 3)
+      issues.constants.push(`${where} = ${valuesOf[0]} ${pr.unit}`);
 
     /* Совпадает ли ответ с числом, которое и так видно на экране? Тогда
        задача решается чтением панели, а не физикой.
@@ -201,34 +201,34 @@ const report = await page.evaluate(({ SAMPLES, READOUT_TOL }) => {
       try {
         // 12 наборов, а не 6: на шести у задачи с ответом из малых целых чисел совпадение
         // с показанием случается само собой (7.0: число неспаренных электронов)
-        const наборыДляЭкрана = [defaults(def), ...наборы.slice(1, 12)];
-        let подпись = null, совпалоВезде = true, сравнений = 0, шаг = 0;
-        for (const p of наборыДляЭкрана) {
-          const эталон = pr.answer(p);
-          if (!Number.isFinite(эталон) || эталон === 0) continue;
+        const presetsForScreen = [defaults(def), ...presets_.slice(1, 12)];
+        let caption_ = null, matchedEverywhere = true, comparisonCount = 0, step_ = 0;
+        for (const p of presetsForScreen) {
+          const reference = pr.answer(p);
+          if (!Number.isFinite(reference) || reference === 0) continue;
           /* Каждый набор прогоняем РАЗНОЕ время. Иначе показание «t» у всех
              наборов одинаково (ровно 1 с), и любая задача с постоянным
              ответом 1 «совпадает с часами» — ложная тревога. */
-          const кадров = 90 + 37 * (шаг++);
+          const frameCount = 90 + 37 * (step_++);
           let st = def.init(p);
-          for (let i = 0; i < кадров; i++) def.step(st, 1 / 120, p);
+          for (let i = 0; i < frameCount; i++) def.step(st, 1 / 120, p);
           const rs = def.readouts(st, p) || [];
-          let нашли = null;
+          let foundIt = null;
           for (const r of rs) {
-            const [подп, знач] = Array.isArray(r) ? r : [r.label, r.v];
-            if (typeof знач !== 'number' || !Number.isFinite(знач)) continue;
-            if (Math.abs(знач - эталон) <= Math.abs(эталон) * READOUT_TOL) { нашли = подп; break; }
+            const [subOf, value] = Array.isArray(r) ? r : [r.label, r.v];
+            if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+            if (Math.abs(value - reference) <= Math.abs(reference) * READOUT_TOL) { foundIt = subOf; break; }
           }
-          сравнений++;
-          if (!нашли || (подпись && нашли !== подпись)) { совпалоВезде = false; break; }
-          подпись = нашли;
+          comparisonCount++;
+          if (!foundIt || (caption_ && foundIt !== caption_)) { matchedEverywhere = false; break; }
+          caption_ = foundIt;
         }
         /* Задачи уровня 1 — «оглядеться»: они и должны решаться сверкой с
            панелью, там смысл в том, чтобы найти нужную величину среди прочих.
            Дефект — это когда с панели списывается задача уровня 2 и выше. */
-        if (совпалоВезде && сравнений >= 3 && подпись) {
-          const строка = `${где}: совпадает с показанием «${подпись}» на всех наборах`;
-          (pr.level <= 1 ? issues.сЭкранаУр1 : issues.сЭкрана).push(строка);
+        if (matchedEverywhere && comparisonCount >= 3 && caption_) {
+          const line__ = `${where}: совпадает с показанием «${caption_}» на всех наборах`;
+          (pr.level <= 1 ? issues.fromScreenL1 : issues.fromScreen).push(line__);
         }
       } catch (_) { /* показания могут требовать холста — не повод падать */ }
     }
@@ -241,36 +241,36 @@ await browser.close();
 server.close();
 
 /* ---------- отчёт ---------- */
-const ЯРЛЫКИ = {
-  пустые:        'Не заполнены (условие, единица, уровень или answer)',
-  нетСимуляции:  'Ссылаются на несуществующую симуляцию',
-  падают:        'answer падает с исключением',
-  неЧисло:       'answer возвращает не число',
-  всегдаNaN:     'Ответ никогда не определён — задача нерешаема',
-  сЭкрана:       'Ответ уровня 2+ совпадает с показанием на экране',
-  сЭкранаУр1:    'Ответ уровня 1 совпадает с показанием (так и задумано)',
-  чужойКлюч:     'answer читает параметр, которого у симуляции нет',
-  мёртваяВетка:  'answer сравнивает переключатель с несуществующим значением',
-  единицы:       'Ответ пропорционален одному параметру — сверьте единицы',
-  постоянные:    'Ответ не зависит от параметров (у всех учеников одинаков)',
-  безОтвета:     'Ответ не определён при некоторых допустимых параметрах',
+const LABELS = {
+  emptyOnes:        'Не заполнены (условие, единица, уровень или answer)',
+  noSimulation:  'Ссылаются на несуществующую симуляцию',
+  fall:        'answer падает с исключением',
+  nonNumber:       'answer возвращает не число',
+  alwaysNaN:     'Ответ никогда не определён — задача нерешаема',
+  fromScreen:       'Ответ уровня 2+ совпадает с показанием на экране',
+  fromScreenL1:    'Ответ уровня 1 совпадает с показанием (так и задумано)',
+  foreignKey:     'answer читает параметр, которого у симуляции нет',
+  deadBranch:  'answer сравнивает переключатель с несуществующим значением',
+  unitsOf:       'Ответ пропорционален одному параметру — сверьте единицы',
+  constants:    'Ответ не зависит от параметров (у всех учеников одинаков)',
+  noAnswer:     'Ответ не определён при некоторых допустимых параметрах',
 };
 /* Мягкие категории — не дефекты, а сводка: постоянный ответ, прочерк при
    крайних параметрах и списываемая с панели задача уровня 1 бывают
    правильными по замыслу. Печатаем, но прогон не валим. */
-const МЯГКИЕ = new Set(['постоянные', 'безОтвета', 'сЭкранаУр1', 'единицы']);
+const SOFT = new Set(['constants', 'noAnswer', 'fromScreenL1', 'unitsOf']);
 
 console.log(`Проверено задач: ${report.всего}\n`);
-let жёстких = 0, мягких = 0;
+let hard = 0, softCount = 0;
 for (const [k, list] of Object.entries(report.issues)) {
-  if (!list.length) { console.log(`  ok   ${ЯРЛЫКИ[k]}: 0`); continue; }
-  const мягкий = МЯГКИЕ.has(k);
-  мягкий ? (мягких += list.length) : (жёстких += list.length);
-  console.log(`  ${мягкий ? 'ВНИМ ' : 'ОШИБ '} ${ЯРЛЫКИ[k]}: ${list.length}`);
+  if (!list.length) { console.log(`  ok   ${LABELS[k]}: 0`); continue; }
+  const soft = SOFT.has(k);
+  soft ? (softCount += list.length) : (hard += list.length);
+  console.log(`  ${soft ? 'ВНИМ ' : 'ОШИБ '} ${LABELS[k]}: ${list.length}`);
   for (const s of list.slice(0, 12)) console.log(`         · ${s}`);
   if (list.length > 12) console.log(`         … и ещё ${list.length - 12}`);
 }
-if (pageErrors.length) { жёстких += pageErrors.length; console.log('\nОшибки страницы:', pageErrors.slice(0, 5)); }
+if (pageErrors.length) { hard += pageErrors.length; console.log('\nОшибки страницы:', pageErrors.slice(0, 5)); }
 
-console.log(жёстких ? `\nОШИБОК: ${жёстких}` : `\nошибок нет${мягких ? `, предупреждений ${мягких}` : ''}`);
-process.exit(жёстких ? 1 : 0);
+console.log(hard ? `\nОШИБОК: ${hard}` : `\nошибок нет${softCount ? `, предупреждений ${softCount}` : ''}`);
+process.exit(hard ? 1 : 0);

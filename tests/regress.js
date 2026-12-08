@@ -36,7 +36,7 @@ async function boot(b, url, ui) {
   await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(600);
   // с 2.1.0 пособие открывается главным экраном; тесты работают с темой под ним
-  await p.evaluate(() => { if (typeof закрытьГлавную === 'function') закрытьГлавную(); });
+  await p.evaluate(() => { if (typeof closeHome === 'function') closeHome(); });
   /* 9.0: на компьютере по умолчанию «стенд». Проверки ниже писались для
      раскладки колонками — она осталась настройкой и должна работать, —
      поэтому гоняем их на ней; стенд проверяется своим блоком 9.0. */
@@ -50,18 +50,18 @@ async function boot(b, url, ui) {
    со скриптом другого — приложение умирало на первой же привязке обработчика
    и показывало отрисованную страницу, где ничего не работает. Метки в
    index.html и app.js сверяет сторож в самой странице. Разойтись им нельзя. */
-function проверитьВерсии() {
+function checkVersions() {
   const v = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-  const взять = (файл, re) => (fs.readFileSync(path.join(ROOT, файл), 'utf8').match(re) || [])[1];
-  const где = {
-    'sw.js':       взять('sw.js', /const ВЕРСИЯ = '([^']*)'/),
-    'index.html':  взять('index.html', /<meta name="physim-build" content="([^"]*)">/),
-    'js/app.js':   взять('js/app.js', /window\.PHYSIM_BUILD = '([^']*)'/),
+  const take = (file, re) => (fs.readFileSync(path.join(ROOT, file), 'utf8').match(re) || [])[1];
+  const where = {
+    'sw.js':       take('sw.js', /const VERSION = '([^']*)'/),
+    'index.html':  take('index.html', /<meta name="physim-build" content="([^"]*)">/),
+    'js/app.js':   take('js/app.js', /window\.PHYSIM_BUILD = '([^']*)'/),
     // 10.1: PKGBUILD для Arch качает архив тега — с другой версией он собрал бы старое пособие
-    'packaging/arch/PKGBUILD': взять('packaging/arch/PKGBUILD', /^pkgver=(\S+)$/m),
+    'packaging/arch/PKGBUILD': take('packaging/arch/PKGBUILD', /^pkgver=(\S+)$/m),
   };
-  const плохие = Object.entries(где).filter(([, x]) => x !== v);
-  ok('версия одна во всех файлах', плохие.length === 0, { 'package.json': v, ...где });
+  const bad = Object.entries(where).filter(([, x]) => x !== v);
+  ok('версия одна во всех файлах', bad.length === 0, { 'package.json': v, ...where });
 }
 
 /* ПЛАНШЕТЫ. Здесь ломалось чаще всего, и по трём разным причинам.
@@ -74,7 +74,7 @@ function проверитьВерсии() {
    Проверяем на iPad Air (820×1180) и iPad Pro 12,9 (1024×1366) — первый в
    портрете телефонный, боком компьютерный; второй компьютерный в обоих. */
 const UA_IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15';
-async function планшеты(b, url, label) {
+async function tablets(b, url, label) {
   console.log('--- ' + label + ' (планшет) ---');
   const ctx = await b.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, userAgent: UA_IPAD });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -82,58 +82,58 @@ async function планшеты(b, url, label) {
   await p.goto(url);
   await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(500);
-  const вид = () => p.evaluate(() => {
+  const viewKind = () => p.evaluate(() => {
     const r = s => { const e = document.querySelector(s); const b = e.getBoundingClientRect();
       return getComputedStyle(e).display === 'none' || !b.width ? 0 : Math.round(b.width); };
-    const мелкие = [...document.querySelectorAll('.statusbar button,.simhead button,.timeline button,.rail button')]
+    const small = [...document.querySelectorAll('.statusbar button,.simhead button,.timeline button,.rail button')]
       .filter(x => { const b = x.getBoundingClientRect(); return getComputedStyle(x).display !== 'none' && b.width > 0 &&
         b.top < innerHeight && (b.width < 34 || b.height < 34); }).map(x => x.id || x.className);
-    return { ui: document.documentElement.dataset.ui, W: innerWidth, конспект: r('#content'), сцена: r('#simpane'),
-             styleСцены: document.querySelector('#simpane').getAttribute('style') || '',
-             темыПоверх: document.querySelector('#app').classList.contains('mid'),
-             темыОткрыты: !document.querySelector('#sidebar').classList.contains('hidden'), мелкие };
+    return { ui: document.documentElement.dataset.ui, W: innerWidth, notesText: r('#content'), сцена: r('#simpane'),
+             sceneStyle: document.querySelector('#simpane').getAttribute('style') || '',
+             topicsOver: document.querySelector('#app').classList.contains('mid'),
+             topicsOpen: !document.querySelector('#sidebar').classList.contains('hidden'), small };
   });
   // проверки ниже — про раскладку колонками (7.0: теперь она настройка)
   await p.evaluate(() => prefSet('deskLayout', 'classic'));
   await p.evaluate(() => openTopic('mech.2d')); await p.waitForTimeout(300);
-  const портрет = await вид();
+  const portrait = await viewKind();
   await p.setViewportSize({ width: 1180, height: 820 }); await p.waitForTimeout(600);
-  const альбом = await вид();
+  const landscape = await viewKind();
   // пальцем растягиваем сцену почти во весь экран
   const r = await (await p.$('#splitter')).boundingBox();
   await p.mouse.move(r.x + r.width / 2, r.y + 150); await p.mouse.down();
   await p.mouse.move(60, r.y + 150, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
-  const растянули = await вид();
+  const stretched = await viewKind();
   await p.setViewportSize({ width: 820, height: 1180 }); await p.waitForTimeout(600);
-  const назад = await вид();
+  const backward = await viewKind();
   await p.setViewportSize({ width: 1024, height: 1366 }); await p.waitForTimeout(600);
-  const про = await вид();
+  const about = await viewKind();
   ok('планшет: поворот без ошибок', errs.length === 0, errs.slice(0, 3));
   ok('планшет боком: конспекту не меньше 360 px, панель тем поверх',
-    альбом.ui === 'desktop' && альбом.конспект >= 360 && альбом.темыПоверх && !альбом.темыОткрыты &&
-    растянули.конспект >= 360 && про.ui === 'mobile', { альбом, растянули, про });   // 10.1: iPad Pro стоя — телефонная раскладка
+    landscape.ui === 'desktop' && landscape.notesText >= 360 && landscape.topicsOver && !landscape.topicsOpen &&
+    stretched.notesText >= 360 && about.ui === 'mobile', { landscape, stretched, about });   // 10.1: iPad Pro стоя — телефонная раскладка
   ok('планшет: после поворота ширина сцены не перебивает телефонную раскладку',
-    портрет.ui === 'mobile' && назад.ui === 'mobile' && назад.styleСцены === '' && назад.сцена === 820,
-    { портрет, назад });
-  ok('планшет боком: кнопки под палец не меньше 34 px', альбом.мелкие.length === 0, альбом.мелкие);
+    portrait.ui === 'mobile' && backward.ui === 'mobile' && backward.sceneStyle === '' && backward.сцена === 820,
+    { portrait, backward });
+  ok('планшет боком: кнопки под палец не меньше 34 px', landscape.small.length === 0, landscape.small);
   // 9.0: та же проверка для «стенда» — шапка, инструменты и пульт под палец
   await p.setViewportSize({ width: 1180, height: 820 }); await p.waitForTimeout(400);
-  const стенд9 = await p.evaluate(async () => { prefSet('deskLayout', 'bench'); openTopic('mech.2d'); await new Promise(r => setTimeout(r, 400));
-    return { lay: document.documentElement.dataset.lay, мелкие: [...document.querySelectorAll('.topbar .iconbtn,#b9-toc,#rail .tool,#b9-deck .iconbtn')]
+  const bench9 = await p.evaluate(async () => { prefSet('deskLayout', 'bench'); openTopic('mech.2d'); await new Promise(r => setTimeout(r, 400));
+    return { lay: document.documentElement.dataset.lay, small: [...document.querySelectorAll('.topbar .iconbtn,#b9-toc,#rail .tool,#b9-deck .iconbtn')]
       .filter(x => { const b = x.getBoundingClientRect(); return getComputedStyle(x).display !== 'none' && b.width > 0 && (b.width < 34 || b.height < 34); })
       .map(x => x.id || x.className) }; });
-  ok('9.0 планшет боком: шапка, инструменты и пульт «стенда» под палец', стенд9.lay === 'bench' && стенд9.мелкие.length === 0, стенд9);
+  ok('9.0 планшет боком: шапка, инструменты и пульт «стенда» под палец', bench9.lay === 'bench' && bench9.small.length === 0, bench9);
   // 10.1: стоя — телефон при любой ширине (iPad Pro 1024), боком — «стенд» без нижней панели телефона
-  const режим = () => p.evaluate(() => { const d = document.getElementById('m6dock');
+  const mode = () => p.evaluate(() => { const d = document.getElementById('m6dock');
     return { ui: document.documentElement.dataset.ui, lay: document.documentElement.dataset.lay,
-             панельТелефона: !!d && getComputedStyle(d).display !== 'none' && d.getBoundingClientRect().height > 0,
-             содержание: !document.getElementById('sidebar').classList.contains('hidden') }; });
+             phonePanel: !!d && getComputedStyle(d).display !== 'none' && d.getBoundingClientRect().height > 0,
+             contents: !document.getElementById('sidebar').classList.contains('hidden') }; });
   await p.setViewportSize({ width: 1024, height: 1366 }); await p.waitForTimeout(500);
-  const стоя = await режим();
+  const upright = await mode();
   await p.setViewportSize({ width: 1366, height: 1024 }); await p.waitForTimeout(500);
-  const боком = await режим();
+  const sideways = await mode();
   ok('10.1 планшет: стоя телефонная раскладка при любой ширине, боком «стенд» без телефонной панели и открытого содержания',
-    стоя.ui === 'mobile' && боком.ui === 'desktop' && боком.lay === 'bench' && !боком.панельТелефона && !боком.содержание, { стоя, боком });
+    upright.ui === 'mobile' && sideways.ui === 'desktop' && sideways.lay === 'bench' && !sideways.phonePanel && !sideways.contents, { upright, sideways });
   await ctx.close();
 
   /* Настройки на Android-планшете. Поле поиска получало фокус, выезжала
@@ -143,14 +143,14 @@ async function планшеты(b, url, label) {
      пропадал насовсем. Проверяем обе защиты: (1) клавиатура раскладку не
      переключает — высоту решает экран, а не окно; (2) если раскладка всё же
      переключилась туда и обратно, конспект возвращается. */
-  const клав = await b.newContext({ viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true,
+  const keys_ = await b.newContext({ viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' });
-  const видКонспекта = pg => pg.evaluate(() => { const c = document.querySelector('#content'), r = c.getBoundingClientRect();
-    return { ui: document.documentElement.dataset.ui, виден: getComputedStyle(c).display !== 'none' && r.width > 300 && r.height > 100,
+  const notesView = pg => pg.evaluate(() => { const c = document.querySelector('#content'), r = c.getBoundingClientRect();
+    return { ui: document.documentElement.dataset.ui, isVisibleNow: getComputedStyle(c).display !== 'none' && r.width > 300 && r.height > 100,
              фокус: document.activeElement && document.activeElement.id }; });
-  const сценарий = async закрепитьЭкран => {
-    const pg = await клав.newPage();
-    if (закрепитьЭкран) await pg.addInitScript(() => { Object.defineProperty(screen, 'width', { get: () => 1280 });
+  const scenario = async pinScreen => {
+    const pg = await keys_.newPage();
+    if (pinScreen) await pg.addInitScript(() => { Object.defineProperty(screen, 'width', { get: () => 1280 });
       Object.defineProperty(screen, 'height', { get: () => 800 }); });
     await pg.route('**cdnjs.cloudflare.com**', r => r.abort());
     await pg.goto(url); await pg.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {});
@@ -159,19 +159,19 @@ async function планшеты(b, url, label) {
     await pg.evaluate(() => prefSet('deskLayout', 'classic'));      // проверка — про раскладку колонками
     await pg.evaluate(() => openTopic('mech.2d')); await pg.waitForTimeout(300);
     await pg.click('#btn-settings'); await pg.waitForTimeout(150);
-    const фокус = (await видКонспекта(pg)).фокус;
+    const focus_ = (await notesView(pg)).фокус;
     await pg.setViewportSize({ width: 1280, height: 380 }); await pg.waitForTimeout(400);     // клавиатура
-    const при = await видКонспекта(pg);
+    const at_ = await notesView(pg);
     await pg.click('#prefs-close'); await pg.setViewportSize({ width: 1280, height: 800 }); await pg.waitForTimeout(500);
-    const после = await видКонспекта(pg);
+    const after = await notesView(pg);
     await pg.close();
-    return { фокус, при, после };
+    return { фокус: focus_, at_, после: after };
   };
-  const настоящий = await сценарий(true), переключили = await сценарий(false);
-  await клав.close();
+  const real = await scenario(true), switched = await scenario(false);
+  await keys_.close();
   ok('настройки на планшете: клавиатура не переключает раскладку и не зовётся зря',
-    настоящий.при.ui === 'desktop' && настоящий.фокус !== 'prefs-search' && настоящий.после.виден, настоящий);
-  ok('после смены раскладки туда и обратно конспект виден', переключили.после.ui === 'desktop' && переключили.после.виден, переключили);
+    real.at_.ui === 'desktop' && real.фокус !== 'prefs-search' && real.после.isVisibleNow, real);
+  ok('после смены раскладки туда и обратно конспект виден', switched.после.ui === 'desktop' && switched.после.isVisibleNow, switched);
 }
 
 /* ПОВТОРНЫЙ ЗАПУСК. Все остальные проверки открывают страницу с чистым
@@ -182,28 +182,28 @@ async function планшеты(b, url, label) {
    запуск открывал введение и проскакивал, поэтому тесты молчали.
    Здесь: для каждой темы (в одностраничнике — для трёх) запоминаем её,
    кладём заметку и перезапускаем страницу в том же хранилище. */
-async function повторныйЗапуск(b, url, label, всеТемы) {
+async function restartRun(b, url, label, allTopics) {
   console.log('--- ' + label + ' (повторный запуск) ---');
   const ctx = await b.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.route('**cdnjs.cloudflare.com**', r => r.abort());
   await p.goto(url); await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {});
-  const темы = await p.evaluate(() => ALL.map(t => t.id));
-  const выбор = всеТемы ? темы : ['intro', 'mech.2d', 'el.current'].filter(t => темы.includes(t));
-  const упали = [];
-  for (const id of выбор) {
+  const topics_ = await p.evaluate(() => ALL.map(t => t.id));
+  const choice = allTopics ? topics_ : ['intro', 'mech.2d', 'el.current'].filter(t => topics_.includes(t));
+  const fellAll = [];
+  for (const id of choice) {
     errs.length = 0;
     await p.evaluate(id => { openTopic(id);
       // заметка к открытой симуляции — ровно то, что роняло запуск
-      if (S.active) { const все = LS.get('notes', {}) || {}; все[S.active] = [{ id: 'n1', x: .5, y: .5, title: 'проверка', body: '', links: [] }]; LS.set('notes', все); }
+      if (S.active) { const all = LS.get('notes', {}) || {}; all[S.active] = [{ id: 'n1', x: .5, y: .5, title: 'проверка', body: '', links: [] }]; LS.set('notes', all); }
     }, id);
     await p.reload(); await p.waitForTimeout(250);
-    const r = await p.evaluate(() => ({ готов: window.PHYSIM_READY === true, тема: S.topic && S.topic.id,
+    const r = await p.evaluate(() => ({ isReady: window.PHYSIM_READY === true, тема: S.topic && S.topic.id,
       текст: (document.querySelector('#pane').textContent || '').trim().length }));
-    if (errs.length || !r.готов || r.тема !== id || r.текст < 50) упали.push(id + ': ' + (errs[0] || JSON.stringify(r)));
+    if (errs.length || !r.isReady || r.тема !== id || r.текст < 50) fellAll.push(id + ': ' + (errs[0] || JSON.stringify(r)));
   }
   await ctx.close();
-  ok(`повторный запуск восстанавливает тему без ошибок (${выбор.length} тем)`, упали.length === 0, упали.slice(0, 4));
+  ok(`повторный запуск восстанавливает тему без ошибок (${choice.length} тем)`, fellAll.length === 0, fellAll.slice(0, 4));
 }
 
 /* СТОРОЖ СТРАНИЦЫ и старые движки. Настоящего старого браузера здесь нет,
@@ -211,45 +211,45 @@ async function повторныйЗапуск(b, url, label, всеТемы) {
    пособие живо; (б) ломаем app.js и смотрим, что человек получает
    объяснение, а не картинку без слов. Только исходники: в одностраничнике
    app.js встроен в страницу, подменить его отдельно нельзя. */
-async function сторож(b) {
+async function watchdog(b) {
   console.log('\n=== старые движки и сторож страницы ===');
   const url = 'http://localhost:8971/';
-  const открыть = async (подготовка, опции) => {
-    const ctx = await b.newContext(Object.assign({ viewport: { width: 1200, height: 800 } }, опции || {}));
+  const open_ = async (prep, options) => {
+    const ctx = await b.newContext(Object.assign({ viewport: { width: 1200, height: 800 } }, options || {}));
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.route('**cdnjs.cloudflare.com**', r => r.abort());
-    if (подготовка) await подготовка(p);
+    if (prep) await prep(p);
     await p.goto(url); await p.waitForTimeout(5200);
-    const итог = await p.evaluate(() => {
+    const totalOf = await p.evaluate(() => {
       const d = [...document.querySelectorAll('body > div')].find(x => (x.getAttribute('style') || '').includes('9999'));
-      return { готов: window.PHYSIM_READY === true, сообщение: d ? d.innerText.replace(/\s+/g, ' ') : '' };
+      return { isReady: window.PHYSIM_READY === true, messageOf: d ? d.innerText.replace(/\s+/g, ' ') : '' };
     });
     await ctx.close();
-    return Object.assign(итог, { errs });
+    return Object.assign(totalOf, { errs });
   };
-  const безНового = await открыть(p => p.addInitScript(() => {
+  const noNew = await open_(p => p.addInitScript(() => {
     delete window.ResizeObserver; MediaQueryList.prototype.addEventListener = undefined;
     Blob.prototype.text = undefined; delete Promise.prototype.finally;
   }));
   ok('без ResizeObserver, addEventListener у медиазапроса, Blob.text и finally пособие работает',
-    безНового.готов && !безНового.сообщение && безНового.errs.length === 0, безНового);
-  const упал = await открыть(async p => {
+    noNew.isReady && !noNew.messageOf && noNew.errs.length === 0, noNew);
+  const fell = await open_(async p => {
     await p.route('**/js/app.js', r => r.fulfill({ contentType: 'text/javascript', body: 'const x = a?.b ?? ;' }));
     await p.addInitScript(() => { try { sessionStorage.setItem('physim-чинили', '1'); } catch (e) {} });
   });
   ok('упал скрипт — сторож объясняет и показывает саму ошибку',
-    /не загрузилось/.test(упал.сообщение) && /app\.js:\d+/.test(упал.сообщение), упал.сообщение.slice(0, 200));
-  const старый = await открыть(async p => {
+    /не загрузилось/.test(fell.messageOf) && /app\.js:\d+/.test(fell.messageOf), fell.messageOf.slice(0, 200));
+  const oldOne = await open_(async p => {
     await p.route('**/js/app.js', r => r.fulfill({ contentType: 'text/javascript', body: 'const x = a?.b;' }));
     await p.addInitScript(() => { delete window.PointerEvent; });
   }, { userAgent: 'Mozilla/5.0 (Linux; Android 7.1.1; TB-X304L; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/55.0.2883.91 Safari/537.36' });
   ok('старый WebView — сторож называет движок и что обновить',
-    /слишком старый/.test(старый.сообщение) && /Android WebView 55/.test(старый.сообщение) &&
-    /Android System WebView/.test(старый.сообщение), старый.сообщение.slice(0, 260));
+    /слишком старый/.test(oldOne.messageOf) && /Android WebView 55/.test(oldOne.messageOf) &&
+    /Android System WebView/.test(oldOne.messageOf), oldOne.messageOf.slice(0, 260));
 }
 
 (async () => {
-  проверитьВерсии();
+  checkVersions();
   await new Promise(r => server.listen(8971, r));
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
@@ -262,20 +262,20 @@ async function сторож(b) {
 
     /* Скрипт обязан доложить, что дочитан до конца: на эту отметку смотрит
        сторож в странице. Без неё он решит, что загрузка сорвалась. */
-    const метка = await p.evaluate(() => ({ готов: window.PHYSIM_READY === true,
-                                            сборка: window.PHYSIM_BUILD || null }));
-    ok('скрипт доложил о полной загрузке', метка.готов && !!метка.сборка, метка);
+    const markOf = await p.evaluate(() => ({ isReady: window.PHYSIM_READY === true,
+                                            buildOf: window.PHYSIM_BUILD || null }));
+    ok('скрипт доложил о полной загрузке', markOf.isReady && !!markOf.buildOf, markOf);
 
     /* Пропавший элемент разметки стоит одной кнопки, а не всего пособия:
        обработчики на верхнем уровне вешаются через терпимый к null поиск. */
-    const терпит = await p.evaluate(() => {
+    const tolerates = await p.evaluate(() => {
       try { $$('#такого-элемента-нет').onclick = () => {};
             $$('#такого-элемента-нет').addEventListener('click', () => {});
             $$('#такого-элемента-нет').classList.toggle('x', true);
             return 'ок'; }
       catch (e) { return e.message; }
     });
-    ok('нехватка элемента не роняет скрипт', терпит === 'ок', терпит);
+    ok('нехватка элемента не роняет скрипт', tolerates === 'ок', tolerates);
 
     const counts = await p.evaluate(() => ({
       sims: Object.keys(SIMS).length,
@@ -288,7 +288,7 @@ async function сторож(b) {
     // Каждая симуляция: настоящая инициализация приложения → 300 шагов → отрисовка
     // тем же кодом, что и в жизни. Ловим и исключения, и NaN в показаниях.
     const sims = await p.evaluate(() => {
-      const bad = { бросили: [], NaN: [] };
+      const bad = { thrown: [], NaN: [] };
       for (const id of Object.keys(SIMS)) {
         try {
           openSim(id);
@@ -304,16 +304,16 @@ async function сторож(b) {
              Важно другое: ученику нельзя показать слово NaN. fmt() обязан
              превратить такое в прочерк — это и проверяем. */
           const r = a.def.readouts ? a.def.readouts(a.state, a.params) : [];
-          for (const стр of r) {
-            if (typeof стр[1] !== 'number' || isFinite(стр[1])) continue;
-            const показ = fmt(стр[1]);
-            if (/nan|infinity/i.test(показ)) bad.NaN.push(`${id}: «${стр[0]}» → ${показ}`);
+          for (const str2 of r) {
+            if (typeof str2[1] !== 'number' || isFinite(str2[1])) continue;
+            const display_ = fmt(str2[1]);
+            if (/nan|infinity/i.test(display_)) bad.NaN.push(`${id}: «${str2[0]}» → ${display_}`);
           }
-        } catch (e) { bad.бросили.push(id + ': ' + e.message); }
+        } catch (e) { bad.thrown.push(id + ': ' + e.message); }
       }
       return bad;
     });
-    ok('все симуляции считаются и рисуются', sims.бросили.length === 0, sims.бросили.slice(0, 5));
+    ok('все симуляции считаются и рисуются', sims.thrown.length === 0, sims.thrown.slice(0, 5));
     ok('нечисловые показания выводятся прочерком, а не словом NaN', sims.NaN.length === 0, sims.NaN.slice(0, 5));
 
     /* Числовые оси. Считаем непрозрачные пиксели на слое, где нарисована ОДНА
@@ -321,10 +321,10 @@ async function сторож(b) {
        вещи — что настройка их и вправду убирает там, где они уместны, и что на
        схемах и графиках (schema) их нет ни при каком положении настройки:
        метрам на электрической схеме или PV-диаграмме взяться неоткуда. */
-    const оси = await p.evaluate(() => {
-      const чернила = (id, вкл) => {
+    const axes = await p.evaluate(() => {
+      const ink = (id, on) => {
         const a = A();
-        S.settings.grid = true; S.settings.gridLabels = true; S.settings.axisTicks = вкл;
+        S.settings.grid = true; S.settings.gridLabels = true; S.settings.axisTicks = on;
         resize();
         if (a.def.fit) Object.assign(a.view, a.def.fit(a.params, { W: scene.clientWidth, H: scene.clientHeight }));
         applyWorld(sctx); drawGrid(sctx);
@@ -332,19 +332,19 @@ async function сторож(b) {
         let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) n++;
         return n;
       };
-      const нет = [], неубралось = [];
+      const no = [], notRemoved = [];
       for (const id of Object.keys(SIMS)) {
         openSim(id);
-        const с = чернила(id, true), без = чернила(id, false);
-        if (SIMS[id].schema) { if (с !== без) нет.push(id); }
-        else if (!(с > без)) неубралось.push(id);
+        const s = ink(id, true), without = ink(id, false);
+        if (SIMS[id].schema) { if (s !== without) no.push(id); }
+        else if (!(s > without)) notRemoved.push(id);
       }
-      const схем = Object.keys(SIMS).filter(id => SIMS[id].schema).length;
-      return { нет, неубралось, схем };
+      const schemaCount = Object.keys(SIMS).filter(id => SIMS[id].schema).length;
+      return { нет: no, notRemoved, schemaCount };
     });
-    ok('на схемах и графиках числовых осей нет', оси.нет.length === 0, оси.нет.slice(0, 5));
-    ok('настройка убирает числовые оси', оси.неубралось.length === 0, оси.неубралось.slice(0, 5));
-    ok('схемы размечены', оси.схем === 62, оси.схем);
+    ok('на схемах и графиках числовых осей нет', axes.нет.length === 0, axes.нет.slice(0, 5));
+    ok('настройка убирает числовые оси', axes.notRemoved.length === 0, axes.notRemoved.slice(0, 5));
+    ok('схемы размечены', axes.schemaCount === 62, axes.schemaCount);
 
     // Формулы: ни одна не должна вылезать за свой блок.
     const wide = await p.evaluate(async () => {
@@ -368,50 +368,50 @@ async function сторож(b) {
        каждый кусок через KaTeX с throwOnError и отдельно ищем имена команд,
        оставшиеся без слеша. Внутренности \text{} и \mathrm{} пропускаем —
        там «max» и «tg» стоят законно. */
-    const тех = await p.evaluate(() => {
-      const КОМАНДЫ = ['dfrac', 'tfrac', 'frac', 'sqrt', 'sum', 'int', 'oint', 'vec', 'times',
+    const tech = await p.evaluate(() => {
+      const COMMANDS = ['dfrac', 'tfrac', 'frac', 'sqrt', 'sum', 'int', 'oint', 'vec', 'times',
         'cdot', 'alpha', 'beta', 'gamma', 'delta', 'Delta', 'theta', 'lambda', 'varphi',
         'varepsilon', 'omega', 'Omega', 'hbar', 'approx', 'propto', 'perp', 'text', 'mathrm',
         'left', 'right', 'quad', 'qquad', 'partial', 'infty', 'rightarrow', 'ddot', 'langle'];
-      const плохо = [];
+      const badly = [];
       const txt = s => { const d = document.createElement('div'); d.innerHTML = s; return d.textContent; };
-      const куски = s => { const o = []; const re = /\$\$([\s\S]+?)\$\$|\$([^$]+?)\$/g; let m;
+      const pieces = s => { const o = []; const re = /\$\$([\s\S]+?)\$\$|\$([^$]+?)\$/g; let m;
         while ((m = re.exec(s))) o.push([m[1] || m[2], !!m[1]]); return o; };
-      const проба = (id, сырое, dm) => {
-        if (typeof сырое !== 'string') return;
+      const probe_ = (id, raw, dm) => {
+        if (typeof raw !== 'string') return;
         /* Как и в приложении: строка едет через innerHTML, поэтому «&lt;»
            доходит до KaTeX уже как «<». Сравниваем то же, что увидит он. */
-        const tex = txt(сырое);
+        const tex = txt(raw);
         try { katex.renderToString(tex, { displayMode: dm, throwOnError: true }); }
-        catch (e) { плохо.push(id + ': ' + tex.slice(0, 50) + ' — ' + e.message.slice(0, 60)); return; }
-        const голый = tex.replace(/\\(?:text|mathrm|operatorname)\{[^}]*\}/g, '');
-        for (const k of КОМАНДЫ)
-          if (new RegExp('(^|[^\\\\A-Za-z])' + k + '(?![A-Za-z])').test(голый))
-            { плохо.push(id + ': ' + tex.slice(0, 50) + ' — потерян слеш перед «' + k + '»'); return; }
+        catch (e) { badly.push(id + ': ' + tex.slice(0, 50) + ' — ' + e.message.slice(0, 60)); return; }
+        const bare = tex.replace(/\\(?:text|mathrm|operatorname)\{[^}]*\}/g, '');
+        for (const k of COMMANDS)
+          if (new RegExp('(^|[^\\\\A-Za-z])' + k + '(?![A-Za-z])').test(bare))
+            { badly.push(id + ': ' + tex.slice(0, 50) + ' — потерян слеш перед «' + k + '»'); return; }
         if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(tex))
-          плохо.push(id + ': управляющий символ вместо \\v/\\b/\\t');
+          badly.push(id + ': управляющий символ вместо \\v/\\b/\\t');
       };
-      const поле = (id, s) => { if (typeof s === 'string') for (const [x, dm] of куски(txt(s))) проба(id, x, dm); };
-      let всего = 0;
+      const fieldOf = (id, s) => { if (typeof s === 'string') for (const [x, dm] of pieces(txt(s))) probe_(id, x, dm); };
+      let total = 0;
       for (const t of ALL) {
-        for (const f of t.formulas || []) { всего++; проба(t.id, f.tex, true); }
+        for (const f of t.formulas || []) { total++; probe_(t.id, f.tex, true); }
         for (const d of t.derivations || []) {
-          всего++; проба(t.id, d.goal, true);
-          for (const x of d.from || []) { всего++; проба(t.id, x, false); }
-          for (const s of d.steps || []) { всего++; проба(t.id, s.tex, true); поле(t.id, s.why); }
+          total++; probe_(t.id, d.goal, true);
+          for (const x of d.from || []) { total++; probe_(t.id, x, false); }
+          for (const s of d.steps || []) { total++; probe_(t.id, s.tex, true); fieldOf(t.id, s.why); }
         }
-        for (const k of t.key || []) { всего++; поле(t.id, k); }
-        for (const e of t.explore || []) { всего++; поле(t.id, e.do); поле(t.id, e.see); }
-        for (const q of t.checks || []) { поле(t.id, q.q); поле(t.id, q.a); }
-        for (const m of t.mistakes || []) { поле(t.id, m.wrong); поле(t.id, m.right); поле(t.id, m.why); }
-        for (const l of t.links || []) поле(t.id, l.text);
-        for (const pr of t.problems || []) { поле(t.id, pr.statement); поле(t.id, pr.hint); }
-        поле(t.id, t.why); поле(t.id, t.theory);
+        for (const k of t.key || []) { total++; fieldOf(t.id, k); }
+        for (const e of t.explore || []) { total++; fieldOf(t.id, e.do); fieldOf(t.id, e.see); }
+        for (const q of t.checks || []) { fieldOf(t.id, q.q); fieldOf(t.id, q.a); }
+        for (const m of t.mistakes || []) { fieldOf(t.id, m.wrong); fieldOf(t.id, m.right); fieldOf(t.id, m.why); }
+        for (const l of t.links || []) fieldOf(t.id, l.text);
+        for (const pr of t.problems || []) { fieldOf(t.id, pr.statement); fieldOf(t.id, pr.hint); }
+        fieldOf(t.id, t.why); fieldOf(t.id, t.theory);
       }
-      return { всего, плохо };
+      return { всего: total, badly };
     });
-    ok('формулы не потеряли обратный слеш', тех.плохо.length === 0 && тех.всего > 600,
-      тех.плохо.length ? тех.плохо.slice(0, 6) : тех.всего);
+    ok('формулы не потеряли обратный слеш', tech.badly.length === 0 && tech.всего > 600,
+      tech.badly.length ? tech.badly.slice(0, 6) : tech.всего);
 
     /* Компиляция графика. Обещание тут сильное — «математически достоверный
        результат», — поэтому и проверяем его не на глаз, а против замкнутых
@@ -422,54 +422,54 @@ async function сторож(b) {
        Пружина: x(t) = A·cos(ωt), ω = √(k/m) — здесь идёт настоящее
        интегрирование, поэтому проверяем и то, что мельче шаг — точнее ответ.
        И отдельно: два запуска подряд дают побитово одно и то же. */
-    const комп = await p.evaluate(() => {
-      const из = {};
+    const comp = await p.evaluate(() => {
+      const from = {};
       openSim('proj2d');
       const a = A();
       Object.assign(a.params, { bodies: '1', x01: 0, y01: 40, v01: 23.7, a01: 37,
                                 ay: -9.8, stopLand: false, stopHit: false, tStop: 0 });
       const gi = a.def.graphs.findIndex(g => /высот/i.test(g.label));
-      const бал = собратьРяд(a.def, a.params, 0, 3, 301, 16);
+      const balance = buildRow(a.def, a.params, 0, 3, 301, 16);
       const th = 37 * Math.PI / 180;
-      из.баллистика = 0;
-      бал.ts.forEach((t, i) => { const y = бал.ys[gi][0][i];
+      from.ballistics = 0;
+      balance.ts.forEach((t, i) => { const y = balance.ys[gi][0][i];
         if (y === null || !isFinite(y)) return;
-        из.баллистика = Math.max(из.баллистика, Math.abs(y - (40 + 23.7 * Math.sin(th) * t - 9.8 * t * t / 2))); });
+        from.ballistics = Math.max(from.ballistics, Math.abs(y - (40 + 23.7 * Math.sin(th) * t - 9.8 * t * t / 2))); });
 
-      const п1 = собратьРяд(a.def, a.params, 0, 2, 101, 4);
-      const п2 = собратьРяд(a.def, a.params, 0, 2, 101, 4);
-      из.повторяется = JSON.stringify(п1) === JSON.stringify(п2);
+      const p1 = buildRow(a.def, a.params, 0, 2, 101, 4);
+      const p2 = buildRow(a.def, a.params, 0, 2, 101, 4);
+      from.repeated = JSON.stringify(p1) === JSON.stringify(p2);
 
       openSim('spring');
       const b = A();
       Object.assign(b.params, { m: 0.8, k: 50, A: 0.6, damp: false, periods: 0, tStop: 0 });
       const gj = b.def.graphs.findIndex(g => /Смещение/i.test(g.label));
       const w = Math.sqrt(50 / 0.8);
-      const мера = дробь => { const р = собратьРяд(b.def, b.params, 0, 2, 201, дробь); let м = 0;
-        р.ts.forEach((t, i) => { const y = р.ys[gj][0][i]; if (y === null || !isFinite(y)) return;
-          м = Math.max(м, Math.abs(y - 0.6 * Math.cos(w * t))); }); return м; };
-      из.пружина1 = мера(1); из.пружина4 = мера(4); из.пружина16 = мера(16);
+      const measureOf = fraction => { const r2 = buildRow(b.def, b.params, 0, 2, 201, fraction); let m = 0;
+        r2.ts.forEach((t, i) => { const y = r2.ys[gj][0][i]; if (y === null || !isFinite(y)) return;
+          m = Math.max(m, Math.abs(y - 0.6 * Math.cos(w * t))); }); return m; };
+      from.spring1 = measureOf(1); from.spring4 = measureOf(4); from.spring16 = measureOf(16);
 
       // событие обрывает кривую там же, где его считает физика: 2v₀sinθ/g
       openSim('proj2d');
       const c = A();
       Object.assign(c.params, { bodies: '1', y01: 0, v01: 25, a01: 45, ay: -9.8,
                                 stopLand: true, tStop: 0 });
-      const соб = собратьРяд(c.def, c.params, 0, 20, 400, 1);
-      из.падение = соб.stop ? +соб.stop.t.toFixed(2) : null;
-      из.падениеЖдём = +(2 * 25 * Math.sin(Math.PI / 4) / 9.8).toFixed(2);
+      const own_ = buildRow(c.def, c.params, 0, 20, 400, 1);
+      from.fall_ = own_.stop ? +own_.stop.t.toFixed(2) : null;
+      from.fallExpected = +(2 * 25 * Math.sin(Math.PI / 4) / 9.8).toFixed(2);
 
       // ни одна симуляция с графиками по времени не должна падать при компиляции
-      из.бросили = [];
+      from.thrown = [];
       for (const id of Object.keys(SIMS)) {
         const d = SIMS[id];
         if (!d.graphs || !d.graphs.length || d.timeless) continue;
         try { openSim(id); const x = A();
-          const р = собратьРяд(x.def, x.params, 0, 2, 40, 1);
-          графикВКартинку({ a: x, ряд: р, какие: [0], W: 600, Hодного: 360, формат: 'svg', светлая: true });
-        } catch (e) { из.бросили.push(id + ': ' + e.message); }
+          const r = buildRow(x.def, x.params, 0, 2, 40, 1);
+          graphToImage({ a: x, row: r, whichOnes: [0], W: 600, Hsingle: 360, format_: 'svg', lightTheme: true });
+        } catch (e) { from.thrown.push(id + ': ' + e.message); }
       }
-      return из;
+      return from;
     });
     /* Компиляция на телефоне падала по двум причинам, и обе невидимы:
        холст больше предела браузера рисуется ПУСТЫМ без единой ошибки, а
@@ -479,54 +479,54 @@ async function сторож(b) {
        Числа: четыре графика стопкой при удвоении дают 13,8 Мпикс, на
        телефоне предел вдвое ниже. Ограничитель обязан ужать картинку, а не
        отдать белый лист. */
-    const холсты = await p.evaluate(() => {
+    const canvases = await p.evaluate(() => {
       openSim('proj2d');                       // четыре графика — худший случай
       const a = A();
-      const ряд = собратьРяд(a.def, a.params, 0, 4, 200, 1);
-      const все = a.def.graphs.map((_, i) => i);
-      const мера = (W, H) => { const из = графикВКартинку({ a, ряд, какие: все, W, Hодного: H,
-                                                           формат: 'png', светлая: true });
-        return { мпикс: +(из.холст.width * из.холст.height / 1e6).toFixed(2),
-                 пусто: !холстНеПустой(из.холст) }; };
-      return { обычный: мера(1200, 720), огромный: мера(4000, 4000), графиков: все.length };
+      const row = buildRow(a.def, a.params, 0, 4, 200, 1);
+      const all = a.def.graphs.map((_, i) => i);
+      const measureOf = (W, H) => { const from = graphToImage({ a, row, whichOnes: all, W, Hsingle: H,
+                                                           format_: 'png', lightTheme: true });
+        return { mpix: +(from.canvas_.width * from.canvas_.height / 1e6).toFixed(2),
+                 empty: !canvasNotEmpty(from.canvas_) }; };
+      return { ordinary: measureOf(1200, 720), huge: measureOf(4000, 4000), graphCount: all.length };
     });
     ok('картинка графика влезает в предел холста',
-      холсты.графиков >= 4 && !холсты.обычный.пусто && !холсты.огромный.пусто &&
-      холсты.обычный.мпикс <= 16 && холсты.огромный.мпикс <= 16, холсты);
+      canvases.graphCount >= 4 && !canvases.ordinary.empty && !canvases.huge.empty &&
+      canvases.ordinary.mpix <= 16 && canvases.huge.mpix <= 16, canvases);
 
     ok('компиляция графика сходится с формулой',
-      комп.баллистика === 0 && комп.повторяется &&
-      комп.пружина16 < 5e-6 && комп.пружина4 < комп.пружина1 / 4 &&
-      комп.падение === комп.падениеЖдём && комп.бросили.length === 0,
-      { ...комп, бросили: комп.бросили.slice(0, 3) });
+      comp.ballistics === 0 && comp.repeated &&
+      comp.spring16 < 5e-6 && comp.spring4 < comp.spring1 / 4 &&
+      comp.fall_ === comp.fallExpected && comp.thrown.length === 0,
+      { ...comp, thrown: comp.thrown.slice(0, 3) });
 
     /* РАЗВЁРТКА ПО ПАРАМЕТРУ. До неё компилировать умели 36 симуляций из 76:
        остальные объявлены timeless, и графика по времени у них нет вовсе.
        Зависимость там есть, просто не от времени. Проверяем по закону
        Кулона: вне заряженного шара E·r² обязано быть постоянным. */
-    const разв = await p.evaluate(async () => {
-      let времени = 0, параметром = 0; const никак = [];
+    const sweep_ = await p.evaluate(async () => {
+      let timeCount = 0, byParam = 0; const noneOf = [];
       for (const id of Object.keys(SIMS)) {
         openSim(id);
-        const m = режимыКомпиляции(A());
-        if (m.time) времени++;
-        if (m.sweep) параметром++;
-        if (!m.time && !m.sweep) никак.push(id);
+        const m = compileModes(A());
+        if (m.time) timeCount++;
+        if (m.sweep) byParam++;
+        if (!m.time && !m.sweep) noneOf.push(id);
       }
       openSim('charged');
       await new Promise(z => setTimeout(z, 150));
-      const a = A(), пок = показателиСимуляции(a.def, a.params);
-      const gi = (пок.find(x => /^поле E/.test(x.label)) || {}).i;
-      const ряд = await собратьРазвёртку(a.def, a.params, 'px', 2, 8, 25, 0, 1, [gi], null);
-      const пары = ряд.ts.map((x, i) => [x, ряд.ys[0][0][i]])
+      const a = A(), pok = simReadings(a.def, a.params);
+      const gi = (pok.find(x => /^поле E/.test(x.label)) || {}).i;
+      const row = await buildSweep(a.def, a.params, 'px', 2, 8, 25, 0, 1, [gi], null);
+      const pairs = row.ts.map((x, i) => [x, row.ys[0][0][i]])
                         .filter(([, y]) => y !== null && isFinite(y));
-      const вне = пары.filter(([x]) => Math.abs(x) > a.params.R * 1.2).map(([x, y]) => y * x * x);
-      const разброс = вне.length ? (Math.max(...вне) - Math.min(...вне)) / Math.abs(вне[0]) : 1;
+      const outside = pairs.filter(([x]) => Math.abs(x) > a.params.R * 1.2).map(([x, y]) => y * x * x);
+      const scatter = outside.length ? (Math.max(...outside) - Math.min(...outside)) / Math.abs(outside[0]) : 1;
       // и та же развёртка целиком, через картинку
-      let файл = null;
-      const былоСохр = window.сохранитьФайл;
-      window.сохранитьФайл = async (имя, blob) => { файл = { имя, текст: await blob.text() }; return 'ссылка'; };
-      открытьКомпиляцию();
+      let file = null;
+      const prevSave = window.saveToFile;
+      window.saveToFile = async (name_, blob) => { file = { name_, текст: await blob.text() }; return 'ссылка'; };
+      openPlotCompile();
       document.querySelector('#pl-mode').value = 'sweep';
       document.querySelector('#pl-mode').dispatchEvent(new Event('change'));
       await new Promise(z => setTimeout(z, 60));
@@ -537,47 +537,47 @@ async function сторож(b) {
       document.querySelector('#pl-pts').value = '40';
       document.querySelector('#pl-fmt').value = 'svg';
       document.querySelector('#pl-which').value = String(gi);
-      выполнитьКомпиляцию();
-      for (let i = 0; i < 100 && !файл; i++) await new Promise(z => setTimeout(z, 50));
-      window.сохранитьФайл = былоСохр;
+      runPlotCompile();
+      for (let i = 0; i < 100 && !file; i++) await new Promise(z => setTimeout(z, 50));
+      window.saveToFile = prevSave;
       document.querySelector('#modal-plot').classList.add('hidden');
-      return { времени, параметром, никак, точек: пары.length, разброс,
-               имя: файл && файл.имя,
-               точекВКривой: файл && ((файл.текст.match(/points="([^"]+)"/) || [])[1] || '').trim().split(/\s+/).length };
+      return { timeCount, byParam, noneOf, pointCount: pairs.length, scatter,
+               name_: file && file.name_,
+               curvePoints: file && ((file.текст.match(/points="([^"]+)"/) || [])[1] || '').trim().split(/\s+/).length };
     });
     ok('развёртка по параметру работает там, где нет времени',
-        разв.параметром >= 90 && разв.времени === 60 && разв.никак.length <= 3, разв);
+        sweep_.byParam >= 90 && sweep_.timeCount === 60 && sweep_.noneOf.length <= 3, sweep_);
     ok('развёртка сходится с законом Кулона',
-        разв.точек === 25 && разв.разброс < 1e-12, { точек: разв.точек, разброс: разв.разброс });
+        sweep_.pointCount === 25 && sweep_.scatter < 1e-12, { pointCount: sweep_.pointCount, scatter: sweep_.scatter });
     ok('развёртка доходит до картинки',
-        разв.имя === 'charged-развёртка-px.svg' && разв.точекВКривой === 40,
-        { имя: разв.имя, точек: разв.точекВКривой });
+        sweep_.name_ === 'charged-развёртка-px.svg' && sweep_.curvePoints === 40,
+        { name_: sweep_.name_, pointCount: sweep_.curvePoints });
 
     /* Блоки пособия. Проверяем не наличие полей в данных (это делает
        curriculum.mjs), а что они дошли до экрана и работают: шаги вывода
        раскрываются по одному, решение примера открывается кнопкой. */
-    const урок = await p.evaluate(async () => {
+    const lessonOf = await p.evaluate(async () => {
       openTopic('mech.osc');
       await new Promise(r => setTimeout(r, 120));
-      const пусто = s => document.querySelectorAll(s).length;
-      const шагов = () => document.querySelectorAll('.dv-step.on').length;
-      const было = шагов();
+      const empty = s => document.querySelectorAll(s).length;
+      const stepCount = () => document.querySelectorAll('.dv-step.on').length;
+      const wasBefore2 = stepCount();
       document.querySelector('.dv-next').click();
-      const после = шагов();
+      const after = stepCount();
       document.querySelector('.dv-all').click();
-      const целиком = шагов();
+      const entirely = stepCount();
       document.querySelector('.ex-go').click();
-      const решение = document.querySelector('.example').classList.contains('open');
-      return { зачем: пусто('.why'), предпосылки: пусто('.need'), выводов: пусто('.deriv'),
-               примеров: пусто('.example'), вопросов: пусто('.qa'),
-               было, после, целиком, решение };
+      const solution = document.querySelector('.example').classList.contains('open');
+      return { whyOf: empty('.why'), prerequisites: empty('.need'), derivationCount: empty('.deriv'),
+               sampleCount: empty('.example'), questionCount: empty('.qa'),
+               wasBefore: wasBefore2, после: after, entirely, solution };
     });
     ok('блоки пособия на экране',
-       урок.зачем === 1 && урок.предпосылки === 2 && урок.выводов === 3 &&
-       урок.примеров === 1 && урок.вопросов >= 5, урок);
+       lessonOf.whyOf === 1 && lessonOf.prerequisites === 2 && lessonOf.derivationCount === 3 &&
+       lessonOf.sampleCount === 1 && lessonOf.questionCount >= 5, lessonOf);
     ok('вывод раскрывается по шагам',
-       урок.было === 0 && урок.после === 1 && урок.целиком === 5, урок);
-    ok('решение примера открывается', урок.решение === true, урок.решение);
+       lessonOf.wasBefore === 0 && lessonOf.после === 1 && lessonOf.entirely === 5, lessonOf);
+    ok('решение примера открывается', lessonOf.solution === true, lessonOf.solution);
 
     /* Инструменты: полоса настроек, клики по ней НАСТОЯЩЕЙ мышью и рисование
        по холсту. Программный .click() здесь не годится: он не проходит
@@ -592,41 +592,41 @@ async function сторож(b) {
       const num = document.querySelector('#pb-widths .pb-ni');
       const r = k => { const q = k.getBoundingClientRect();
         return [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)]; };
-      return { видна: !b.classList.contains('hidden') && b.getBoundingClientRect().height > 0,
-               влезает: b.scrollWidth <= b.clientWidth + 1,
-               цвет: r(dot), толщина: num ? num.value : null };
+      return { isVisible: !b.classList.contains('hidden') && b.getBoundingClientRect().height > 0,
+               fits: b.scrollWidth <= b.clientWidth + 1,
+               color_: r(dot), thickness: num ? num.value : null };
     });
-    ok('полоса настроек инструмента', bar.видна && bar.влезает && bar.толщина !== null, bar);
+    ok('полоса настроек инструмента', bar.isVisible && bar.fits && bar.thickness !== null, bar);
 
     /* Круговая палитра: открывается кнопкой-кружком, выбор мышью по кругу
        ставит цвет и запоминается в «недавних». Шести готовых кнопок в самой
        полосе больше нет — они внутри палитры. */
-    await p.mouse.click(bar.цвет[0], bar.цвет[1]);
+    await p.mouse.click(bar.color_[0], bar.color_[1]);
     await p.waitForTimeout(150);
-    const круг = await p.evaluate(() => {
+    const circleOf = await p.evaluate(() => {
       const e = document.querySelector('#pop-color'), q = e.getBoundingClientRect();
       const cv = document.querySelector('#cw-canvas').getBoundingClientRect();
-      return { открыта: !e.classList.contains('hidden'),
-               вКадре: q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight,
-               пресетов: document.querySelectorAll('#cw-presets .cw-p').length,
-               круг: [Math.round(cv.left + cv.width * 0.78), Math.round(cv.top + cv.height * 0.3)] };
+      return { openOne: !e.classList.contains('hidden'),
+               inFrame: q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight,
+               presetTotal: document.querySelectorAll('#cw-presets .cw-p').length,
+               circleOf: [Math.round(cv.left + cv.width * 0.78), Math.round(cv.top + cv.height * 0.3)] };
     });
     ok('круговая палитра открывается кнопкой цвета',
-        круг.открыта && круг.вКадре && круг.пресетов === 6, круг);
-    await p.mouse.move(круг.круг[0], круг.круг[1]);
+        circleOf.openOne && circleOf.inFrame && circleOf.presetTotal === 6, circleOf);
+    await p.mouse.move(circleOf.circleOf[0], circleOf.circleOf[1]);
     await p.mouse.down(); await p.mouse.up();
     await p.waitForTimeout(150);
-    const цвет = await p.evaluate(() => ({ c: markStyle('pencil').c, недавние: (S.recentColors || []).length }));
+    const color_ = await p.evaluate(() => ({ c: markStyle('pencil').c, recentOnes: (S.recentColors || []).length }));
     ok('выбор по кругу ставит цвет и запоминается',
-        /^#[0-9a-f]{6}$/.test(цвет.c) && цвет.недавние >= 1, цвет);
+        /^#[0-9a-f]{6}$/.test(color_.c) && color_.recentOnes >= 1, color_);
     await p.evaluate(() => document.querySelectorAll('.pop').forEach(x => x.classList.add('hidden')));
 
     /* Толщина вводится числом, а не выбирается из трёх-четырёх заготовок. */
     await p.fill('#pb-widths .pb-ni', '7.5');
     await p.press('#pb-widths .pb-ni', 'Enter');
     await p.waitForTimeout(150);
-    const толщина = await p.evaluate(() => markStyle('pencil').w);
-    ok('толщина задаётся числом', Math.abs(толщина - 7.5) < 1e-9, { w: толщина });
+    const thickness = await p.evaluate(() => markStyle('pencil').w);
+    ok('толщина задаётся числом', Math.abs(thickness - 7.5) < 1e-9, { w: thickness });
 
     /* Прозрачность — ползунком, а не тремя ступенями. */
     await p.evaluate(() => { const r = document.querySelector('.pb-alpha input[type=range]');
@@ -653,10 +653,10 @@ async function сторож(b) {
       const r = document.querySelector('#hud .fp-head').getBoundingClientRect();
       const c = [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
       const top = document.elementFromPoint(c[0], c[1]);
-      return { свободна: !!(top && top.closest('#hud .fp-head')),
-               накрыта: top ? (top.id || top.className) : 'ничего' };
+      return { isFree: !!(top && top.closest('#hud .fp-head')),
+               covered: top ? (top.id || top.className) : 'ничего' };
     });
-    ok('полоса не накрывает шапку панели показателей', hud.свободна, hud);
+    ok('полоса не накрывает шапку панели показателей', hud.isFree, hud);
 
     /* Настройки положены каждому рисующему инструменту, и каждому — ровно те,
        которыми он умеет пользоваться. В полосе остаётся только то, что меняют
@@ -666,175 +666,175 @@ async function сторож(b) {
       for (const t of ['pencil','ruler','circle','area','note','pan','select','eraser']) {
         setTool(t); await new Promise(z => setTimeout(z, 20));
         const bar = document.querySelector('#penbar');
-        r[t] = { полоса: !bar.classList.contains('hidden'),
-                 влезает: bar.scrollWidth <= bar.clientWidth + 1,
-                 вПолосе: [...document.querySelectorAll('#pb-extra .pb-seg')].map(g => g.title),
-                 вЕщё: [...document.querySelectorAll('#tm-body .tm-row .pb-seg')].map(g => g.title),
-                 сброс: document.querySelectorAll('#pb-reset').length };
+        r[t] = { strip: !bar.classList.contains('hidden'),
+                 fits: bar.scrollWidth <= bar.clientWidth + 1,
+                 inStrip: [...document.querySelectorAll('#pb-extra .pb-seg')].map(g => g.title),
+                 inMore: [...document.querySelectorAll('#tm-body .tm-row .pb-seg')].map(g => g.title),
+                 resetOne: document.querySelectorAll('#pb-reset').length };
       }
       return r;
     });
-    const рисующие = ['pencil','ruler','circle','area'];
+    const drawers = ['pencil','ruler','circle','area'];
     ok('полоса настроек у всех рисующих инструментов',
-        рисующие.every(t => tools[t].полоса)
-        && !tools.pan.полоса && !tools.select.полоса && !tools.eraser.полоса
-        && !tools.note.полоса,        // у карточки своё оформление, полоса стилей ей не нужна
-        Object.fromEntries(Object.entries(tools).map(([k, v]) => [k, v.полоса])));
+        drawers.every(t => tools[t].strip)
+        && !tools.pan.strip && !tools.select.strip && !tools.eraser.strip
+        && !tools.note.strip,        // у карточки своё оформление, полоса стилей ей не нужна
+        Object.fromEntries(Object.entries(tools).map(([k, v]) => [k, v.strip])));
     ok('полоса инструмента влезает в сцену',
-        рисующие.every(t => tools[t].влезает),
-        Object.fromEntries(рисующие.map(t => [t, tools[t].влезает])));
-    const ждём = {
+        drawers.every(t => tools[t].fits),
+        Object.fromEntries(drawers.map(t => [t, tools[t].fits])));
+    const expected = {
       pencil: [],                                   // на компьютере у карандаша всё в полосе
       ruler:  ['Стрелки','Угол к горизонтали','Выноски как на чертеже','Единица измерения','Знаков после запятой','Подпись с числом'],
       circle: ['Заливка','Подпись с числом'],
       area:   ['Заливка','Подпись с числом'],
     };
-    const разошлись = рисующие.filter(t => tools[t].вЕщё.join('|') !== ждём[t].join('|'));
-    ok('каждому инструменту — свой набор настроек', разошлись.length === 0,
-        Object.fromEntries(разошлись.map(t => [t, { надо: ждём[t], есть: tools[t].вЕщё }])));
+    const diverged = drawers.filter(t => tools[t].inMore.join('|') !== expected[t].join('|'));
+    ok('каждому инструменту — свой набор настроек', diverged.length === 0,
+        Object.fromEntries(diverged.map(t => [t, { needed_: expected[t], exists: tools[t].inMore }])));
     ok('сброс к исходному виду есть у каждого рисующего',
-        рисующие.every(t => tools[t].сброс === 1),
-        Object.fromEntries(рисующие.map(t => [t, tools[t].сброс])));
+        drawers.every(t => tools[t].resetOne === 1),
+        Object.fromEntries(drawers.map(t => [t, tools[t].resetOne])));
 
     /* Убранные инструменты: транспортир, направляющая, зум рамкой, пробник и
        след за телами. Вектор и размерная линия сведены в линейку. */
-    const убрали = await p.evaluate(async () => {
-      const кн = t => document.querySelectorAll(`#rail [data-tool="${t}"]`).length;
-      setTool('pan'); линейкаСВыносками(); await new Promise(z => setTimeout(z, 20));
-      const выноски = { инструмент: S.tool, ext: markStyle('ruler').ext };
-      вектором(); await new Promise(z => setTimeout(z, 20));
-      const вектор = { инструмент: S.tool, arr: markStyle('ruler').arr };
-      return { кнопки: ['dim','vector','angle','guide','marquee','probe'].map(кн),
-               след: document.querySelectorAll('#btn-trace').length,
-               разделТулс: document.querySelectorAll('#secttools').length,
-               выноски, вектор };
+    const removedIt = await p.evaluate(async () => {
+      const btnOf = t => document.querySelectorAll(`#rail [data-tool="${t}"]`).length;
+      setTool('pan'); rulerWithLeaders(); await new Promise(z => setTimeout(z, 20));
+      const leaders = { toolOf: S.tool, ext: markStyle('ruler').ext };
+      asVector(); await new Promise(z => setTimeout(z, 20));
+      const vec = { toolOf: S.tool, arr: markStyle('ruler').arr };
+      return { buttonsOf: ['dim','vector','angle','guide','marquee','probe'].map(btnOf),
+               traceOf: document.querySelectorAll('#btn-trace').length,
+               toolsSection: document.querySelectorAll('#secttools').length,
+               leaders, вектор: vec };
     });
     ok('убранные инструменты исчезли из стойки',
-        убрали.кнопки.every(n => n === 0) && убрали.след === 0 && убрали.разделТулс === 0, убрали);
+        removedIt.buttonsOf.every(n => n === 0) && removedIt.traceOf === 0 && removedIt.toolsSection === 0, removedIt);
     ok('вектор и размерная линия сведены в линейку',
-        убрали.выноски.инструмент === 'ruler' && убрали.выноски.ext === true
-        && убрали.вектор.инструмент === 'ruler' && убрали.вектор.arr === 'end', убрали);
+        removedIt.leaders.toolOf === 'ruler' && removedIt.leaders.ext === true
+        && removedIt.вектор.toolOf === 'ruler' && removedIt.вектор.arr === 'end', removedIt);
 
     /* ЗАМЕТКИ-КАРТОЧКИ. Были пометкой на холсте: уезжали вместе со сценой,
        правились через диалог и стирались случайным мазком резинки. Стали
        карточками в экранных координатах со своим заголовком, разметкой,
        размером и связями. */
-    const зам = await p.evaluate(async () => {
-      const пауза = m => new Promise(z => setTimeout(z, m));
-      openSim('kin1d'); await пауза(200);
+    const notes2 = await p.evaluate(async () => {
+      const pause = m => new Promise(z => setTimeout(z, m));
+      openSim('kin1d'); await pause(200);
       LS.set('notes', {}); A().notes = []; renderNotes();
-      новаяЗаметка(160, 120); await пауза(60);
-      новаяЗаметка(360, 260); await пауза(60);
+      newNote(160, 120); await pause(60);
+      newNote(360, 260); await pause(60);
       const a = A(), [n1, n2] = a.notes;
       n1.title = 'Приложение 1'; n1.text = 'Обычная\n# Чуть крупнее\n## Совсем крупно'; n1.edit = false;
       n2.title = 'Приложение 2'; n2.text = 'Второй текст'; n2.edit = false;
-      сохранитьЗаметки(); renderNotes(); await пауза(60);
-      const разметка = { h1: document.querySelectorAll('.nc-body .h1').length,
+      saveNotes(); renderNotes(); await pause(60);
+      const markup = { h1: document.querySelectorAll('.nc-body .h1').length,
                          h2: document.querySelectorAll('.nc-body .h2').length,
-                         заголовки: [...document.querySelectorAll('.ncard .nc-t')].map(e => e.textContent) };
+                         headers: [...document.querySelectorAll('.ncard .nc-t')].map(e => e.textContent) };
       // связь: линия рисуется, у каждой карточки появляется страница другой
-      переключитьСвязь(a, n1.id, n2.id); await пауза(60);
-      const связь = { links: [n1.links.length, n2.links.length],
-                      линий: document.querySelectorAll('#notelinks line').length,
-                      страниц: document.querySelectorAll('.nc-pager .nc-p').length };
+      toggleLink(a, n1.id, n2.id); await pause(60);
+      const linkOf = { links: [n1.links.length, n2.links.length],
+                      lineCount: document.querySelectorAll('#notelinks line').length,
+                      pageCount: document.querySelectorAll('.nc-pager .nc-p').length };
       // чтение связанной внутри карточки
-      document.querySelector('.ncard .nc-pager .nc-p').click(); await пауза(60);
-      const внутри = { заголовок: document.querySelector('.ncard .nc-t').textContent,
-                       назад: !!document.querySelector('.nc-back') };
+      document.querySelector('.ncard .nc-pager .nc-p').click(); await pause(60);
+      const insideOf = { header: document.querySelector('.ncard .nc-t').textContent,
+                       backward: !!document.querySelector('.nc-back') };
       // резинка карточки не трогает
       setTool('eraser');
       for (let i = 0; i < 60; i++) erase(-30 + i, 0);
-      const послеРезинки = A().notes.length;
+      const afterEraser = A().notes.length;
       // переживают уход в другую симуляцию и обратно
-      openSim('proj2d'); await пауза(120);
-      const чужих = A().notes.length;
-      openSim('kin1d'); await пауза(150);
-      const вернулись = { заметок: A().notes.length, карточек: document.querySelectorAll('.ncard').length,
-                          связей: A().notes[0].links.length };
+      openSim('proj2d'); await pause(120);
+      const foreignCount = A().notes.length;
+      openSim('kin1d'); await pause(150);
+      const returned = { noteTotal: A().notes.length, cardCount: document.querySelectorAll('.ncard').length,
+                          linkCount: A().notes[0].links.length };
       // выгрузка в файл
-      let файл = null;
-      const было = window.сохранитьФайл;
-      window.сохранитьФайл = async (имя, blob) => { файл = { имя, текст: await blob.text() }; return 'ссылка'; };
+      let file = null;
+      const wasBefore2 = window.saveToFile;
+      window.saveToFile = async (name_, blob) => { file = { name_, текст: await blob.text() }; return 'ссылка'; };
       document.querySelector('#mi-notes-save').click();
-      for (let i = 0; i < 60 && !файл; i++) await пауза(50);
-      window.сохранитьФайл = было;
-      A().notes = []; сохранитьЗаметки(); renderNotes();
-      return { разметка, связь, внутри, послеРезинки, чужих, вернулись,
-               файл: файл && { имя: файл.имя, заметок: JSON.parse(файл.текст).заметки.length } };
+      for (let i = 0; i < 60 && !file; i++) await pause(50);
+      window.saveToFile = wasBefore2;
+      A().notes = []; saveNotes(); renderNotes();
+      return { markup, linkOf, insideOf, afterEraser, foreignCount, returned,
+               file: file && { name_: file.name_, noteTotal: JSON.parse(file.текст).notesList.length } };
     });
     ok('заметка стала карточкой с заголовком и разметкой',
-        зам.разметка.h1 === 1 && зам.разметка.h2 === 1
-        && зам.разметка.заголовки.join('|') === 'Приложение 1|Приложение 2', зам.разметка);
+        notes2.markup.h1 === 1 && notes2.markup.h2 === 1
+        && notes2.markup.headers.join('|') === 'Приложение 1|Приложение 2', notes2.markup);
     ok('заметки связываются и читаются одна в другой',
-        зам.связь.links[0] === 1 && зам.связь.links[1] === 1 && зам.связь.линий === 1
-        && зам.связь.страниц === 2 && зам.внутри.заголовок === 'Приложение 2' && зам.внутри.назад,
-        { ...зам.связь, ...зам.внутри });
-    ok('резинка не стирает заметки', зам.послеРезинки === 2, зам.послеРезинки);
+        notes2.linkOf.links[0] === 1 && notes2.linkOf.links[1] === 1 && notes2.linkOf.lineCount === 1
+        && notes2.linkOf.pageCount === 2 && notes2.insideOf.header === 'Приложение 2' && notes2.insideOf.backward,
+        { ...notes2.linkOf, ...notes2.insideOf });
+    ok('резинка не стирает заметки', notes2.afterEraser === 2, notes2.afterEraser);
     ok('заметки свои у каждой симуляции и переживают возврат',
-        зам.чужих === 0 && зам.вернулись.заметок === 2 && зам.вернулись.карточек === 2
-        && зам.вернулись.связей === 1, { чужих: зам.чужих, ...зам.вернулись });
+        notes2.foreignCount === 0 && notes2.returned.noteTotal === 2 && notes2.returned.cardCount === 2
+        && notes2.returned.linkCount === 1, { foreignCount: notes2.foreignCount, ...notes2.returned });
     ok('заметки выгружаются в файл',
-        зам.файл && зам.файл.имя === 'kin1d-заметки.json' && зам.файл.заметок === 2, зам.файл);
+        notes2.file && notes2.file.name_ === 'kin1d-заметки.json' && notes2.file.noteTotal === 2, notes2.file);
 
     /* Линейка меряет в выбранных единицах и с выбранной точностью. */
-    const меры = await p.evaluate(() => ({
-      м:  мераДлины(2.53718, { unit: 'm',  dec: 2 }),
-      мм: мераДлины(2.53718, { unit: 'mm', dec: 1 }),
-      км: мераДлины(2.53718, { unit: 'km', dec: 3 }),
+    const measures = await p.evaluate(() => ({
+      м:  lengthMeasure(2.53718, { unit: 'm',  dec: 2 }),
+      мм: lengthMeasure(2.53718, { unit: 'mm', dec: 1 }),
+      км: lengthMeasure(2.53718, { unit: 'km', dec: 3 }),
     }));
     ok('линейка меряет в выбранных единицах',
-        меры.м === '2.54 м' && меры.мм === '2537.2 мм' && меры.км === '0.003 км', меры);
+        measures.м === '2.54 м' && measures.мм === '2537.2 мм' && measures.км === '0.003 км', measures);
 
     /* Shift при рисовании держит направление, а не панорамирует сцену:
        раньше Shift+ЛКМ уводил вид, и построить горизонталь было нечем. */
-    const было = await p.evaluate(() => { const a = A(); a.annos = []; setTool('ruler');
+    const wasBefore = await p.evaluate(() => { const a = A(); a.annos = []; setTool('ruler');
       return { x: a.view.x, y: a.view.y }; });
     await p.keyboard.down('Shift');
     await p.mouse.move(scene.cx - 120, scene.cy - 40); await p.mouse.down();
     for (const d of [40, 90, 140]) await p.mouse.move(scene.cx - 120 + d, scene.cy - 40 + 7);
     await p.mouse.up();
     await p.keyboard.up('Shift');
-    const ровно = await p.evaluate(() => { const a = A(), l = a.annos[a.annos.length - 1];
+    const exactly = await p.evaluate(() => { const a = A(), l = a.annos[a.annos.length - 1];
       return { всего: a.annos.length, тип: l && l.type,
                угол: l && Math.round(Math.atan2(l.p[3] - l.p[1], l.p[2] - l.p[0]) * 180 / Math.PI),
-               вид: { x: a.view.x, y: a.view.y } }; });
+               viewKind: { x: a.view.x, y: a.view.y } }; });
     ok('Shift держит направление и не уводит сцену',
-        ровно.всего === 1 && ровно.тип === 'ruler' && ровно.угол === 0
-        && ровно.вид.x === было.x && ровно.вид.y === было.y, ровно);
+        exactly.всего === 1 && exactly.тип === 'ruler' && exactly.угол === 0
+        && exactly.viewKind.x === wasBefore.x && exactly.viewKind.y === wasBefore.y, exactly);
 
     // Alt+клик стирает пометку, не заставляя уходить за резинкой в стойку.
     await p.keyboard.down('Alt');
     await p.mouse.click(scene.cx - 60, scene.cy - 40);
     await p.keyboard.up('Alt');
-    const стёрли = await p.evaluate(() => ({ осталось: A().annos.length }));
-    ok('Alt+клик стирает пометку под курсором', стёрли.осталось === 0, стёрли);
+    const erased = await p.evaluate(() => ({ remaining: A().annos.length }));
+    ok('Alt+клик стирает пометку под курсором', erased.remaining === 0, erased);
 
     /* Меню сцены разложено по вкладкам: на виду одна группа, а не все
        одиннадцать команд разом. «Конструктор» есть только там, где сцену
        действительно собирают мышью, и открывается сразу. */
     const menu = await p.evaluate(async () => {
-      const видно = () => [...document.querySelectorAll('#pop-simmenu .mt-page:not(.hidden) .item:not(.hidden)')]
+      const shown = () => [...document.querySelectorAll('#pop-simmenu .mt-page:not(.hidden) .item:not(.hidden)')]
                             .filter(i => getComputedStyle(i).display !== 'none').map(i => i.textContent.trim());
       openSim('kin1d'); await new Promise(z => setTimeout(z, 150));
       openSimMenu(500, 300);
-      const обычная = { вкладки: [...document.querySelectorAll('#simmenu-tabs .mt-t')].map(t => t.textContent),
-                        сцена: видно() };
-      setMenuTab('more'); обычная.ещё = видно();
+      const regular = { tabs: [...document.querySelectorAll('#simmenu-tabs .mt-t')].map(t => t.textContent),
+                        сцена: shown() };
+      setMenuTab('more'); regular.moreOf = shown();
       openSim('resistors'); await new Promise(z => setTimeout(z, 200));
       openSimMenu(500, 300);
-      const цепь = { вкладки: [...document.querySelectorAll('#simmenu-tabs .mt-t')].map(t => t.textContent),
-                     активна: document.querySelector('#simmenu-tabs .mt-t.on').dataset.tab,
-                     деталей: document.querySelectorAll('#simmenu-tools .item').length };
+      const circuit = { tabs: [...document.querySelectorAll('#simmenu-tabs .mt-t')].map(t => t.textContent),
+                     isActive: document.querySelector('#simmenu-tabs .mt-t.on').dataset.tab,
+                     partCount: document.querySelectorAll('#simmenu-tools .item').length };
       document.querySelector('#pop-simmenu').classList.add('hidden');
-      return { обычная, цепь, всего: document.querySelectorAll('#pop-simmenu .item').length };
+      return { обычная: regular, circuit, всего: document.querySelectorAll('#pop-simmenu .item').length };
     });
     ok('меню сцены разложено по вкладкам',
-        menu.обычная.вкладки.join('|') === 'Сцена|Данные|Наборы|Ещё'
-        && menu.обычная.сцена.length === 7 && menu.обычная.ещё.length === 5 && !menu.обычная.ещё.includes('Мой путь') && !menu.обычная.ещё.includes('Мастерская') && menu.обычная.ещё.includes('Ссылка на этот опыт') && menu.обычная.ещё.includes('Урок по слайдам')
+        menu.обычная.tabs.join('|') === 'Сцена|Данные|Наборы|Ещё'
+        && menu.обычная.сцена.length === 7 && menu.обычная.moreOf.length === 5 && !menu.обычная.moreOf.includes('Мой путь') && !menu.обычная.moreOf.includes('Мастерская') && menu.обычная.moreOf.includes('Ссылка на этот опыт') && menu.обычная.moreOf.includes('Урок по слайдам')
         && menu.всего > menu.обычная.сцена.length, menu.обычная);
     ok('конструктор получает свою вкладку и открывает её сразу',
-        menu.цепь.вкладки.includes('Конструктор') && menu.цепь.активна === 'build'
-        && menu.цепь.деталей > 0, menu.цепь);
+        menu.circuit.tabs.includes('Конструктор') && menu.circuit.isActive === 'build'
+        && menu.circuit.partCount > 0, menu.circuit);
 
     /* Меню открывают КНОПКОЙ, а не вызовом openSimMenu из теста. Кнопка идёт
        через общий popup(), который только снимает класс hidden: без сборки
@@ -843,32 +843,32 @@ async function сторож(b) {
     await p.evaluate(async () => { openSim('kin1d'); await new Promise(z => setTimeout(z, 200)); });
     await p.click('#btn-simmenu');
     await p.waitForTimeout(150);
-    const кнопкой = await p.evaluate(() => ({
-      вкладок: document.querySelectorAll('#simmenu-tabs .mt-t').length,
+    const byButton = await p.evaluate(() => ({
+      tabCount: document.querySelectorAll('#simmenu-tabs .mt-t').length,
       всего: document.querySelectorAll('#pop-simmenu .item').length,
-      видно: document.querySelectorAll('#pop-simmenu .mt-page:not(.hidden) .item').length,
-      открыто: !document.querySelector('#pop-simmenu').classList.contains('hidden') }));
+      shown: document.querySelectorAll('#pop-simmenu .mt-page:not(.hidden) .item').length,
+      openState: !document.querySelector('#pop-simmenu').classList.contains('hidden') }));
     ok('кнопка ⋮ открывает меню со всеми вкладками',
-        кнопкой.открыто && кнопкой.вкладок === 4 && кнопкой.всего >= 12
-        && кнопкой.видно >= 4, кнопкой);
+        byButton.openState && byButton.tabCount === 4 && byButton.всего >= 12
+        && byButton.shown >= 4, byButton);
     await p.evaluate(() => document.querySelectorAll('.pop').forEach(x => x.classList.add('hidden')));
 
     // Режим учителя: варианты различаются, ключ сходится с пересчётом.
     const teach = await p.evaluate(() => {
       const topics = ALL.filter(t => (t.problems || []).length).map(t => t.id);
       const v = buildVariants({ topics, levels: [1,2,3,4], count: 4, per: 4, seed: 11 });
-      const наборы = new Set(v.map(x => x.items.map(i => JSON.stringify(i.params)).join('|')));
-      let сошлось = 0, всего = 0;
-      for (const вар of v) for (const it of вар.items) {
-        всего++;
-        const заново = it.pr.answer(it.params);
-        if (Number.isFinite(заново) && Number.isFinite(it.answer) &&
-            Math.abs(заново - it.answer) <= Math.abs(it.answer) * 1e-12) сошлось++;
+      const presets_ = new Set(v.map(x => x.items.map(i => JSON.stringify(i.params)).join('|')));
+      let agreed = 0, total = 0;
+      for (const variant of v) for (const it of variant.items) {
+        total++;
+        const again = it.pr.answer(it.params);
+        if (Number.isFinite(again) && Number.isFinite(it.answer) &&
+            Math.abs(again - it.answer) <= Math.abs(it.answer) * 1e-12) agreed++;
       }
-      return { вариантов: v.length, различных: наборы.size, всего, сошлось };
+      return { вариантов: v.length, distinct: presets_.size, всего: total, agreed };
     });
-    ok('варианты контрольной различаются', teach.различных === teach.вариантов, teach);
-    ok('лист ответов сходится с пересчётом', teach.сошлось === teach.всего && teach.всего > 10, teach);
+    ok('варианты контрольной различаются', teach.distinct === teach.вариантов, teach);
+    ok('лист ответов сходится с пересчётом', teach.agreed === teach.всего && teach.всего > 10, teach);
 
     // F11 в браузере: кольцо из двух режимов, «весь экран в окне» не предлагается.
     const wm = await p.evaluate(() => {
@@ -896,7 +896,7 @@ async function сторож(b) {
       const empty = ALL.find(t => !(t.problems || []).length);
       const full = ALL.find(t => (t.problems || []).length);
       const st = {};
-      for (const [k, t] of [['пусто', empty], ['есть', full]]) {
+      for (const [k, t] of [['empty', empty], ['exists', full]]) {
         if (!t) { st[k] = null; continue; }
         openTopic(t.id); await new Promise(r => setTimeout(r, 30));
         const el = document.querySelector('#tabs');
@@ -905,59 +905,59 @@ async function сторож(b) {
       return st;
     });
     ok('вкладки прячутся, когда задач нет',
-        (tabs.пусто === null || tabs.пусто === 'скрыт') && tabs.есть === 'виден', tabs);
+        (tabs.empty === null || tabs.empty === 'скрыт') && tabs.exists === 'виден', tabs);
 
     /* ОТМЕТКИ О РЕШЁННОМ. Ключом служило место задачи в главе (тема + номер),
        поэтому вставленная в середину задача сдвигала чужие галочки на соседей:
        человек открывал главу и видел решённым то, чего не решал. Теперь ключ —
        имя задачи, посчитанное по её условию. Проверяем оба свойства: имя не
        меняется от вставки и ни у каких двух задач оно не совпадает. */
-    const имена = await p.evaluate(() => {
+    const names = await p.evaluate(() => {
       const t = ALL.find(x => (x.problems || []).length > 2);
-      const было = t.problems.map(pr => идЗадачи(t, pr));
+      const wasBefore2 = t.problems.map(pr => problemId(t, pr));
       t.problems.unshift({ name: 'вставка', statement: 'Свежая задача, вставленная первой.' });
-      const стало = t.problems.slice(1).map(pr => идЗадачи(t, pr));
+      const became_ = t.problems.slice(1).map(pr => problemId(t, pr));
       t.problems.shift();
-      const видели = new Set();
-      let всего = 0, повторов = 0;
-      for (const тема of ALL) for (const pr of тема.problems || []) {
-        всего++;
-        const k = идЗадачи(тема, pr);
-        if (видели.has(k)) повторов++;
-        видели.add(k);
+      const seen = new Set();
+      let total = 0, repeatCount = 0;
+      for (const topic_2 of ALL) for (const pr of topic_2.problems || []) {
+        total++;
+        const k = problemId(topic_2, pr);
+        if (seen.has(k)) repeatCount++;
+        seen.add(k);
       }
-      return { сдвинулось: было.filter((k, i) => k !== стало[i]).length, всего, повторов };
+      return { shiftedBy: wasBefore2.filter((k, i) => k !== became_[i]).length, всего: total, repeatCount };
     });
     ok('имя задачи не зависит от её места в главе',
-        имена.сдвинулось === 0 && имена.повторов === 0 && имена.всего >= 384, имена);
+        names.shiftedBy === 0 && names.repeatCount === 0 && names.всего >= 384, names);
 
     /* Архив с прошлой версии и уже сохранённый прогресс написаны старыми
        ключами. Их переводят на имена — и тот, кого не опознали, остаётся как
        был: лучше лишняя галочка, чем потерянная. */
-    const пер = await p.evaluate(() => {
+    const perUnit = await p.evaluate(() => {
       const t = ALL.find(x => (x.problems || []).length > 2);
-      const стало = перевестиОтметки({ [t.id + '#1']: true, 'нет-такой-темы#9': true });
-      return { перевели: стало[идЗадачи(t, t.problems[1])] === true,
-               староеУбрали: !((t.id + '#1') in стало),
-               чужоеСберегли: стало['нет-такой-темы#9'] === true };
+      const became_ = convertMarks({ [t.id + '#1']: true, 'нет-такой-темы#9': true });
+      return { convertedIt: became_[problemId(t, t.problems[1])] === true,
+               oldRemoved: !((t.id + '#1') in became_),
+               foreignKept: became_['нет-такой-темы#9'] === true };
     });
     ok('старые отметки по номеру переводятся в имена',
-        пер.перевели && пер.староеУбрали && пер.чужоеСберегли, пер);
+        perUnit.convertedIt && perUnit.oldRemoved && perUnit.foreignKept, perUnit);
 
     /* Настройки открывали раздел по имени из хранилища. Имя из будущей версии
        (или просто опечатка) не находилось в списке, и весь экран падал на
        чтении имени у ничего. Незнакомый раздел должен превращаться в первый. */
-    const наст = await p.evaluate(() => {
+    const setting = await p.evaluate(() => {
       try {
         openPrefs('такого-раздела-нет');
         const t = document.querySelector('#prefs-title').textContent;
         const n = document.querySelectorAll('#prefs-body *').length;
         closePrefs();
-        return { заголовок: t, полей: n };
+        return { header: t, fieldTotal: n };
       } catch (e) { return { ошибка: e.message }; }
     });
     ok('настройки переживают неизвестный раздел',
-        !наст.ошибка && !!наст.заголовок && наст.полей > 0, наст);
+        !setting.ошибка && !!setting.header && setting.fieldTotal > 0, setting);
 
     /* ПРИЁМЫ ВЫВОДОВ. Под каждым шагом — метки математики, которой он сделан
        (js/ops.js), метка открывает карточку статьи, из карточки — переход в
@@ -965,210 +965,210 @@ async function сторож(b) {
        всё это держится на трёх вещах, их и проверяем: метки дошли до экрана
        все до одной, карточка встаёт у метки и не закрывает её, переход
        раскрывает нужный вывод до нужного шага. */
-    const приём = await p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      openTopic('mech.osc'); await жди(150);
-      const ожидалось = S.topic.derivations.reduce((n, dv) =>
+    const technique = await p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      openTopic('mech.osc'); await sleep(150);
+      const wasExpected = S.topic.derivations.reduce((n, dv) =>
         n + dv.steps.reduce((m, st) => m + st.op.length, 0), 0);
-      const меток = document.querySelectorAll('#pane .op-chip').length;
+      const markCount = document.querySelectorAll('#pane .op-chip').length;
       const d = document.querySelector('#pane .deriv[data-d="1"]');
       d.querySelector('.dv-all').click();
-      const чип = d.querySelector('.dv-step[data-k="1"] .op-chip');
-      чип.scrollIntoView({ block: 'center' }); await жди(50);
-      чип.click(); await жди(200);
+      const chip = d.querySelector('.dv-step[data-k="1"] .op-chip');
+      chip.scrollIntoView({ block: 'center' }); await sleep(50);
+      chip.click(); await sleep(200);
       const c = document.querySelector('#opcard');
-      const cr = c.getBoundingClientRect(), mr = чип.getBoundingClientRect();
+      const cr = c.getBoundingClientRect(), mr = chip.getBoundingClientRect();
       const out = {
-        меток, ожидалось, открыта: приёмОткрыт(), приём: c.dataset.op,
-        формул: c.querySelectorAll('.katex').length,
-        вКадре: cr.left >= 0 && cr.top >= 0 && cr.right <= innerWidth && cr.bottom <= innerHeight,
-        меткаВидна: mr.bottom <= cr.top || mr.top >= cr.bottom || mr.right <= cr.left || mr.left >= cr.right,
-        ссылок: c.querySelectorAll('.opc-go').length,
+        markCount, wasExpected, openOne: techniqueOpen(), technique: c.dataset.op,
+        formulaCount: c.querySelectorAll('.katex').length,
+        inFrame: cr.left >= 0 && cr.top >= 0 && cr.right <= innerWidth && cr.bottom <= innerHeight,
+        markVisible: mr.bottom <= cr.top || mr.top >= cr.bottom || mr.right <= cr.left || mr.left >= cr.right,
+        linkTotal: c.querySelectorAll('.opc-go').length,
       };
       const go = c.querySelector('.opc-go');
       const [tid, dd, kk] = [go.dataset.t, +go.dataset.d, +go.dataset.k];
-      go.click(); await жди(400);
-      const шаг = document.querySelector(`#pane .deriv[data-d="${dd}"] .dv-step[data-k="${kk}"]`);
-      out.перешли = S.topic.id === tid && !!шаг && шаг.classList.contains('on') &&
-        !!шаг.querySelector(`.op-chip[data-op="${out.приём}"]`);
-      out.закрылась = !приёмОткрыт();
+      go.click(); await sleep(400);
+      const step_ = document.querySelector(`#pane .deriv[data-d="${dd}"] .dv-step[data-k="${kk}"]`);
+      out.wentOver = S.topic.id === tid && !!step_ && step_.classList.contains('on') &&
+        !!step_.querySelector(`.op-chip[data-op="${out.technique}"]`);
+      out.hasClosed = !techniqueOpen();
       /* Справочник: вкладки обязаны показывать по одной странице. До 1.7.0
          у .ref-body.hidden не было правила, и все страницы стояли друг под
          другом — вкладка «Константы» подсвечивалась, но ничего не меняла. */
-      openPrefs('ref'); await жди(100);
+      openPrefs('ref'); await sleep(100);
       document.querySelector('#prefs [data-ref="o"]').click();
-      out.страниц = [...document.querySelectorAll('#prefs .ref-body')]
+      out.pageCount = [...document.querySelectorAll('#prefs .ref-body')]
         .filter(x => getComputedStyle(x).display !== 'none').length;
-      out.рядов = document.querySelectorAll('#prefs .op-row').length;
-      document.querySelector('#prefs .op-row').click(); await жди(100);
-      out.изСправочника = приёмОткрыт();
+      out.rowCount = document.querySelectorAll('#prefs .op-row').length;
+      document.querySelector('#prefs .op-row').click(); await sleep(100);
+      out.fromReference = techniqueOpen();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await жди(50);
-      out.escЗакрыл = !приёмОткрыт();
-      out.настройкиОстались = !document.querySelector('#prefs').classList.contains('hidden');
+      await sleep(50);
+      out.escClosed = !techniqueOpen();
+      out.settingsKept = !document.querySelector('#prefs').classList.contains('hidden');
       closePrefs();
       return out;
     });
     ok('метки приёмов стоят под каждым шагом вывода',
-        приём.меток > 0 && приём.меток === приём.ожидалось, приём);
+        technique.markCount > 0 && technique.markCount === technique.wasExpected, technique);
     ok('карточка приёма встаёт у метки и не закрывает её',
-        приём.открыта && приём.приём === 'малый-угол' && приём.формул > 0 &&
-        приём.вКадре && приём.меткаВидна, приём);
+        technique.openOne && technique.technique === 'малый-угол' && technique.formulaCount > 0 &&
+        technique.inFrame && technique.markVisible, technique);
     ok('из карточки — в другой вывод тем же приёмом, до нужного шага',
-        приём.ссылок >= 1 && приём.перешли && приём.закрылась, приём);
+        technique.linkTotal >= 1 && technique.wentOver && technique.hasClosed, technique);
     ok('вкладки справочника показывают по одной странице',
-        приём.страниц === 1 && приём.рядов === 41, приём);
+        technique.pageCount === 1 && technique.rowCount === 41, technique);
     ok('Esc закрывает карточку, а настройки под ней остаются',
-        приём.изСправочника && приём.escЗакрыл && приём.настройкиОстались, приём);
+        technique.fromReference && technique.escClosed && technique.settingsKept, technique);
 
     /* ВЫЧИСЛИТЕЛЬ. Сам счёт проверяет tests/calc.mjs; здесь — что до него
        можно добраться и что он работает в настоящей странице: строка с
        единицами и погрешностью, кнопка «решить» у формулы в конспекте,
        ответ задачи с единицами и ответ не той размерности. */
-    const выч = await p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
+    const calc = await p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
       const out = {};
-      document.querySelector('#btn-calc').click(); await жди(150);
-      out.открылся = !document.querySelector('#calc').classList.contains('hidden');
-      const вход = document.querySelector('#calc-in');
-      вход.value = '(2,5 ± 0,1) м / (3,0 ± 0,2) с'; вход.dispatchEvent(new Event('input')); await жди(200);
-      out.счёт = document.querySelector('#calc-out .calc-res').textContent;
-      вход.value = '2 м + 3 с'; вход.dispatchEvent(new Event('input')); await жди(200);
+      document.querySelector('#btn-calc').click(); await sleep(150);
+      out.didOpen = !document.querySelector('#calc').classList.contains('hidden');
+      const input = document.querySelector('#calc-in');
+      input.value = '(2,5 ± 0,1) м / (3,0 ± 0,2) с'; input.dispatchEvent(new Event('input')); await sleep(200);
+      out.count_ = document.querySelector('#calc-out .calc-res').textContent;
+      input.value = '2 м + 3 с'; input.dispatchEvent(new Event('input')); await sleep(200);
       out.ошибка = document.querySelector('#calc-out .calc-err').textContent;
-      закрытьВычислитель();
-      openTopic('mech.osc'); await жди(200);
-      out.кнопокРешить = document.querySelectorAll('#pane .f-solve').length;
+      closeCalc();
+      openTopic('mech.osc'); await sleep(200);
+      out.solveButtons = document.querySelectorAll('#pane .f-solve').length;
       // «решить» у маятника: T = 2π√(L/g), найдём g
       const i = S.topic.formulas.findIndex(f => /\\dfrac\{L\}\{g\}/.test(f.tex));
-      document.querySelector(`#pane .f-solve[data-f="${i}"]`).click(); await жди(250);
-      document.querySelector('#calc-unk .calc-v[data-v="g"]').click(); await жди(150);
+      document.querySelector(`#pane .f-solve[data-f="${i}"]`).click(); await sleep(250);
+      document.querySelector('#calc-unk .calc-v[data-v="g"]').click(); await sleep(150);
       for (const inp of document.querySelectorAll('#calc-fields .calc-val')) {
         inp.value = inp.dataset.v === 'T' ? '(2,00 ± 0,01) с' : '(1,000 ± 0,005) м';
         inp.dispatchEvent(new Event('input'));
       }
-      await жди(250);
-      out.формула = document.querySelector('#calc-fres .calc-res').textContent.replace(/\s+/g, ' ');
-      out.выражение = !!document.querySelector('#calc-fres .calc-ftex .katex');
-      закрытьВычислитель();
+      await sleep(250);
+      out.formula = document.querySelector('#calc-fres .calc-res').textContent.replace(/\s+/g, ' ');
+      out.expression = !!document.querySelector('#calc-fres .calc-ftex .katex');
+      closeCalc();
       // задача: ответ с единицами и не той размерности
-      document.querySelector('#tabs button[data-tab="problems"]').click(); await жди(250);
-      const задача = document.querySelector('#pane .problem');
-      const t = S.topic, pr = t.problems[+задача.dataset.i];
+      document.querySelector('#tabs button[data-tab="problems"]').click(); await sleep(250);
+      const problem = document.querySelector('#pane .problem');
+      const t = S.topic, pr = t.problems[+problem.dataset.i];
       const P = pr.sim ? rt(pr.sim).params : {};
-      const верно = pr.answer(P);
-      out.единица = pr.unit;
-      const ввести = async текст => { задача.querySelector('input').value = текст; задача.querySelector('.check').click(); await жди(80);
-        return задача.querySelector('.verdict').textContent; };
+      const correct = pr.answer(P);
+      out.unitOf = pr.unit;
+      const enter = async text_ => { problem.querySelector('input').value = text_; problem.querySelector('.check').click(); await sleep(80);
+        return problem.querySelector('.verdict').textContent; };
       // правильный ответ, но в тысячу раз более мелких единицах той же величины
-      const мелкая = { 'м': 'мм', 'с': 'мс', 'кг': 'г', 'Н': 'мН', 'Дж': 'мДж', 'м/с': 'мм/с' }[pr.unit];
-      out.сЕдиницами = мелкая ? await ввести(String(верно * 1000).replace('.', ',') + ' ' + мелкая) : 'нет подходящей единицы';
-      out.неТа = await ввести('3 кг·м²');
+      const fine = { 'м': 'мм', 'с': 'мс', 'кг': 'г', 'Н': 'мН', 'Дж': 'мДж', 'м/с': 'мм/с' }[pr.unit];
+      out.withUnits = fine ? await enter(String(correct * 1000).replace('.', ',') + ' ' + fine) : 'нет подходящей единицы';
+      out.wrongDim = await enter('3 кг·м²');
       return out;
     });
     ok('вычислитель: единицы, погрешность и ошибка размерности в странице',
-      выч.открылся && выч.счёт === '0,83 ± 0,06 м/с' && /одинаковое/.test(выч.ошибка), выч);
+      calc.didOpen && calc.count_ === '0,83 ± 0,06 м/с' && /одинаковое/.test(calc.ошибка), calc);
     ok('кнопка «решить» у формулы: g маятника с погрешностью',
-      выч.кнопокРешить > 0 && /9,87 ± 0,11 м\/с²/.test(выч.формула) && выч.выражение, выч);
+      calc.solveButtons > 0 && /9,87 ± 0,11 м\/с²/.test(calc.formula) && calc.expression, calc);
     ok('ответ задачи с единицами переводится, не та размерность названа',
-      /верно/.test(выч.сЕдиницами) && /размерность не та/.test(выч.неТа), { сЕдиницами: выч.сЕдиницами, неТа: выч.неТа, единица: выч.единица });
+      /верно/.test(calc.withUnits) && /размерность не та/.test(calc.wrongDim), { withUnits: calc.withUnits, wrongDim: calc.wrongDim, unitOf: calc.unitOf });
 
     /* ПРОИЗВОДНАЯ И ИНТЕГРАЛ НА ГРАФИКАХ. Числа сверяет tests/graphs.mjs;
        здесь — что настоящий щелчок и протяжка мышью по холсту доходят до
        разбора. Историю набираем шагами расчёта, а не ожиданием: так
        быстрее и одинаково на любой машине. */
-    const набрать = async (тема, сим, секунд) => {
-      await p.evaluate(([тема, сим, секунд]) => {
-        openTopic(тема); openSim(сим); S.playing = false;
+    const typeIn = async (topic_2, simOf, seconds) => {
+      await p.evaluate(([topic_3, simOf2, seconds2]) => {
+        openTopic(topic_3); openSim(simOf2); S.playing = false;
         const a = A();
         /* 10.2.1: сцена может открываться со своего набора (§ 1 — падение до земли);
            касательная и площадь сверяются на умолчаниях параметров */
         for (const q of a.def.params) if (q.key) a.params[q.key] = q.default;
         restart(a);
-        for (let k = 0; k < секунд / DT; k++) { a.def.step(a.state, DT, a.params); if (++a.tick % 6 === 0) record(a); }
+        for (let k = 0; k < seconds2 / DT; k++) { a.def.step(a.state, DT, a.params); if (++a.tick % 6 === 0) record(a); }
         drawGraphs();
-      }, [тема, сим, секунд]);
+      }, [topic_2, simOf, seconds]);
       await p.waitForTimeout(100);
     };
-    const холст = async n => { const c = (await p.$$('#gbox canvas.gcv'))[n]; await c.scrollIntoViewIfNeeded(); return c.boundingBox(); };
-    const разбор = () => p.evaluate(() => document.querySelector('#g-an').innerText.replace(/\s+/g, ' '));
-    await набрать('mech.1d', 'kin1d', 3);
-    const подсказка = await разбор();
-    let r = await холст(0);
+    const canvas_ = async n => { const c = (await p.$$('#gbox canvas.gcv'))[n]; await c.scrollIntoViewIfNeeded(); return c.boundingBox(); };
+    const parse_ = () => p.evaluate(() => document.querySelector('#g-an').innerText.replace(/\s+/g, ' '));
+    await typeIn('mech.1d', 'kin1d', 3);
+    const hintText = await parse_();
+    let r = await canvas_(0);
     await p.mouse.click(r.x + r.width * 0.55, r.y + r.height / 2); await p.waitForTimeout(150);
-    const касательная = await разбор();
-    r = await холст(1);
+    const tangent = await parse_();
+    r = await canvas_(1);
     await p.mouse.move(r.x + r.width * 0.2, r.y + r.height / 2); await p.mouse.down();
     await p.mouse.move(r.x + r.width * 0.8, r.y + r.height / 2, { steps: 8 }); await p.mouse.up();
     await p.waitForTimeout(150);
-    const площадь = await разбор();
+    const area2 = await parse_();
     ok('касание графика x(t): наклон сверен с v(t)',
-      подсказка.trim() === '' && /Касательная в момент/.test(касательная) &&
-      /Наклон графика «x\(t\)»: [\d,−-]+ м\/с\. График «v\(t\)» в этот же момент: [\d,−-]+ м\/с — совпадает/.test(касательная), { подсказка, касательная });
+      hintText.trim() === '' && /Касательная в момент/.test(tangent) &&
+      /Наклон графика «x\(t\)»: [\d,−-]+ м\/с\. График «v\(t\)» в этот же момент: [\d,−-]+ м\/с — совпадает/.test(tangent), { hintText, касательная: tangent });
     ok('протяжка по графику v(t): площадь сверена с изменением x(t)',
-      /Площадь под графиком «v\(t\)»: [\d,−-]+ м\. Изменение величины «x\(t\)» за это время: [\d,−-]+ м — совпадает/.test(площадь), площадь);
-    await набрать('mech.osc', 'pendulum', 3);
-    r = await холст(0);
+      /Площадь под графиком «v\(t\)»: [\d,−-]+ м\. Изменение величины «x\(t\)» за это время: [\d,−-]+ м — совпадает/.test(area2), area2);
+    await typeIn('mech.osc', 'pendulum', 3);
+    r = await canvas_(0);
     await p.mouse.click(r.x + r.width * 0.4, r.y + r.height / 2); await p.waitForTimeout(150);
-    const маятник = await разбор();
-    ok('угол в градусах против угловой скорости в рад/с — через вычислитель', /рад\/с — совпадает/.test(маятник), маятник);
-    await набрать('em.induction', 'lenz', 3);
-    const ленц = await p.evaluate(() => {
+    const pendulumOf = await parse_();
+    ok('угол в градусах против угловой скорости в рад/с — через вычислитель', /рад\/с — совпадает/.test(pendulumOf), pendulumOf);
+    await typeIn('em.induction', 'lenz', 3);
+    const lenz2 = await p.evaluate(() => {
       const a = A(); if (!a || a.def !== SIMS.lenz) return 'нет симуляции';
       // момент большой ЭДС, где сверка не вырождается в «0 = 0», — и не на
       // ступеньке: поток через рамку кусочно-линейный, на изломе наклон по
       // точкам неточен (и текст это признаёт), а на полке он точен
-      const H = a.hist, э = k => H[k].v[1][0], ровно = k => [-3, -2, -1, 1, 2, 3].every(d => Math.abs(э(k + d) - э(k)) < 0.05 * Math.abs(э(k)));
+      const H = a.hist, ee = k => H[k].v[1][0], exactly2 = k => [-3, -2, -1, 1, 2, 3].every(d => Math.abs(ee(k + d) - ee(k)) < 0.05 * Math.abs(ee(k)));
       let i = -1;
-      for (let k = 4; k < H.length - 4; k++) if (ровно(k) && (i < 0 || Math.abs(э(k)) > Math.abs(э(i)))) i = k;
+      for (let k = 4; k < H.length - 4; k++) if (exactly2(k) && (i < 0 || Math.abs(ee(k)) > Math.abs(ee(i)))) i = k;
       if (i < 0) return 'нет полки ЭДС';
-      анализ = { вид: 'касательная', t1: H[i].t, g: 0 }; drawGraphs();
+      анализ = { viewKind: 'касательная', t1: H[i].t, g: 0 }; drawGraphs();
       return document.querySelector('#g-an').innerText.replace(/\s+/g, ' ');
     });
-    ok('ЭДС = −dΦ/dt: наклон берётся с минусом', /взятый с минусом: [\d,−-]*[1-9]/.test(ленц) && /совпадает/.test(ленц), ленц);
-    const сброс = await p.evaluate(() => { restart(A()); drawGraphs(); return document.querySelector('#g-an').innerText; });
+    ok('ЭДС = −dΦ/dt: наклон берётся с минусом', /взятый с минусом: [\d,−-]*[1-9]/.test(lenz2) && /совпадает/.test(lenz2), lenz2);
+    const resetOne = await p.evaluate(() => { restart(A()); drawGraphs(); return document.querySelector('#g-an').innerText; });
     // 5.0.0: без разбора блок пуст и не занимает места — подсказки-абзаца больше нет
-    ok('сброс симуляции снимает разбор', сброс.trim() === '', сброс);
+    ok('сброс симуляции снимает разбор', resetOne.trim() === '', resetOne);
 
     /* ============ 2.0.0 ============ */
     /* «Второй закон»: число тел задаёт n, поля bodies там нет. Группа
        «Тело 2» была зашита под bodies и не показывалась никогда. */
     await p.evaluate(() => { openTopic('mech.dyn'); openSim('newton2'); });
-    const группыТел = () => p.evaluate(() => [...document.querySelectorAll('#params .pg-h span')].map(x => x.textContent).filter(x => /^Тело/.test(x)).join());
-    const полеN = p.locator('#params .param[data-key="n"] input');
-    await полеN.fill('3'); await полеN.press('Enter'); await p.waitForTimeout(150);
-    const три = await группыТел();
-    await полеN.fill('1'); await полеN.press('Enter'); await p.waitForTimeout(150);
-    const одно = await группыТел();
-    await полеN.fill('2'); await полеN.press('Enter'); await p.waitForTimeout(150);
+    const bodyGroups = () => p.evaluate(() => [...document.querySelectorAll('#params .pg-h span')].map(x => x.textContent).filter(x => /^Тело/.test(x)).join());
+    const fieldN = p.locator('#params .param[data-key="n"] input');
+    await fieldN.fill('3'); await fieldN.press('Enter'); await p.waitForTimeout(150);
+    const three = await bodyGroups();
+    await fieldN.fill('1'); await fieldN.press('Enter'); await p.waitForTimeout(150);
+    const one = await bodyGroups();
+    await fieldN.fill('2'); await fieldN.press('Enter'); await p.waitForTimeout(150);
     ok('динамика: при трёх телах видны параметры всех трёх, при одном — только первого',
-      три === 'Тело 1,Тело 2,Тело 3' && одно === 'Тело 1' && (await группыТел()) === 'Тело 1,Тело 2', { три, одно });
+      three === 'Тело 1,Тело 2,Тело 3' && one === 'Тело 1' && (await bodyGroups()) === 'Тело 1,Тело 2', { three, one });
 
     /* «Мой путь»: кнопка, пять вкладок, карта из 27 тем, Esc закрывает */
-    await p.evaluate(() => { localStorage.removeItem('physim.journal'); журналУч = null; });
+    await p.evaluate(() => { localStorage.removeItem('physim.journal'); learnJournal = null; });
     await p.click('#btn-path'); await p.waitForTimeout(350);
-    const путьВид = await p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      const r = { открыт: путьОткрыт(), вкладки: [...document.querySelectorAll('#path [data-pt]')].map(b => b.textContent) };
+    const pathView = await p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const r = { isOpen: pathOpen(), tabs: [...document.querySelectorAll('#path [data-pt]')].map(b => b.textContent) };
       r.старт = !!document.querySelector('#path .pt-start');
-      document.querySelector('#path [data-pt="map"]').click(); await жди(150);
-      r.узлов = document.querySelectorAll('#path .pm-n').length;
-      r.фронт = [...document.querySelectorAll('#path .pm-n.front')].map(g => g.dataset.id);
-      document.querySelector('#path .pm-n[data-id="mech.dyn"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); await жди(100);
-      r.карточка = (document.querySelector('#pm-card') || {}).textContent || '';
-      document.querySelector('#path [data-pt="ask"]').click(); await жди(100);
-      r.вопросов = document.querySelectorAll('#path .aq-i').length;
+      document.querySelector('#path [data-pt="map"]').click(); await sleep(150);
+      r.nodeCount = document.querySelectorAll('#path .pm-n').length;
+      r.front = [...document.querySelectorAll('#path .pm-n.front')].map(g => g.dataset.id);
+      document.querySelector('#path .pm-n[data-id="mech.dyn"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(100);
+      r.card = (document.querySelector('#pm-card') || {}).textContent || '';
+      document.querySelector('#path [data-pt="ask"]').click(); await sleep(100);
+      r.questionCount = document.querySelectorAll('#path .aq-i').length;
       return r;
     });
     await p.keyboard.press('Escape'); await p.waitForTimeout(100);
-    const закрылся = await p.evaluate(() => !путьОткрыт());
+    const didClose = await p.evaluate(() => !pathOpen());
     ok('«Мой путь»: пять вкладок, карта всех тем, фронт — начало курса, Esc закрывает',
-      путьВид.открыт && путьВид.вкладки.join('|') === 'Сегодня|Карта|Диагностика|Навыки|От вопроса' && путьВид.старт &&
-      путьВид.узлов === 40 && путьВид.фронт.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(путьВид.карточка) &&
-      путьВид.вопросов >= 36 && закрылся, путьВид);
+      pathView.isOpen && pathView.tabs.join('|') === 'Сегодня|Карта|Диагностика|Навыки|От вопроса' && pathView.старт &&
+      pathView.nodeCount === 40 && pathView.front.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(pathView.card) &&
+      pathView.questionCount >= 36 && didClose, pathView);
 
     /* Неверный ответ с перепутанными sin и cos узнаётся и записывается */
-    const веер = await p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
+    const fan = await p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
       for (const t of ALL) for (const [i, pr] of (t.problems || []).entries()) {
         if (!pr.sim || !SIMS[pr.sim]) continue;
         const P = rt(pr.sim).params, def = SIMS[pr.sim];
@@ -1176,138 +1176,138 @@ async function сторож(b) {
         if (!q) continue;
         let v; try { v = pr.answer(Object.assign({}, P, { [q.key]: 90 - P[q.key] })); } catch (e) { continue; }
         if (!isFinite(v) || Math.abs(v - pr.answer(P)) <= Math.abs(pr.answer(P)) * 0.02) continue;
-        openTopic(t.id); document.querySelector('#tabs button[data-tab="problems"]').click(); await жди(150);
+        openTopic(t.id); document.querySelector('#tabs button[data-tab="problems"]').click(); await sleep(150);
         const el = document.querySelector(`#pane .problem[data-i="${i}"]`);
-        el.querySelector('input').value = String(v); el.querySelector('.check').click(); await жди(80);
-        const з = журнал().задачи[идЗадачи(t, pr)];
-        return { тема: t.id, вердикт: el.querySelector('.verdict').textContent, разбор: (el.querySelector('.pr-fan') || {}).textContent || '',
-          кнопка: !!el.querySelector('.pr-fan-go'), записано: !!з && з.п.length === 1 && з.п[0][2] === 'sin-cos',
-          полоса: (document.querySelector('#t-path') || {}).textContent || '' };
+        el.querySelector('input').value = String(v); el.querySelector('.check').click(); await sleep(80);
+        const z = journalOf().задачи[problemId(t, pr)];
+        return { тема: t.id, verdictOf: el.querySelector('.verdict').textContent, parse_: (el.querySelector('.pr-fan') || {}).textContent || '',
+          buttonOf: !!el.querySelector('.pr-fan-go'), recorded: !!z && z.п.length === 1 && z.п[0][2] === 'sin-cos',
+          strip: (document.querySelector('#t-path') || {}).textContent || '' };
       }
       return null;
     });
     ok('неверный ответ: «похоже, перепутаны sin и cos», попытка в журнале, полоса темы обновилась',
-      веер && /sin и cos/.test(веер.разбор) && веер.кнопка && веер.записано && /в работе|трудности/.test(веер.полоса), веер);
+      fan && /sin и cos/.test(fan.parse_) && fan.buttonOf && fan.recorded && /в работе|трудности/.test(fan.strip), fan);
 
     /* Диагностика целиком: двенадцать «не знаю» → совет начать с 1D */
-    const диагн = await p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      localStorage.removeItem('physim.diagRun'); диаг = null;
-      открытьПуть('diag'); await жди(100);
-      document.querySelector('#dg-go').click(); await жди(80);
+    const diagnostic = await p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      localStorage.removeItem('physim.diagRun'); diagOf = null;
+      openPath('diag'); await sleep(100);
+      document.querySelector('#dg-go').click(); await sleep(80);
       let n = 0;
       while (document.querySelector('#path .pc-skip') && n < 20) {
-        document.querySelector('#path .pc-skip').click(); await жди(30);
-        document.querySelector('#path .pc-nextbtn').click(); await жди(30); n++;
+        document.querySelector('#path .pc-skip').click(); await sleep(30);
+        document.querySelector('#path .pc-nextbtn').click(); await sleep(30); n++;
       }
-      const r = { задач: n, итог: (document.querySelector('#path .dg-res') || {}).textContent || '', хранится: !!журнал().диагн };
-      закрытьПуть(); return r;
+      const r = { задач: n, totalOf: (document.querySelector('#path .dg-res') || {}).textContent || '', stored: !!journalOf().диагн };
+      closePathPanel(); return r;
     });
     ok('диагностика: 12 задач и совет начать с «Одномерного движения»',
-      диагн.задач === 12 && /Начните с темы «Одномерное движение»/.test(диагн.итог) && диагн.хранится, диагн);
+      diagnostic.задач === 12 && /Начните с темы «Одномерное движение»/.test(diagnostic.totalOf) && diagnostic.stored, diagnostic);
 
     /* Тренажёр навыка: пять верных подряд чинят его */
-    const трен = await p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      открытьПуть('skills', { навык: 'знак' }); await жди(100);
+    const drill = await p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      openPath('skills', { skillOf: 'signOf' }); await sleep(100);
       for (let k = 0; k < 5; k++) {
         const inp = document.querySelector('#sk-train input');
-        inp.value = String(тренажёр.упр.ответ).replace('.', ',');
-        document.querySelector('#sk-train .sk-check').click(); await жди(40);
-        if (k < 4) { document.querySelector('#sk-train .sk-check').click(); await жди(40); }
+        inp.value = String(trainer.exercise_.ответ).replace('.', ',');
+        document.querySelector('#sk-train .sk-check').click(); await sleep(40);
+        if (k < 4) { document.querySelector('#sk-train .sk-check').click(); await sleep(40); }
       }
-      const r = { починен: !!(document.querySelector('#sk-train .sk-fixed')), журнал: журнал().тренажёр['знак'] };
-      закрытьПуть(); return r;
+      const r = { repaired: !!(document.querySelector('#sk-train .sk-fixed')), journalOf: journalOf().trainer['signOf'] };
+      closePathPanel(); return r;
     });
-    ok('тренажёр: пять верных подряд — навык починен', трен.починен && трен.журнал.верно === 5, трен);
+    ok('тренажёр: пять верных подряд — навык починен', drill.repaired && drill.journalOf.correct === 5, drill);
 
     /* «От вопроса» открывает тему и симуляцию */
-    const вопрос = await p.evaluate(async () => {
-      открытьПуть('ask'); await new Promise(r => setTimeout(r, 100));
+    const question = await p.evaluate(async () => {
+      openPath('ask'); await new Promise(r => setTimeout(r, 100));
       const b = [...document.querySelectorAll('#path .aq-i')].find(x => x.dataset.s === 'orbit'); b.click();
       await new Promise(r => setTimeout(r, 200));
-      return { тема: S.topic.id, сим: S.active, закрыт: !путьОткрыт() };
+      return { тема: S.topic.id, simOf: S.active, isClosed: !pathOpen() };
     });
-    ok('«От вопроса»: «Почему спутник не падает?» ведёт в гравитацию и орбиту', вопрос.тема === 'mech.grav' && вопрос.сим === 'orbit' && вопрос.закрыт, вопрос);
+    ok('«От вопроса»: «Почему спутник не падает?» ведёт в гравитацию и орбиту', question.тема === 'mech.grav' && question.simOf === 'orbit' && question.isClosed, question);
 
     /* Настройки: карточка темы, код обмена туда и обратно, профиль с возвратом */
-    const настр = await p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      const было = JSON.stringify(S.settings);
-      openPrefs('quick'); await жди(100);
-      document.querySelector('[data-theme-id="oled"]').click(); await жди(50);
-      const r = { палитра: document.documentElement.dataset.palette, тон: document.documentElement.dataset.theme };
-      document.querySelector('[data-acc="teal"]').click(); await жди(50);
+    const settings2 = await p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const wasBefore2 = JSON.stringify(S.settings);
+      openPrefs('quick'); await sleep(100);
+      document.querySelector('[data-theme-id="oled"]').click(); await sleep(50);
+      const r = { paletteOf: document.documentElement.dataset.palette, tone: document.documentElement.dataset.theme };
+      document.querySelector('[data-acc="teal"]').click(); await sleep(50);
       r.акцент = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-      r.оттенок = getComputedStyle(document.documentElement).getPropertyValue('--accent-300').trim();
-      const код = кодНастроек(); r.код = /^PHYSIM1:/.test(код);
-      S.settings = JSON.parse(было); applySettings();
-      r.обратно = разобратьКод(код);
-      let чужой = ''; try { разобратьКод('PHYSIM1:' + btoa('{"fs":"<img>","palette":"virus","theme":"dark"}')); } catch (e) { чужой = e.message; }
-      r.чужой = разобратьКод('PHYSIM1:' + btoa('{"fs":"<img>","palette":"virus","theme":"dark"}'));
-      openPrefs('quick'); await жди(50);
-      document.querySelector('[data-prof="0"]').click(); await жди(50);
-      r.проектор = prefGet('fs') === 15 && prefGet('palette') === 'contrast';
-      document.querySelector('#q-undo').click(); await жди(50);
-      r.вернули = prefGet('palette') === JSON.parse(было).palette || prefGet('palette') === 'std';
-      r.сегменты = document.querySelectorAll('#prefs-body .seg').length;
-      closePrefs(); S.settings = JSON.parse(было); applySettings();
+      r.hue = getComputedStyle(document.documentElement).getPropertyValue('--accent-300').trim();
+      const code = settingsCode(); r.код = /^PHYSIM1:/.test(code);
+      S.settings = JSON.parse(wasBefore2); applySettings();
+      r.back_ = parseCode(code);
+      let foreignItem = ''; try { parseCode('PHYSIM1:' + btoa('{"fs":"<img>","palette":"virus","theme":"dark"}')); } catch (e) { foreignItem = e.message; }
+      r.foreignItem = parseCode('PHYSIM1:' + btoa('{"fs":"<img>","palette":"virus","theme":"dark"}'));
+      openPrefs('quick'); await sleep(50);
+      document.querySelector('[data-prof="0"]').click(); await sleep(50);
+      r.projector = prefGet('fs') === 15 && prefGet('palette') === 'contrast';
+      document.querySelector('#q-undo').click(); await sleep(50);
+      r.restored = prefGet('palette') === JSON.parse(wasBefore2).palette || prefGet('palette') === 'std';
+      r.segments = document.querySelectorAll('#prefs-body .seg').length;
+      closePrefs(); S.settings = JSON.parse(wasBefore2); applySettings();
       return r;
     });
     ok('настройки: тема карточкой, производные оттенки акцента, код обмена, профиль и «вернуть как было»',
-      настр.палитра === 'oled' && настр.тон === 'dark' && настр.акцент === '#0d9488' && настр.оттенок && настр.оттенок !== '#d2cefd' &&
-      настр.код && настр.обратно.palette === 'oled' && настр.обратно.accent === 'teal' &&
-      настр.чужой.theme === 'dark' && !('fs' in настр.чужой) && !('palette' in настр.чужой) &&
-      настр.проектор && настр.вернули && настр.сегменты >= 4, настр);
+      settings2.paletteOf === 'oled' && settings2.tone === 'dark' && settings2.акцент === '#0d9488' && settings2.hue && settings2.hue !== '#d2cefd' &&
+      settings2.код && settings2.back_.palette === 'oled' && settings2.back_.accent === 'teal' &&
+      settings2.foreignItem.theme === 'dark' && !('fs' in settings2.foreignItem) && !('palette' in settings2.foreignItem) &&
+      settings2.projector && settings2.restored && settings2.segments >= 4, settings2);
 
     /* журнал сливается из файла, а не затирается */
-    const слияние = await p.evaluate(() => {
-      const ж = журнал(), n0 = Object.keys(ж.задачи).length;
-      const чужой = УЧ.новыйЖурнал();
-      УЧ.записатьПопытку(чужой, { тема: 'mech.1d', задача: 'чужая#1', уровень: 2, ok: true, t: 1 });
-      слитьЖурнал(JSON.parse(JSON.stringify(чужой)));
-      return { было: n0, стало: Object.keys(журнал().задачи).length };
+    const merge = await p.evaluate(() => {
+      const log = journalOf(), n0 = Object.keys(log.задачи).length;
+      const foreignItem = LEARN.newJournal();
+      LEARN.recordAttempt(foreignItem, { тема: 'mech.1d', задача: 'чужая#1', уровень: 2, ok: true, t: 1 });
+      mergeJournal(JSON.parse(JSON.stringify(foreignItem)));
+      return { wasBefore: n0, became_: Object.keys(journalOf().задачи).length };
     });
-    ok('прогресс из файла сливается с текущим', слияние.стало === слияние.было + 1, слияние);
+    ok('прогресс из файла сливается с текущим', merge.became_ === merge.wasBefore + 1, merge);
 
     /* ============ 2.1.0 ============ */
     /* Диалог подтверждения жил под настройками (z-index 80 против 140):
        «Сбросить настройки» открывал окно, которого не видно. */
     await p.evaluate(() => { S.settings.fs = 14; applySettings(); openPrefs('data'); });
     await p.click('#pref-reset-all'); await p.waitForTimeout(200);
-    const диалог = await p.evaluate(() => {
+    const dialog = await p.evaluate(() => {
       const m = document.querySelector('#modal-ask .modal').getBoundingClientRect();
       const el = document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2);
-      return { поверх: !!el && !!el.closest('#modal-ask'), фокус: document.activeElement && document.activeElement.id };
+      return { overTop: !!el && !!el.closest('#modal-ask'), фокус: document.activeElement && document.activeElement.id };
     });
     await p.click('#ask-ok'); await p.waitForTimeout(150);
-    const послеСброса = await p.evaluate(() => {
+    const afterReset = await p.evaluate(() => {
       // сообщение пропускает указатель насквозь, поэтому elementFromPoint его не видит:
       // сверяем, что оно показано и лежит слоем выше настроек
       const t = document.querySelector('#toast'), z = el => +getComputedStyle(el).zIndex;
-      const r = { fs: prefGet('fs'), сообщениеВидно: t.classList.contains('show') && z(t) > z(document.querySelector('#prefs')), вернуть: !!LS.get('prefsUndo', null) };
+      const r = { fs: prefGet('fs'), messageVisible: t.classList.contains('show') && z(t) > z(document.querySelector('#prefs')), restoreIt: !!LS.get('prefsUndo', null) };
       closePrefs(); return r;
     });
     ok('диалог «Сбросить настройки?» поверх настроек, сброс работает, сообщение видно над настройками',
-      диалог.поверх && диалог.фокус === 'ask-ok' && послеСброса.fs === 12 && послеСброса.сообщениеВидно && послеСброса.вернуть, { диалог, послеСброса });
+      dialog.overTop && dialog.фокус === 'ask-ok' && afterReset.fs === 12 && afterReset.messageVisible && afterReset.restoreIt, { dialog, afterReset });
     await p.evaluate(() => prefSet('deskLayout', 'classic'));   // сброс вернул раскладку по умолчанию
 
     /* Цвет и значок раздела: дерево, шапка темы, сводка, полоса чтения */
-    const раздел = await p.evaluate(async () => {
+    const sectionOf = await p.evaluate(async () => {
       openTopic('th.kinetic'); await new Promise(r => setTimeout(r, 150));
       const sec = [...document.querySelectorAll('#tree .sec')].find(x => /МКТ/.test(x.textContent));
       const pane = document.querySelector('#pane');
       pane.scrollTop = (pane.scrollHeight - pane.clientHeight) / 2; pane.dispatchEvent(new Event('scroll'));
       await new Promise(r => setTimeout(r, 120));
       const ch = document.querySelector('.chead');
-      return { деревоЦвет: sec && sec.classList.contains('sx') && !!sec.querySelector('.sec-ic'),
-        цвет: getComputedStyle(ch).getPropertyValue('--sec').trim(), безЧипов: !document.querySelector('#t-ic, .chead .tm-chip'),
-        сводка: document.querySelector('#t-meta').textContent.replace(/\s+/g, ' ').trim(),
-        чтение: document.querySelector('#readbar i').style.transform, наверх: !document.querySelector('.to-top').classList.contains('hidden') };
+      return { treeColor: sec && sec.classList.contains('sx') && !!sec.querySelector('.sec-ic'),
+        color_: getComputedStyle(ch).getPropertyValue('--sec').trim(), noChips: !document.querySelector('#t-ic, .chead .tm-chip'),
+        summary: document.querySelector('#t-meta').textContent.replace(/\s+/g, ' ').trim(),
+        reading_: document.querySelector('#readbar i').style.transform, upward: !document.querySelector('.to-top').classList.contains('hidden') };
     });
     ok('раздел в цвете: значок в дереве, в шапке только время чтения (5.0), полоса чтения и «наверх»',
-      раздел.деревоЦвет && раздел.цвет === '#ea580c' && раздел.безЧипов && /^· \d+ мин$/.test(раздел.сводка) &&
-      /scaleX\(0\.[1-9]/.test(раздел.чтение) && раздел.наверх, раздел);
+      sectionOf.treeColor && sectionOf.color_ === '#ea580c' && sectionOf.noChips && /^· \d+ мин$/.test(sectionOf.summary) &&
+      /scaleX\(0\.[1-9]/.test(sectionOf.reading_) && sectionOf.upward, sectionOf);
 
     /* Главный экран: при запуске, разделы открывают первую неосвоенную тему */
     {
@@ -1315,234 +1315,234 @@ async function сторож(b) {
       const hErrs = []; hp.on('pageerror', e => hErrs.push(e.message));
       await hp.route('**cdnjs.cloudflare.com**', r => r.abort());
       await hp.goto(url); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
-      const главная = await hp.evaluate(() => ({ видна: главнаяОткрыта(), разделов: document.querySelectorAll('#home .hm10-sec').length,
-        цвета: [...document.querySelectorAll('#home .hm10-sec')].map(x => getComputedStyle(x).getPropertyValue('--sec').trim()),
-        поиск: !document.querySelector('#hm-search'), миниатюр: document.querySelectorAll('#home .hm10-art').length }));
+      const home = await hp.evaluate(() => ({ isVisible: homeOpen(), sectionCount: document.querySelectorAll('#home .hm10-sec').length,
+        colors: [...document.querySelectorAll('#home .hm10-sec')].map(x => getComputedStyle(x).getPropertyValue('--sec').trim()),
+        searchOf: !document.querySelector('#hm-search'), thumbs: document.querySelectorAll('#home .hm10-art').length }));
       await hp.click('#home .hm10-sec[data-sec="optics"]'); await hp.waitForTimeout(250);
-      const тема = await hp.evaluate(() => ({ тема: S.topic.id, скрыта: !главнаяОткрыта() }));
+      const topic_ = await hp.evaluate(() => ({ тема: S.topic.id, isHiddenNow: !homeOpen() }));
       await hp.click('#tbrand'); await hp.waitForTimeout(200);
-      const снова = await hp.evaluate(() => ({ видна: главнаяОткрыта(), продолжить: (document.querySelector('#home .hm10-go') || {}).textContent || '' }));
+      const again_ = await hp.evaluate(() => ({ isVisible: homeOpen(), continueIt: (document.querySelector('#home .hm10-go') || {}).textContent || '' }));
       await hp.evaluate(() => { S.settings.startScreen = 'last'; applySettings(); });
       await hp.reload(); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
-      const безГлавной = await hp.evaluate(() => ({ видна: главнаяОткрыта(), тема: S.topic.id }));
+      const noHome = await hp.evaluate(() => ({ isVisible: homeOpen(), тема: S.topic.id }));
       ok('главный экран: 7 разделов в своих цветах, раздел ведёт в тему, «Главная» возвращает, настройка «сразу тема»',
-        главная.видна && главная.разделов === 7 && new Set(главная.цвета).size === 7 && главная.поиск && главная.миниатюр === 7 &&
-        тема.тема === 'op.matter' && тема.скрыта && снова.видна && /Взаимодействие излучения/.test(снова.продолжить) &&
-        !безГлавной.видна && безГлавной.тема === 'op.matter' && hErrs.length === 0, { главная, тема, снова, безГлавной, hErrs });
+        home.isVisible && home.sectionCount === 7 && new Set(home.colors).size === 7 && home.searchOf && home.thumbs === 7 &&
+        topic_.тема === 'op.matter' && topic_.isHiddenNow && again_.isVisible && /Взаимодействие излучения/.test(again_.continueIt) &&
+        !noHome.isVisible && noHome.тема === 'op.matter' && hErrs.length === 0, { главная: home, тема: topic_, again_, noHome, hErrs });
 
       /* «Очистить всё»: стирает хранилище и кэш офлайн-копии и перезапускает.
          Раньше состояние в памяти тут же записывалось обратно. */
-      await hp.evaluate(() => { S.solved['x#1'] = 1; LS.set('solved', S.solved); отметитьПопытку(ALL[1], ALL[1].problems[0], true, [], 'тест');
+      await hp.evaluate(() => { S.solved['x#1'] = 1; LS.set('solved', S.solved); markAttempt(ALL[1], ALL[1].problems[0], true, [], 'тест');
         openPrefs('data'); document.querySelector('#pref-clear-all').click(); });
       await hp.waitForTimeout(150);
-      const красная = await hp.evaluate(() => document.querySelector('#ask-ok').classList.contains('danger') && document.activeElement.id === 'ask-cancel');
+      const redOne = await hp.evaluate(() => document.querySelector('#ask-ok').classList.contains('danger') && document.activeElement.id === 'ask-cancel');
       await Promise.all([hp.waitForNavigation({ timeout: 8000 }).catch(() => null), hp.click('#ask-ok')]);
       await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
-      const чисто = await hp.evaluate(() => {
-        const ключи = []; for (let i = 0; i < localStorage.length; i++) ключи.push(localStorage.key(i));
-        return { решено: Object.keys(S.solved).length, журнал: Object.keys(журнал().задачи).length,
-          ключи: ключи.filter(k => /^physim\.(solved|journal|settings)$/.test(k) && localStorage.getItem(k) !== '{}' && !/"задачи":\{\}/.test(localStorage.getItem(k))),
-          главная: главнаяОткрыта(), готов: window.PHYSIM_READY === true };
+      const clean = await hp.evaluate(() => {
+        const keysOf = []; for (let i = 0; i < localStorage.length; i++) keysOf.push(localStorage.key(i));
+        return { solvedCount: Object.keys(S.solved).length, journalOf: Object.keys(journalOf().задачи).length,
+          keysOf: keysOf.filter(k => /^physim\.(solved|journal|settings)$/.test(k) && localStorage.getItem(k) !== '{}' && !/"задачи":\{\}/.test(localStorage.getItem(k))),
+          главная: homeOpen(), isReady: window.PHYSIM_READY === true };
       });
       ok('«Очистить всё»: красная кнопка, фокус на «Отмена», после перезапуска прогресса нет и пособие работает',
-        красная && чисто.решено === 0 && чисто.журнал === 0 && чисто.главная && чисто.готов && hErrs.length === 0, { красная, чисто, hErrs });
+        redOne && clean.solvedCount === 0 && clean.journalOf === 0 && clean.главная && clean.isReady && hErrs.length === 0, { redOne, чисто: clean, hErrs });
       await hp.close();
     }
 
     /* ============ 2.2.0 ============ */
     /* Заметки: шесть ошибок, каждая — настоящими нажатиями */
     {
-      await p.evaluate(() => { закрытьГлавную(); openTopic('mech.1d'); openSim('kin1d'); A().notes = []; сохранитьЗаметки(); renderNotes(); });
+      await p.evaluate(() => { closeHome(); openTopic('mech.1d'); openSim('kin1d'); A().notes = []; saveNotes(); renderNotes(); });
       await p.waitForTimeout(150);
       await p.keyboard.press('n'); await p.waitForTimeout(80);
-      const сц = await (await p.$('#scene')).boundingBox();
-      await p.mouse.click(сц.x + сц.width * 0.4, сц.y + сц.height * 0.4); await p.waitForTimeout(150);
+      const sc = await (await p.$('#scene')).boundingBox();
+      await p.mouse.click(sc.x + sc.width * 0.4, sc.y + sc.height * 0.4); await p.waitForTimeout(150);
       await p.keyboard.type('Опыт'); await p.keyboard.press('Enter'); await p.keyboard.type('строка текста');
       await p.click('.ncard .nc-ti'); await p.waitForTimeout(120);
-      const заголовок = await p.evaluate(() => ({ поле: !!document.querySelector('.ncard .nc-ti'), фокус: document.activeElement.className }));
+      const header = await p.evaluate(() => ({ fieldOf: !!document.querySelector('.ncard .nc-ti'), фокус: document.activeElement.className }));
       await p.click('.ncard .act-del'); await p.waitForTimeout(150);
-      const удаление = await p.evaluate(() => !document.querySelector('#modal-ask').classList.contains('hidden'));
+      const deletion = await p.evaluate(() => !document.querySelector('#modal-ask').classList.contains('hidden'));
       await p.click('#ask-cancel'); await p.waitForTimeout(100);
       // клик по сцене вне карточки — правка закрывается, текст сохранён
-      await p.mouse.click(сц.x + 20, сц.y + сц.height - 20); await p.waitForTimeout(200);
-      const сохранено = await p.evaluate(() => { const n = A().notes[0]; const все = LS.get('notes', {}); return { правка: !!n.edit, текст: n.text, вХранилище: !!(все.kin1d && все.kin1d[0] && все.kin1d[0].text === 'строка текста' && !('edit' in все.kin1d[0])) }; });
+      await p.mouse.click(sc.x + 20, sc.y + sc.height - 20); await p.waitForTimeout(200);
+      const savedIt = await p.evaluate(() => { const n = A().notes[0]; const all = LS.get('notes', {}); return { editOf: !!n.edit, текст: n.text, inStorage: !!(all.kin1d && all.kin1d[0] && all.kin1d[0].text === 'строка текста' && !('edit' in all.kin1d[0])) }; });
       await p.evaluate(() => { document.querySelector('#tool-pan') ; setTool('pan'); });
       await p.click('.ncard .act-tuck'); await p.waitForTimeout(120);
       await p.click('.ncard.tucked .nc-head'); await p.waitForTimeout(150);
-      const ярлычок = await p.evaluate(() => !A().notes[0].tucked);
+      const tab__ = await p.evaluate(() => !A().notes[0].tucked);
       await p.evaluate(() => { const n = A().notes[0]; n.x = 0.97; n.y = 0.95; renderNotes(); });
       /* Chromium из Playwright 1.63 по-настоящему уходит в полноэкранный режим,
          если до этого его включил какой-нибудь тест, — и тогда окно не меняет
          размер. Выходим из него перед сменой размера. */
       await p.evaluate(() => document.fullscreenElement && document.exitFullscreen().catch(() => {})); await p.waitForTimeout(150);
       await p.setViewportSize({ width: 1100, height: 760 }); await p.waitForTimeout(400);
-      const вКадре = await p.evaluate(() => { const c = document.querySelector('.ncard').getBoundingClientRect(), l = document.querySelector('#notelayer').getBoundingClientRect();
+      const inFrame = await p.evaluate(() => { const c = document.querySelector('.ncard').getBoundingClientRect(), l = document.querySelector('#notelayer').getBoundingClientRect();
         return c.right <= l.right + 1 && c.bottom <= l.bottom + 1 && c.left >= l.left - 1; });
       await p.setViewportSize({ width: 1500, height: 950 }); await p.waitForTimeout(300);
-      const изФайла = await p.evaluate(() => { const ч = чистаяЗаметка({ title: 5, x: 'x', links: [1, 'a'] }); return isFinite(ч.x) && ч.title === '5' && ч.links.join() === 'a' && ч.edit === false; });
+      const fromFile = await p.evaluate(() => { const h = cleanNote({ title: 5, x: 'x', links: [1, 'a'] }); return isFinite(h.x) && h.title === '5' && h.links.join() === 'a' && h.edit === false; });
       ok('заметки: к заголовку можно вернуться, «удалить» при правке срабатывает, текст сохраняется без «правится», ярлычок — касанием, карточка в кадре после сужения, файл чистится',
-        заголовок.поле && заголовок.фокус === 'nc-ti' && удаление && !сохранено.правка && сохранено.текст === 'строка текста' && сохранено.вХранилище &&
-        ярлычок && вКадре && изФайла, { заголовок, удаление, сохранено, ярлычок, вКадре, изФайла });
-      await p.evaluate(() => { A().notes = []; сохранитьЗаметки(); renderNotes(); });
+        header.fieldOf && header.фокус === 'nc-ti' && deletion && !savedIt.editOf && savedIt.текст === 'строка текста' && savedIt.inStorage &&
+        tab__ && inFrame && fromFile, { header, deletion, сохранено: savedIt, tab__, inFrame, fromFile });
+      await p.evaluate(() => { A().notes = []; saveNotes(); renderNotes(); });
     }
 
     /* Шапка темы уезжает вверх при чтении и возвращается от прокрутки вверх */
     {
-      await p.evaluate(() => { закрытьГлавную(); openTopic('mech.osc'); });
+      await p.evaluate(() => { closeHome(); openTopic('mech.osc'); });
       await p.waitForTimeout(200);
-      const пн = await (await p.$('#pane')).boundingBox();
-      await p.mouse.move(пн.x + пн.width / 2, пн.y + пн.height / 2);
+      const pn2 = await (await p.$('#pane')).boundingBox();
+      await p.mouse.move(pn2.x + pn2.width / 2, pn2.y + pn2.height / 2);
       for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, 300); await p.waitForTimeout(60); }
       await p.waitForTimeout(450);
       /* Текст не должен прыгать, когда шапка уезжает: берём формулу на
          экране и сверяем её место до и после того, как шапка спряталась. */
-      const вниз = await p.evaluate(async () => {
+      const down2 = await p.evaluate(async () => {
         const f = [...document.querySelectorAll('#pane .formula')].find(x => { const r = x.getBoundingClientRect(); return r.top > 300 && r.top < 600; });
-        const до = f ? f.getBoundingClientRect().top : NaN;
+        const to = f ? f.getBoundingClientRect().top : NaN;
         await new Promise(r => setTimeout(r, 400));
         const c = document.querySelector('.chead').getBoundingClientRect(), k = document.querySelector('#content').getBoundingClientRect();
-        return { спрятана: c.bottom <= k.top + 1, сдвиг: f ? Math.abs(f.getBoundingClientRect().top - до) : 'нет формулы',
-          отступ: parseFloat(document.querySelector('#pane').style.paddingTop) }; });
+        return { isHidden: c.bottom <= k.top + 1, offsetBy: f ? Math.abs(f.getBoundingClientRect().top - to) : 'нет формулы',
+          indent: parseFloat(document.querySelector('#pane').style.paddingTop) }; });
       await p.mouse.wheel(0, -80); await p.waitForTimeout(450);
-      const вверх = await p.evaluate(() => { const c = document.querySelector('.chead').getBoundingClientRect(), k = document.querySelector('#content').getBoundingClientRect(); return { видна: c.top >= k.top - 1 && !document.querySelector('.chead').classList.contains('tuck') }; });
+      const up2 = await p.evaluate(() => { const c = document.querySelector('.chead').getBoundingClientRect(), k = document.querySelector('#content').getBoundingClientRect(); return { isVisible: c.top >= k.top - 1 && !document.querySelector('.chead').classList.contains('tuck') }; });
       await p.evaluate(() => openTopic('mech.1d')); await p.waitForTimeout(150);
-      const новаяТема = await p.evaluate(() => !document.querySelector('.chead').classList.contains('tuck'));
+      const newTheme = await p.evaluate(() => !document.querySelector('.chead').classList.contains('tuck'));
       ok('шапка темы уезжает при прокрутке вниз (текст не прыгает), возвращается при прокрутке вверх и при смене темы',
-        вниз.спрятана && вниз.сдвиг === 0 && вниз.отступ > 100 && вверх.видна && новаяТема, { вниз, вверх, новаяТема });
+        down2.isHidden && down2.offsetBy === 0 && down2.indent > 100 && up2.isVisible && newTheme, { вниз: down2, вверх: up2, newTheme });
     }
 
     /* Навигация словами, поиск по курсу, режим чтения */
     {
       // 6.0: вкладки «Главная» нет — на главную ведёт знак Phy.Sim
       await p.click('#tbrand'); await p.waitForTimeout(150);
-      const наГлавной = await p.evaluate(() => главнаяОткрыта() && getComputedStyle(document.querySelector('#btn-home')).display === 'none');
+      const onHome = await p.evaluate(() => homeOpen() && getComputedStyle(document.querySelector('#btn-home')).display === 'none');
       await p.click('#tab-topics'); await p.waitForTimeout(150);
-      const вКурсе = await p.evaluate(() => ({ курс: document.querySelector('#tab-topics').classList.contains('cur'), главная: главнаяОткрыта() }));
+      const inCourse = await p.evaluate(() => ({ course: document.querySelector('#tab-topics').classList.contains('cur'), главная: homeOpen() }));
       await p.click('#btn-cmdk'); await p.waitForTimeout(150);
-      const палитра = await p.evaluate(() => { const c = document.getElementById('cmdk'); const r = !!c && !c.classList.contains('hidden'); return r; });
+      const paletteOf = await p.evaluate(() => { const c = document.getElementById('cmdk'); const r = !!c && !c.classList.contains('hidden'); return r; });
       await p.keyboard.press('Escape'); await p.waitForTimeout(100);
       await p.evaluate(() => { openTopic('mech.dyn'); openSim('newton2'); });
       await p.click('#btn-reading'); await p.waitForTimeout(250);
-      const чтение = await p.evaluate(() => ({ сцена: document.querySelector('#simpane').classList.contains('hidden'), темы: document.querySelector('#sidebar').classList.contains('hidden') }));
+      const reading_ = await p.evaluate(() => ({ сцена: document.querySelector('#simpane').classList.contains('hidden'), темы: document.querySelector('#sidebar').classList.contains('hidden') }));
       await p.click('#btn-reading'); await p.waitForTimeout(250);
-      const обратно = await p.evaluate(() => ({ сцена: !document.querySelector('#simpane').classList.contains('hidden'), темы: !document.querySelector('#sidebar').classList.contains('hidden') }));
+      const back_ = await p.evaluate(() => ({ сцена: !document.querySelector('#simpane').classList.contains('hidden'), темы: !document.querySelector('#sidebar').classList.contains('hidden') }));
       ok('навигация Главная/Курс, поиск по курсу открывает палитру, режим чтения прячет и возвращает сцену и темы',
-        наГлавной && вКурсе.курс && !вКурсе.главная && палитра && чтение.сцена && чтение.темы && обратно.сцена && обратно.темы, { наГлавной, вКурсе, палитра, чтение, обратно });
+        onHome && inCourse.course && !inCourse.главная && paletteOf && reading_.сцена && reading_.темы && back_.сцена && back_.темы, { onHome, inCourse, paletteOf, reading_, back_ });
     }
 
     /* Лифт: в «Динамике», считает вес и держит шапку и графики */
     {
-      const лифт = await p.evaluate(() => {
+      const liftOf = await p.evaluate(() => {
         openTopic('mech.dyn'); openSim('lift'); const a = A(); restart(a);
         for (let k = 0; k < 1 / DT; k++) { a.def.step(a.state, DT, a.params); if (++a.tick % 6 === 0) record(a); }
         drawAll(); drawGraphs();
         const r = Object.fromEntries(a.def.readouts(a.state, a.params).map(x => [x[0], x[1]]));
-        const задач = S.topic.problems.filter(x => x.sim === 'lift').length;
-        const опция = [...document.querySelectorAll('#simsel option')].some(o => o.value === 'lift');
-        const фаза = [...document.querySelectorAll('#hud-body .ro')].map(x => x.textContent).find(x => /фаза/.test(x)) || '';
-        return { P: r['вес P = m(g + a)'], кг: r['показания весов'], фаза, задач, опция };
+        const problemCount = S.topic.problems.filter(x => x.sim === 'lift').length;
+        const option = [...document.querySelectorAll('#simsel option')].some(o => o.value === 'lift');
+        const phase = [...document.querySelectorAll('#hud-body .ro')].map(x => x.textContent).find(x => /фаза/.test(x)) || '';
+        return { P: r['вес P = m(g + a)'], кг: r['показания весов'], фаза: phase, задач: problemCount, option };
       });
       ok('лифт в «Динамике»: вес m(g + a), весы в килограммах, фаза словом, 5 задач',
-        Math.abs(лифт.P - 70 * (9.8 + 1.5)) < 1e-6 && Math.abs(лифт.кг - 70 * 11.3 / 9.8) < 1e-6 && /разгон/.test(лифт.фаза) && !/0\.00/.test(лифт.фаза) &&
-        лифт.задач === 5 && лифт.опция, лифт);
+        Math.abs(liftOf.P - 70 * (9.8 + 1.5)) < 1e-6 && Math.abs(liftOf.кг - 70 * 11.3 / 9.8) < 1e-6 && /разгон/.test(liftOf.фаза) && !/0\.00/.test(liftOf.фаза) &&
+        liftOf.задач === 5 && liftOf.option, liftOf);
     }
 
     /* ============ 3.0.0 ============ */
     /* Теория относительности и переменный ток: темы на месте, у световых
        часов время в наносекундах — и в шапке, и на шкале времени. */
     {
-      const сто = await p.evaluate(() => {
-        const раздел = SECTIONS.find(x => x.id === 'rel');
+      const hundred = await p.evaluate(() => {
+        const sectionOf2 = SECTIONS.find(x => x.id === 'rel');
         openTopic('rel.sr'); openSim('lightclock'); const a = A(); restart(a);
         for (let k = 0; k < 2 / DT; k++) { a.def.step(a.state, DT, a.params); if (++a.tick % 6 === 0) record(a); }
         drawAll(); updateHud(a); updateTimeline();
-        const часы = document.querySelector('#clock').textContent, шкала = document.querySelector('#tl-time').textContent;
-        const тема = S.topic;
+        const clockOf = document.querySelector('#clock').textContent, scaleBar = document.querySelector('#tl-time').textContent;
+        const topic_2 = S.topic;
         openTopic('em.ac'); openSim('rlc');
-        return { раздел: раздел && раздел.title, темы: раздел && раздел.topics.length, задач: тема.problems.length,
-          выводов: тема.derivations.length, часы, шкала, ac: S.topic && S.topic.id, rlc: S.active,
-          главная: typeof видРаздела === 'function' && видРаздела(раздел).с };
+        return { sectionOf: sectionOf2 && sectionOf2.title, темы: sectionOf2 && sectionOf2.topics.length, задач: topic_2.problems.length,
+          derivationCount: topic_2.derivations.length, clockOf, scaleBar, ac: S.topic && S.topic.id, rlc: S.active,
+          главная: typeof sectionStyle === 'function' && sectionStyle(sectionOf2).с };
       });
       ok('раздел «Теория относительности»: тема, 15 задач, 6 выводов (разгон силой), часы в нс; переменный ток открывается',
-        сто.раздел === 'Теория относительности' && сто.задач === 15 && сто.выводов === 6 &&
-        /нс/.test(сто.часы) && /нс/.test(сто.шкала) && сто.ac === 'em.ac' && сто.rlc === 'rlc' && сто.главная === '#4d7c0f', сто);
+        hundred.sectionOf === 'Теория относительности' && hundred.задач === 15 && hundred.derivationCount === 6 &&
+        /нс/.test(hundred.clockOf) && /нс/.test(hundred.scaleBar) && hundred.ac === 'em.ac' && hundred.rlc === 'rlc' && hundred.главная === '#4d7c0f', hundred);
     }
     /* Слои сцены: стробоскоп ставит метки, призрак остаётся после перезапуска,
        у наклонной плоскости — легенда сил с масштабом. */
     {
-      const слои = await p.evaluate(() => {
+      const layers = await p.evaluate(() => {
         S.settings.strobe = true; S.settings.ghost = true;
         openTopic('mech.2d'); openSim('proj2d'); const a = A(); restart(a);
         for (let k = 0; k < 2 / DT; k++) { a.def.step(a.state, DT, a.params); if (++a.tick % 6 === 0) record(a); }
-        const меток = a.строб.length;
+        const markCount = a.strobeLayer.length;
         restart(a);
-        const призрак = !!(a.призрак && путьТела(a.призрак));
+        const ghostLayer = !!(a.ghostLayer && bodyTrail(a.ghostLayer));
         drawAll();
         openTopic('mech.dyn'); openSim('incline'); const b = A(); restart(b); drawAll();
-        const легенда = VIEW._fbd && VIEW._fbd.сил.map(f => f.label + ':' + f.color);
+        const legend = VIEW._fbd && VIEW._fbd.forceCount.map(f => f.label + ':' + f.color);
         S.settings.strobe = false; S.settings.ghost = false; applySettings();
-        const пункты = ['#mi-strobe', '#mi-ghost', '#mi-follow', '#mi-legend'].every(x => document.querySelector(x));
-        return { меток, призрак, легенда, пункты };
+        const itemsOf = ['#mi-strobe', '#mi-ghost', '#mi-follow', '#mi-legend'].every(x => document.querySelector(x));
+        return { markCount, ghostLayer, legend, itemsOf };
       });
       ok('слои сцены: стробоскоп раз в 0,25 с, призрак прошлого прогона, легенда сил в общих цветах',
-        слои.меток >= 8 && слои.меток <= 10 && слои.призрак && слои.пункты &&
-        Array.isArray(слои.легенда) && слои.легенда.length >= 2 && слои.легенда.some(x => /^N:/.test(x)), слои);
+        layers.markCount >= 8 && layers.markCount <= 10 && layers.ghostLayer && layers.itemsOf &&
+        Array.isArray(layers.legend) && layers.legend.length >= 2 && layers.legend.some(x => /^N:/.test(x)), layers);
     }
     /* Лаборатория: серия по длине маятника, T² через ноль — наклон 4π²/g */
     {
-      const лаб = await p.evaluate(() => {
-        openTopic('mech.osc'); openSim('pendulum'); открытьЛабу();
-        const выбрать = (sel, re) => { const o = [...document.querySelectorAll(sel + ' option')].find(x => re.test(x.textContent)); if (o) document.querySelector(sel).value = o.value; };
-        выбрать('#lab-x', /Длина нити/); лабГраницы(); выбрать('#lab-y', /^период T/);
+      const lab = await p.evaluate(() => {
+        openTopic('mech.osc'); openSim('pendulum'); openLab();
+        const selectIt = (sel, re) => { const o = [...document.querySelectorAll(sel + ' option')].find(x => re.test(x.textContent)); if (o) document.querySelector(sel).value = o.value; };
+        selectIt('#lab-x', /Длина нити/); labBounds(); selectIt('#lab-y', /^период T/);
         document.querySelector('#lab-ty').value = 'sq'; document.querySelector('#lab-zero').checked = true;
         document.querySelector('#lab-noise').value = '0';
-        лаб.точки = []; лабСерия();
-        const R = лабРяды(), м = лабМНК(R.X, R.Y, true), g = A().params.g;
-        const строк = document.querySelectorAll('#lab-rows tr').length, csv = лабCSV();
-        закрытьЛабу();
-        return { наклон: м && м.a, ждём: 4 * Math.PI * Math.PI / g, строк, csv: csv.split('\r\n').length };
+        lab.точки = []; labSeries();
+        const R = labRows(), m = labLSQ(R.X, R.Y, true), g = A().params.g;
+        const lineTotal = document.querySelectorAll('#lab-rows tr').length, csv = labCSV();
+        closeLab();
+        return { slope_: m && m.a, expected: 4 * Math.PI * Math.PI / g, lineTotal, csv: csv.split('\r\n').length };
       });
       ok('лаборатория: серия по параметру, T² от L — наклон 4π²/g, таблица и CSV',
-        Math.abs(лаб.наклон - лаб.ждём) / лаб.ждём < 0.02 && лаб.строк === 8 && лаб.csv >= 9, лаб);
+        Math.abs(lab.slope_ - lab.expected) / lab.expected < 0.02 && lab.lineTotal === 8 && lab.csv >= 9, lab);
     }
     /* Доступность: описание сцены, живая область у сообщений, имена у кнопок */
     {
-      const дост = await p.evaluate(() => {
-        const a = A(); описаниеT = 0; описаниеСцены(a);
-        const без = [...document.querySelectorAll('.topbar button')].filter(b => b.offsetParent && !b.textContent.trim() && !b.getAttribute('aria-label'));
-        return { описание: document.querySelector('#scene-desc').textContent.slice(0, 80),
-          тост: document.querySelector('#toast').getAttribute('aria-live'), безИмени: без.map(b => b.id) };
+      const reach = await p.evaluate(() => {
+        const a = A(); descriptionT = 0; sceneDescription(a);
+        const without = [...document.querySelectorAll('.topbar button')].filter(b => b.offsetParent && !b.textContent.trim() && !b.getAttribute('aria-label'));
+        return { descriptionOf: document.querySelector('#scene-desc').textContent.slice(0, 80),
+          toastEl: document.querySelector('#toast').getAttribute('aria-live'), noName: without.map(b => b.id) };
       });
       ok('доступность: сцена описана словами, сообщения объявляются, у кнопок-значков есть имена',
-        /^Симуляция «/.test(дост.описание) && дост.тост === 'polite' && дост.безИмени.length === 0, дост);
+        /^Симуляция «/.test(reach.descriptionOf) && reach.toastEl === 'polite' && reach.noName.length === 0, reach);
     }
 
     /* ============ 3.1.0 ============ */
     /* Орбитали: облако строится, сцена поворачивается протягиванием, панель
        показаний у схемы свёрнута; новые темы открываются со своими сценами. */
     {
-      const о = await p.evaluate(async () => {
+      const o2 = await p.evaluate(async () => {
         openTopic('q.hydrogen'); openSim('orbital'); loadPreset({ n:4, l:3, m:-2, kind:'real', slice:false });
         await new Promise(z => setTimeout(z, 120));
-        const a = A(), облако = a.def.cloud(a.params), свёрнута = document.querySelector('#hud').classList.contains('fold');
+        const a = A(), cloudOf = a.def.cloud(a.params), folded = document.querySelector('#hud').classList.contains('fold');
         const r = document.querySelector('#scene').getBoundingClientRect();
-        const до = Object.assign({}, a.view.rot || {});
-        const ев = (тип, x, y) => document.querySelector('#scene').dispatchEvent(new PointerEvent(тип, { clientX:x, clientY:y, button:0, bubbles:true, pointerId:1, pointerType:'mouse' }));
-        ев('pointerdown', r.left + 150, r.top + 200);
+        const to = Object.assign({}, a.view.rot || {});
+        const ev = (type_, x, y) => document.querySelector('#scene').dispatchEvent(new PointerEvent(type_, { clientX:x, clientY:y, button:0, bubbles:true, pointerId:1, pointerType:'mouse' }));
+        ev('pointerdown', r.left + 150, r.top + 200);
         window.dispatchEvent(new PointerEvent('pointermove', { clientX:r.left + 250, clientY:r.top + 240, pointerId:1, bubbles:true }));
         window.dispatchEvent(new PointerEvent('pointerup', { clientX:r.left + 250, clientY:r.top + 240, pointerId:1, bubbles:true }));
-        const после = a.view.rot;
-        const темы = ['q.slits'].map(id => { openTopic(id); return S.topic && S.topic.id === id && S.topic.problems.length === 5; });
+        const after = a.view.rot;
+        const topics_ = ['q.slits'].map(id => { openTopic(id); return S.topic && S.topic.id === id && S.topic.problems.length === 5; });
         openSim('slits1'); const b = A(); restart(b);
         for (let k = 0; k < 3 / DT; k++) b.def.step(b.state, DT, b.params);
-        const попаданий = b.state.hits.length;
+        const hits2 = b.state.hits.length;
         openSim('lift');
-        const какБыла = document.querySelector('#hud').classList.contains('fold') === LS.get('fold.hud', false);
-        return { точек: облако.N, свёрнута, повернулась: !!после && Math.abs((после.yaw || 0) - (до.yaw === undefined ? -0.6 : до.yaw)) > 0.5,
-                 темы, попаданий, какБыла };
+        const asBefore = document.querySelector('#hud').classList.contains('fold') === LS.get('fold.hud', false);
+        return { pointCount: cloudOf.N, folded, turned: !!after && Math.abs((after.yaw || 0) - (to.yaw === undefined ? -0.6 : to.yaw)) > 0.5,
+                 темы: topics_, попаданий: hits2, asBefore };
       });
       ok('3.1: орбиталь 4f вращается протягиванием, панель у схемы свёрнута (у лифта — как была), новые темы с задачами, электроны копятся',
-        о.точек >= 1000 && о.свёрнута && о.повернулась && о.темы.every(Boolean) && о.попаданий > 100 && о.какБыла, о);
+        o2.pointCount >= 1000 && o2.folded && o2.turned && o2.темы.every(Boolean) && o2.попаданий > 100 && o2.asBefore, o2);
     }
 
     /* ============ 3.2.0 ============ */
@@ -1551,26 +1551,26 @@ async function сторож(b) {
        и лотки частицы в ящике поворачиваются; спектр рентгена набирается;
        лазер выходит на порог; тема «Лазер» с пятью… шестью задачами. */
     {
-      const т = await p.evaluate(async () => {
-        const крутится = (id, vals) => { openSim(id); loadPreset(vals); const a = A();
+      const t2 = await p.evaluate(async () => {
+        const rotates = (id, vals) => { openSim(id); loadPreset(vals); const a = A();
           const r = document.querySelector('#scene').getBoundingClientRect();
-          const до = Object.assign({}, a.view.rot || a.def.rot0 || {});
-          const ев = (тип, x, y) => document.querySelector('#scene').dispatchEvent(new PointerEvent(тип, { clientX:x, clientY:y, button:0, bubbles:true, pointerId:1, pointerType:'mouse' }));
-          ев('pointerdown', r.left + 150, r.top + 200);
+          const to = Object.assign({}, a.view.rot || a.def.rot0 || {});
+          const ev = (type_, x, y) => document.querySelector('#scene').dispatchEvent(new PointerEvent(type_, { clientX:x, clientY:y, button:0, bubbles:true, pointerId:1, pointerType:'mouse' }));
+          ev('pointerdown', r.left + 150, r.top + 200);
           window.dispatchEvent(new PointerEvent('pointermove', { clientX:r.left + 260, clientY:r.top + 240, pointerId:1, bubbles:true }));
           window.dispatchEvent(new PointerEvent('pointerup', { clientX:r.left + 260, clientY:r.top + 240, pointerId:1, bubbles:true }));
-          const после = a.view.rot || {};
-          return Math.abs((после.yaw || 0) - (до.yaw || 0)) > 0.5; };
-        const бросок = крутится('proj2d', { d3:true, az1:30 });
-        const плоский = (() => { openSim('proj2d'); loadPreset({ d3:false }); return !(typeof A().def.rotate3d === 'function' && A().def.rotate3d(A().params)); })();
-        const маятник = !SIMS.conical || !SIMS.conical.rotate3d;
+          const after = a.view.rot || {};
+          return Math.abs((after.yaw || 0) - (to.yaw || 0)) > 0.5; };
+        const throw_ = rotates('proj2d', { d3:true, az1:30 });
+        const flatOne = (() => { openSim('proj2d'); loadPreset({ d3:false }); return !(typeof A().def.rotate3d === 'function' && A().def.rotate3d(A().params)); })();
+        const pendulumOf2 = !SIMS.conical || !SIMS.conical.rotate3d;
         /* 10.2: лоток с водой в «частице в ящике» заменён измерением координаты и спектром — сцена плоская */
-        const ящик = !SIMS.box.rotate3d && typeof SIMS.box.нажать === 'function';
+        const crate = !SIMS.box.rotate3d && typeof SIMS.box.onPress === 'function';
         openSim('xray'); const x = A(); restart(x); for (let k = 0; k < 4 / DT; k++) x.def.step(x.state, DT, x.params);
-        return { бросок, плоский, маятник, ящик, фотонов: x.state.N };
+        return { бросок: throw_, flatOne, pendulumOf: pendulumOf2, crate, фотонов: x.state.N };
       });
       ok('3.2: бросок вращается в объёме, маятник плоский, рентген копит спектр',
-        т.бросок && т.плоский && т.маятник && т.ящик && т.фотонов > 100, т);
+        t2.бросок && t2.flatOne && t2.pendulumOf && t2.crate && t2.фотонов > 100, t2);
     }
 
     /* ============ 3.3.0 ============ */
@@ -1579,28 +1579,28 @@ async function сторож(b) {
        инвертирован и выключается настройкой. Минковский и ЭМ-волна открываются
        объёмными; сцены из «Что попробовать» попадают в меню темы. */
     {
-      const т = await p.evaluate(async () => {
-        const пр = VIEW.p3({yaw:0, pitch:0.4});
-        const O = пр(0,0,0), X = пр(1,0,0), Y = пр(0,1,0), Z = пр(0,0,1);
+      const t2 = await p.evaluate(async () => {
+        const pr = VIEW.p3({yaw:0, pitch:0.4});
+        const O = pr(0,0,0), X = pr(1,0,0), Y = pr(0,1,0), Z = pr(0,0,1);
         /* на экране (Y вверх): глубина растёт к зрителю; у правой тройки ось y уходит от зрителя */
-        const правая = Y[2] < O[2] && X[0] > O[0] && Z[1] > O[1];
-        const тяни = (dy) => { openSim('orbital'); const a = A(); a.view.rot = {yaw:0, pitch:0.3};
+        const rightOne = Y[2] < O[2] && X[0] > O[0] && Z[1] > O[1];
+        const pull = (dy) => { openSim('orbital'); const a = A(); a.view.rot = {yaw:0, pitch:0.3};
           const r = document.querySelector('#scene').getBoundingClientRect();
           document.querySelector('#scene').dispatchEvent(new PointerEvent('pointerdown', { clientX:r.left+150, clientY:r.top+200, button:0, bubbles:true, pointerId:1, pointerType:'mouse' }));
           window.dispatchEvent(new PointerEvent('pointermove', { clientX:r.left+150, clientY:r.top+200+dy, pointerId:1, bubbles:true }));
           window.dispatchEvent(new PointerEvent('pointerup', { clientX:r.left+150, clientY:r.top+200+dy, pointerId:1, bubbles:true }));
           return a.view.rot.pitch; };
-        const было = S.settings.rot3dInvX;
-        S.settings.rot3dInvX = true; const инв = тяни(-40);
-        S.settings.rot3dInvX = false; const прямо = тяни(-40);
-        S.settings.rot3dInvX = было;
-        openSim('minkowski'); const мк = typeof A().def.rotate3d === 'function' && A().def.rotate3d(A().params);
-        openSim('emwave'); const эм = A().def.rotate3d(A().params);
-        openTopic('mech.rot'); const вМеню = [...document.querySelectorAll('#simsel option')].some(o => o.value === 'rolling');
-        return { правая, инв, прямо, мк, эм, вМеню };
+        const wasBefore2 = S.settings.rot3dInvX;
+        S.settings.rot3dInvX = true; const invOf = pull(-40);
+        S.settings.rot3dInvX = false; const straight = pull(-40);
+        S.settings.rot3dInvX = wasBefore2;
+        openSim('minkowski'); const mk = typeof A().def.rotate3d === 'function' && A().def.rotate3d(A().params);
+        openSim('emwave'); const emOf = A().def.rotate3d(A().params);
+        openTopic('mech.rot'); const inMenu = [...document.querySelectorAll('#simsel option')].some(o => o.value === 'rolling');
+        return { rightOne, invOf, straight, мк: mk, emOf, inMenu };
       });
       ok('3.3: проекция — правая тройка, поворот по вертикали инвертируется настройкой, Минковский и ЭМ-волна объёмные, сцены из «попробовать» в меню темы',
-        т.правая && т.инв > 0.3 && т.прямо < 0.3 && т.мк && т.эм && т.вМеню, т);
+        t2.rightOne && t2.invOf > 0.3 && t2.straight < 0.3 && t2.мк && t2.emOf && t2.inMenu, t2);
     }
 
     /* ============ 3.4.0 ============ */
@@ -1609,26 +1609,26 @@ async function сторож(b) {
        числа на сцене — «1,7·10⁴», а не «1.7e+4»; вписывание обходит все
        плавающие панели; сцены из панелей держат подписи внутри рамок. */
     {
-      const т = await p.evaluate(async () => {
-        const html = векторыHTML('F⃗ = m·a⃗'), вектор = (html.match(/class="vec"/g)||[]).length === 2 && !/⃗/.test(html);
-        const слово = показание(0, 'частица НЕ должна пройти'), флаг = показание(1, 'да: hf > W₀'),
-              ноль = показание(0, 'Дж — затухание выключено'), счёт = показание(2, 'из 2'), цел = показание(6, ''),
-              доля = показание(0.5, '(всегда 0,5)');
-        const показания = слово.txt && слово.v === 'частица НЕ должна пройти' && флаг.txt && !ноль.txt && ноль.u.startsWith('Дж')
-          && !счёт.txt && счёт.v === '2' && цел.v === '6' && !доля.txt;
-        const числа = числоНаСцене(17000) === '1.7·10⁴' && числоНаСцене(3.2e-6) === '3.2·10⁻⁶' && числоНаСцене(8.43) === '8.43';
+      const t2 = await p.evaluate(async () => {
+        const html = vectorsHTML('F⃗ = m·a⃗'), vec = (html.match(/class="vec"/g)||[]).length === 2 && !/⃗/.test(html);
+        const word = reading(0, 'частица НЕ должна пройти'), flag = reading(1, 'да: hf > W₀'),
+              zero = reading(0, 'Дж — затухание выключено'), count_ = reading(2, 'из 2'), whole_ = reading(6, ''),
+              shareOf = reading(0.5, '(всегда 0,5)');
+        const readings = word.txt && word.v === 'частица НЕ должна пройти' && flag.txt && !zero.txt && zero.u.startsWith('Дж')
+          && !count_.txt && count_.v === '2' && whole_.v === '6' && !shareOf.txt;
+        const numbers = numberOnScene(17000) === '1.7·10⁴' && numberOnScene(3.2e-6) === '3.2·10⁻⁶' && numberOnScene(8.43) === '8.43';
         // тепловая машина: после появления PV-диаграммы цилиндр вписан мимо неё
         openSim('thermo'); await new Promise(r => setTimeout(r, 700));
         const a = A(), pv = document.getElementById('pvbox').getBoundingClientRect(), w = document.querySelector('#cwrap').getBoundingClientRect();
         const [cx] = toScreen(1.4, 0), [, cyTop] = toScreen(0, 3);     // правый край и верх цилиндра
-        const мимо = !(cx + w.left > pv.left - 4 && cyTop + w.top < pv.bottom);
+        const miss = !(cx + w.left > pv.left - 4 && cyTop + w.top < pv.bottom);
         // панельные сцены: свёрнутая панель показаний, текст ужимается в узком окне
-        const панельные = ['quarks','decay','forces','nucleus','bands','micro'].every(id => SIMS[id].hudAware && SIMS[id].schema);
-        openSim('forces'); drawAll(); const кегль = VIEW.textK > 0 && VIEW.textK <= 1;
-        return { вектор, показания, числа, мимо, панельные, кегль, pv: [pv.left, pv.bottom], cx, cyTop };
+        const panelOnes = ['quarks','decay','forces','nucleus','bands','micro'].every(id => SIMS[id].hudAware && SIMS[id].schema);
+        openSim('forces'); drawAll(); const fontPx = VIEW.textK > 0 && VIEW.textK <= 1;
+        return { вектор: vec, readings, numbers, miss, panelOnes, fontPx, pv: [pv.left, pv.bottom], cx, cyTop };
       });
       ok('3.4: стрелки векторов, слово вместо единицы, целые без .00, числа ·10ⁿ, вписывание мимо PV-диаграммы, панельные сцены',
-        т.вектор && т.показания && т.числа && т.мимо && т.панельные && т.кегль, т);
+        t2.вектор && t2.readings && t2.numbers && t2.miss && t2.panelOnes && t2.fontPx, t2);
     }
 
     /* ============ 3.5.0 ============ */
@@ -1636,32 +1636,32 @@ async function сторож(b) {
        секанса, F′ — задний фокус, телескоп на далёкий предмет; пояснение
        под рисунком не налезает на сцену. */
     {
-      const т = await p.evaluate(async () => {
-        const Rf = SIMS.refraction, фиол = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:400 }), красн = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:700 });
-        const дисперсия = фиол < красн && Math.abs(Rf.n2({ mat2:'glass', lam:550 }) - 1.5) < 1e-12;
-        const френель = Math.abs(Rf.R({ mat1:'air', mat2:'glass', ang:0, lam:550 }) - 0.04) < 1e-9;
-        const P = SIMS.plasma, секанс = !P.passes({ Ne:10, f:12, beta:25 }) && P.passes({ Ne:10, f:12, beta:90 });
-        const фокус = SIMS.lens.focusName({ side:'right' }) === 'F′';
-        const B = SIMS.bench, кеп = B.chain(Object.assign({ demo:'kepler', n:2 }, B.DEMOS.kepler));
-        const телескоп = Math.abs(кеп.уг + 9) < 1e-9 && !isFinite(кеп.x);
+      const t2 = await p.evaluate(async () => {
+        const Rf = SIMS.refraction, violet = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:400 }), red = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:700 });
+        const dispersion = violet < red && Math.abs(Rf.n2({ mat2:'glass', lam:550 }) - 1.5) < 1e-12;
+        const fresnel_ = Math.abs(Rf.R({ mat1:'air', mat2:'glass', ang:0, lam:550 }) - 0.04) < 1e-9;
+        const P = SIMS.plasma, secant = !P.passes({ Ne:10, f:12, beta:25 }) && P.passes({ Ne:10, f:12, beta:90 });
+        const focus_ = SIMS.lens.focusName({ side:'right' }) === 'F′';
+        const B = SIMS.bench, kepler2 = B.chain(Object.assign({ demo:'kepler', n:2 }, B.DEMOS.kepler));
+        const telescope = Math.abs(kepler2.angOf + 9) < 1e-9 && !isFinite(kepler2.x);
         openSim('lens'); restart(A()); fitView(); drawAll();
-        const плашка = VIEW._txt.some(r => r.w === CW && r.y > CH * 0.5);
-        return { дисперсия, френель, секанс, фокус, телескоп, плашка };
+        const badge = VIEW._txt.some(r => r.w === CW && r.y > CH * 0.5);
+        return { dispersion, fresnel_, secant, фокус: focus_, telescope, badge };
       });
       ok('3.5: дисперсия, Френель, закон секанса, F′, телескоп Кеплера ×9, пояснение под рисунком',
-        Object.values(т).every(Boolean), т);
+        Object.values(t2).every(Boolean), t2);
     }
 
     /* Декоративных градиентов больше нет: шапка темы, главная, кнопки */
     {
-      const град = await p.evaluate(() => {
-        открытьГлавную();
-        const bg = (el, псевдо) => el ? getComputedStyle(el, псевдо || null).backgroundImage : 'нет элемента';
-        const r = { шапка: bg(document.querySelector('.chead'), '::before'), герой: bg(document.querySelector('.hm-hero'), '::before'),
-          раздел: bg(document.querySelector('.hm10-sec'), '::before'), кнопка: bg(document.querySelector('.btn.primary')) };
-        закрытьГлавную(); return r;
+      const deg = await p.evaluate(() => {
+        openHome();
+        const bg = (el, pseudo) => el ? getComputedStyle(el, pseudo || null).backgroundImage : 'нет элемента';
+        const r = { header_: bg(document.querySelector('.chead'), '::before'), hero: bg(document.querySelector('.hm-hero'), '::before'),
+          sectionOf: bg(document.querySelector('.hm10-sec'), '::before'), buttonOf: bg(document.querySelector('.btn.primary')) };
+        closeHome(); return r;
       });
-      ok('декоративных градиентов нет', Object.values(град).every(x => !/gradient/.test(x)), град);
+      ok('декоративных градиентов нет', Object.values(deg).every(x => !/gradient/.test(x)), deg);
     }
 
     /* ============ 5.0.0 ============ */
@@ -1671,51 +1671,51 @@ async function сторож(b) {
        подчёркнуты, по настройке — подчёркнуты и открывают карточку; урок
        собирается из темы и листается клавишами. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {};
-        const бар = getComputedStyle(document.querySelector('.topbar')).backgroundColor;
+        const bar2 = getComputedStyle(document.querySelector('.topbar')).backgroundColor;
         // 9.0: полоса — цвета --bar (бумага днём, графит вечером)
-        const цвБар = getComputedStyle(document.querySelector('.topbar')).getPropertyValue('--bar').trim().replace('#', '');
-        r.панель = document.documentElement.dataset.bar === 'light' && бар === `rgb(${[0, 2, 4].map(i => parseInt(цвБар.substr(i, 2), 16)).join(', ')})` && !!document.querySelector('#tbrand');
+        const barColor = getComputedStyle(document.querySelector('.topbar')).getPropertyValue('--bar').trim().replace('#', '');
+        r.panelOf = document.documentElement.dataset.bar === 'light' && bar2 === `rgb(${[0, 2, 4].map(i => parseInt(barColor.substr(i, 2), 16)).join(', ')})` && !!document.querySelector('#tbrand');
         await document.fonts.ready;
         await Promise.all(['600 20px "IBM Plex Sans"', '16px "IBM Plex Sans"', '12px "IBM Plex Mono"', '16px Literata', 'italic 16px Literata'].map(f => document.fonts.load(f, 'Ая')));
-        r.шрифты = document.fonts.check('600 20px "IBM Plex Sans"', 'Ая') && document.fonts.check('12px "IBM Plex Mono"', 'Ая') && document.fonts.check('16px Literata', 'Ая')
+        r.fontsOf = document.fonts.check('600 20px "IBM Plex Sans"', 'Ая') && document.fonts.check('12px "IBM Plex Mono"', 'Ая') && document.fonts.check('16px Literata', 'Ая')
           && [...document.fonts].some(f => /Literata/.test(f.family) && f.status === 'loaded');
-        открытьГлавную(); await жди(400);
+        openHome(); await sleep(400);
         const cv = document.querySelector('#hm-cv');
-        r.поле = !!cv && cv.width > 0 && document.querySelectorAll('#home .hm10-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
-        r.знак = !!document.querySelector('#tbrand svg ellipse') && /svg/.test(document.querySelector('link[rel=icon]').href);
-        r.безЛишнего = !document.querySelector('#home .hm-q, #home .hm-tools, #home .hm4-heat, #home .hm-foot');
-        const кн = document.querySelector('#hm-task-go'), зд = { т: кн.dataset.t, i: кн.dataset.i };
-        кн.click(); await жди(700);
-        const цель = document.querySelector(`#pane .problem[data-i="${зд.i}"]`);
-        r.задача = S.topic.id === зд.т && S.tab === 'problems' && !!цель && цель.classList.contains('flash');
-        r.ушло = typeof читатьВслух === 'undefined' && typeof подключитьПрогноз === 'undefined' && !PREFS.some(x => x.key === 'predict') &&
+        r.fieldOf = !!cv && cv.width > 0 && document.querySelectorAll('#home .hm10-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
+        r.signOf = !!document.querySelector('#tbrand svg ellipse') && /svg/.test(document.querySelector('link[rel=icon]').href);
+        r.noExtras = !document.querySelector('#home .hm-q, #home .hm-tools, #home .hm4-heat, #home .hm-foot');
+        const btnOf = document.querySelector('#hm-task-go'), pod = { tt_: btnOf.dataset.t, i: btnOf.dataset.i };
+        btnOf.click(); await sleep(700);
+        const target = document.querySelector(`#pane .problem[data-i="${pod.i}"]`);
+        r.задача = S.topic.id === pod.tt_ && S.tab === 'problems' && !!target && target.classList.contains('flash');
+        r.goneOne = typeof readAloud === 'undefined' && typeof attachForecast === 'undefined' && !PREFS.some(x => x.key === 'predict') &&
           !document.querySelector('.t-acts, .m-acts, .statusbar .brand, .simhead-lbl') && !document.querySelector('#pane .pr-lead');
-        openTopic('mech.dyn'); await жди(200);
-        r.тихо = !document.querySelector('#pane .gl');
-        S.settings.glossary = true; renderPane(); await жди(50);
-        const gl = document.querySelectorAll('#pane .gl'), имена = Array.from(gl).map(g => ГЛОССАРИЙ[+g.dataset.g].т);
-        r.термины = gl.length >= 5 && new Set(имена).size === имена.length && !document.querySelector('#pane .katex .gl, #pane h2 .gl, #pane button .gl');
-        gl[0].click(); await жди(100);
+        openTopic('mech.dyn'); await sleep(200);
+        r.quietly = !document.querySelector('#pane .gl');
+        S.settings.glossary = true; renderPane(); await sleep(50);
+        const gl = document.querySelectorAll('#pane .gl'), names2 = Array.from(gl).map(g => GLOSSARY[+g.dataset.g].tt_);
+        r.terms = gl.length >= 5 && new Set(names2).size === names2.length && !document.querySelector('#pane .katex .gl, #pane h2 .gl, #pane button .gl');
+        gl[0].click(); await sleep(100);
         const pop = document.querySelector('#glpop');
-        r.карточка = !!pop && !pop.classList.contains('hidden') && pop.textContent.includes(ГЛОССАРИЙ[+gl[0].dataset.g].т);
-        закрытьТермин(); S.settings.glossary = false; renderPane();
+        r.card = !!pop && !pop.classList.contains('hidden') && pop.textContent.includes(GLOSSARY[+gl[0].dataset.g].tt_);
+        closeTerm(); S.settings.glossary = false; renderPane();
         document.querySelector('#cmdk-inp').value = 'импульс';
-        r.палитра = cmdkSource().some(x => x.k === 'Термин' && x.t === 'Импульс');
-        начатьУрок(); await жди(150);
-        const n = УРОК.слайды.length;
+        r.paletteOf = cmdkSource().some(x => x.k === 'Термин' && x.t === 'Импульс');
+        startLesson(); await sleep(150);
+        const n = LESSON.slides.length;
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-        r.урок = n > 8 && УРОК.i === 2 && getComputedStyle(document.querySelector('#pane')).display === 'none' &&
+        r.lessonOf = n > 8 && LESSON.i === 2 && getComputedStyle(document.querySelector('#pane')).display === 'none' &&
           document.querySelector('#lesson .ls-n').textContent.trim() === `3 / ${n}` && document.querySelector('#simpane').getBoundingClientRect().width > 200;
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        r.выход = !УРОК.вкл && getComputedStyle(document.querySelector('#pane')).display !== 'none';
+        r.output = !LESSON.вкл && getComputedStyle(document.querySelector('#pane')).display !== 'none';
         return r;
       });
       ok('5.0–5.1: панель и знак Φ, шрифты, живое поле и разделы без анимаций, задача дня, лишнее убрано, термины по настройке, урок клавишами',
-        Object.values(т).every(Boolean), т);
+        Object.values(t2).every(Boolean), t2);
     }
 
     /* ============ 6.1.0 ============ */
@@ -1724,33 +1724,33 @@ async function сторож(b) {
        ширину задали разделителем; ссылка на опыт собирает изменённые
        параметры и по ней симуляция открывается с ними же. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {};
-        S.settings.theme = 'light'; applySettings(); открытьГлавную(); await жди(300);
-        const фон = getComputedStyle(document.querySelector('.hm10-plate')).backgroundColor.match(/\d+/g).map(Number);
-        r.светлая = фон[0] > 200 && фон[1] > 200 && фон[2] > 200;
-        const лого = [...document.querySelectorAll('#home .hm10-art')];
+        S.settings.theme = 'light'; applySettings(); openHome(); await sleep(300);
+        const bg = getComputedStyle(document.querySelector('.hm10-plate')).backgroundColor.match(/\d+/g).map(Number);
+        r.lightTheme = bg[0] > 200 && bg[1] > 200 && bg[2] > 200;
+        const logo = [...document.querySelectorAll('#home .hm10-art')];
         // 10.3: на плитках главной — плоские рисунки разделов; в оглавлении — квадратик цвета раздела
-        r.значки = лого.length === 7 && лого.every(svg => !svg.querySelector('linearGradient') && getComputedStyle(svg).backgroundColor.match(/\d+/g).slice(3).join() === '0')
+        r.icons = logo.length === 7 && logo.every(svg => !svg.querySelector('linearGradient') && getComputedStyle(svg).backgroundColor.match(/\d+/g).slice(3).join() === '0')
           && document.querySelectorAll('#tree .sec-ic.sec-mark circle, .sec>.hd .sec-mark circle').length >= 7;
-        закрытьГлавную(); openTopic('mech.energy'); await жди(150);
+        closeHome(); openTopic('mech.energy'); await sleep(150);
         const sp = document.querySelector('#simpane'); sp.style.width = '500px'; sp.style.flex = '0 0 500px';
-        document.querySelector('#btn-simfull').click(); await жди(200);
-        const w = sp.getBoundingClientRect(), тело = document.querySelector('.body').getBoundingClientRect();
-        r.полныйЭкран = w.right >= тело.right - 2 && w.width > 800;
-        document.querySelector('#btn-simfull').click(); await жди(150);
+        document.querySelector('#btn-simfull').click(); await sleep(200);
+        const w = sp.getBoundingClientRect(), body_ = document.querySelector('.body').getBoundingClientRect();
+        r.fullScreenOn = w.right >= body_.right - 2 && w.width > 800;
+        document.querySelector('#btn-simfull').click(); await sleep(150);
         openTopic('mech.2d'); openSim('proj2d'); commit('a01', 60); commit('v01', 30);
-        const url = ссылкаНаОпыт();
+        const url = experimentLink();
         r.ссылка = /#sim=proj2d&topic=mech\.2d/.test(url) && /a01=60/.test(url) && /v01=30/.test(url) && !/x01=/.test(url);
         commit('a01', 45); commit('v01', 25);
-        location.hash = url.split('#')[1]; await жди(300);
-        r.открылась = S.active === 'proj2d' && A().params.a01 === 60 && A().params.v01 === 30;
+        location.hash = url.split('#')[1]; await sleep(300);
+        r.hasOpened = S.active === 'proj2d' && A().params.a01 === 60 && A().params.v01 === 30;
         commit('a01', 45); commit('v01', 25);
         return r;
       });
       ok('6.1: светлая шапка главной, одноцветные значки разделов, полный экран без пустой полосы, ссылка на опыт',
-        Object.values(т).every(Boolean), т);
+        Object.values(t2).every(Boolean), t2);
     }
 
     /* ============ 6.2.0 ============
@@ -1759,33 +1759,33 @@ async function сторож(b) {
        Новые темы «Импульс» и «Гидромеханика» стоят в механике по порядку
        книги, их сцены открываются, у механики — вузовский уровень. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {};
         // 7.0: плёнку сменила рябь; 9.1: рябь сменил веер двойных маятников —
         // на рисунке должны быть линии, заметно отличные от фона
-        r.спектр = typeof веерГлавной === 'function';
-        S.settings.theme = 'dark'; applySettings(); открытьГлавную(); await жди(1500);
+        r.spectrum = typeof homeFan === 'function';
+        S.settings.theme = 'dark'; applySettings(); openHome(); await sleep(1500);
         const cv = document.querySelector('#hm-cv'), cx = cv.getContext('2d');
-        const фон = cx.getImageData(1, 1, 1, 1).data, яФон = фон[0] + фон[1] + фон[2];
-        let отличных = 0;
+        const bg = cx.getImageData(1, 1, 1, 1).data, bgLum = bg[0] + bg[1] + bg[2];
+        let differing = 0;
         for (let i = 0; i < 48; i++) for (let j = 0; j < 36; j++) {
           const c = cx.getImageData(Math.floor(cv.width * (0.02 + 0.96 * i / 48)), Math.floor(cv.height * (0.02 + 0.96 * j / 36)), 1, 1).data;
-          if (Math.abs(c[0] + c[1] + c[2] - яФон) > 30) отличных++; }
-        r.плёнка = cv.width > 0 && отличных >= 4;
-        закрытьГлавную();
+          if (Math.abs(c[0] + c[1] + c[2] - bgLum) > 30) differing++; }
+        r.film = cv.width > 0 && differing >= 4;
+        closeHome();
         // гидромеханика — тема механики сразу после импульса; отдельного раздела нет
-        const мех = SECTIONS.find(s => s.id === 'mech').topics.map(t => t.id);
-        r.порядок = мех.indexOf('mech.momentum') === мех.indexOf('mech.energy') + 1 && мех.indexOf('mech.fluids') === мех.indexOf('mech.momentum') + 1 && !SECTIONS.some(s => s.id === 'hydro');
-        r.сцены = ['impact', 'torricelli', 'drag'].every(id => { openSim(id); return S.active === id && A().state; });
-        S.settings.level = 'uni'; openTopic('mech.fluids'); await жди(150);
-        r.вуз = !!document.querySelector('#pane .uni') && !document.querySelector('#t-lvl').classList.contains('hidden')
-          && ['mech.1d', 'mech.2d', 'mech.dyn', 'mech.grav', 'mech.momentum', 'mech.work', 'mech.energy', 'mech.fluids', 'mech.rot', 'mech.osc'].every(id => естьВуз({ id }));
+        const mech = SECTIONS.find(s => s.id === 'mech').topics.map(t => t.id);
+        r.порядок = mech.indexOf('mech.momentum') === mech.indexOf('mech.energy') + 1 && mech.indexOf('mech.fluids') === mech.indexOf('mech.momentum') + 1 && !SECTIONS.some(s => s.id === 'hydro');
+        r.scenes = ['impact', 'torricelli', 'drag'].every(id => { openSim(id); return S.active === id && A().state; });
+        S.settings.level = 'uni'; openTopic('mech.fluids'); await sleep(150);
+        r.uniOf = !!document.querySelector('#pane .uni') && !document.querySelector('#t-lvl').classList.contains('hidden')
+          && ['mech.1d', 'mech.2d', 'mech.dyn', 'mech.grav', 'mech.momentum', 'mech.work', 'mech.energy', 'mech.fluids', 'mech.rot', 'mech.osc'].every(id => hasUni({ id }));
         S.settings.level = 'school'; S.settings.theme = 'light'; applySettings(); renderPane();
         return r;
       });
       ok('6.2: рисунок на главной (веер маятников), темы «Импульс» и «Гидромеханика», вузовский уровень механики',
-        Object.values(т).every(Boolean), т);
+        Object.values(t2).every(Boolean), t2);
     }
 
     /* ============ 6.3.0 ============
@@ -1794,35 +1794,35 @@ async function сторож(b) {
        выводит из полноэкранного режима. Новые темы по термодинамике и
        электричеству на своих местах, их сцены открываются. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {};
-        закрытьГлавную(); openTopic('mech.work'); openSim('energy'); S.playing = true; await жди(250);
+        closeHome(); openTopic('mech.work'); openSim('energy'); S.playing = true; await sleep(250);
         const box = document.getElementById('energybox');
-        r.показана = !box.classList.contains('hidden');
-        document.getElementById('energy-close').click(); await жди(150);
-        r.скрытаКрестиком = box.classList.contains('hidden') && A().params.bars === false;
-        A().params.bars = true; await жди(150);
-        r.вернулась = !box.classList.contains('hidden');
-        A().params.bars = false; await жди(150);
-        r.скрытаФлажком = box.classList.contains('hidden');
+        r.isShown = !box.classList.contains('hidden');
+        document.getElementById('energy-close').click(); await sleep(150);
+        r.hiddenByCross = box.classList.contains('hidden') && A().params.bars === false;
+        A().params.bars = true; await sleep(150);
+        r.cameBack = !box.classList.contains('hidden');
+        A().params.bars = false; await sleep(150);
+        r.hiddenByFlag = box.classList.contains('hidden');
         A().params.bars = true;
         // полный экран: подменяем состояние документа и следим, не зовут ли выход
-        let вышли = 0; const старый = document.exitFullscreen;
+        let exited = 0; const oldOne = document.exitFullscreen;
         Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => document.documentElement });
-        document.exitFullscreen = () => { вышли++; return Promise.resolve(); };
+        document.exitFullscreen = () => { exited++; return Promise.resolve(); };
         prefSet('level', 'uni'); prefSet('level', 'school'); applySettings();
-        r.полныйЭкран = вышли === 0;
-        delete document.fullscreenElement; document.exitFullscreen = старый;
-        const ид = ALL.map(t => t.id);
-        r.темы = ид.indexOf('th.phase') === ид.indexOf('th.thermo') + 1 && ид.indexOf('th.transport') === ид.indexOf('th.second') + 1
-          && ид.indexOf('el.media') === ид.indexOf('el.circuits') + 1;
-        r.сцены = ['vdw', 'heat', 'diffusion', 'beam', 'electrolysis'].every(id => { openSim(id); return S.active === id && A().state; });
-        r.вуз = ['th.kinetic', 'th.thermo', 'th.second', 'th.phase', 'th.transport', 'el.force', 'el.statics', 'el.current', 'el.media'].every(id => естьВуз({ id }));
+        r.fullScreenOn = exited === 0;
+        delete document.fullscreenElement; document.exitFullscreen = oldOne;
+        const id_ = ALL.map(t => t.id);
+        r.темы = id_.indexOf('th.phase') === id_.indexOf('th.thermo') + 1 && id_.indexOf('th.transport') === id_.indexOf('th.second') + 1
+          && id_.indexOf('el.media') === id_.indexOf('el.circuits') + 1;
+        r.scenes = ['vdw', 'heat', 'diffusion', 'beam', 'electrolysis'].every(id => { openSim(id); return S.active === id && A().state; });
+        r.uniOf = ['th.kinetic', 'th.thermo', 'th.second', 'th.phase', 'th.transport', 'el.force', 'el.statics', 'el.current', 'el.media'].every(id => hasUni({ id }));
         return r;
       });
       ok('6.3: диаграмма энергии прячется, полный экран не сбрасывается, темы и сцены термодинамики и электричества',
-        Object.values(т).every(Boolean), т);
+        Object.values(t2).every(Boolean), t2);
     }
 
     /* ============ 6.4.0 ============
@@ -1831,9 +1831,9 @@ async function сторож(b) {
        «Твёрдые тела», «Цепи и измерения», «Трёхфазный ток» стоят после своих
        соседей, их сцены и сцены колебаний и машин открываются. */
     {
-      const т = await p.evaluate(() => {
+      const t2 = await p.evaluate(() => {
         const r = {};
-        const где = {};
+        const where = {};
         for (const t of ALL) {
           if (t.kind === 'recap') continue;
           const s = new Set();
@@ -1841,19 +1841,19 @@ async function сторож(b) {
           (t.derivations || []).forEach(e => e.sim && s.add(e.sim));
           (t.formulas || []).forEach(e => e.sim && s.add(e.sim));
           (t.problems || []).forEach(e => e.sim && s.add(e.sim));
-          for (const id of s) (где[id] = где[id] || []).push(t.id);
+          for (const id of s) (where[id] = where[id] || []).push(t.id);
         }
-        const повторы = Object.entries(где).filter(([, v]) => v.length > 1);
-        r.безПовторов = повторы.length === 0 || повторы.map(([k, v]) => k + ':' + v.join('+')).join(' ');
-        const ид = ALL.map(t => t.id);
-        r.темы = ид.indexOf('th.solid') === ид.indexOf('th.phase') + 1 && ид.indexOf('el.circuits') === ид.indexOf('el.current') + 1
-          && ид.indexOf('mech.momentum') > ид.indexOf('mech.energy');
-        r.сцены = ['capillary', 'tensile', 'otto', 'metal', 'diode', 'bridge', 'lc', 'dcmotor']
+        const repeats = Object.entries(where).filter(([, v]) => v.length > 1);
+        r.noRepeats = repeats.length === 0 || repeats.map(([k, v]) => k + ':' + v.join('+')).join(' ');
+        const id_ = ALL.map(t => t.id);
+        r.темы = id_.indexOf('th.solid') === id_.indexOf('th.phase') + 1 && id_.indexOf('el.circuits') === id_.indexOf('el.current') + 1
+          && id_.indexOf('mech.momentum') > id_.indexOf('mech.energy');
+        r.scenes = ['capillary', 'tensile', 'otto', 'metal', 'diode', 'bridge', 'lc', 'dcmotor']
           .every(id => { openSim(id); return S.active === id && A().state; });
-        r.вуз = ['th.solid', 'el.circuits', 'em.fields', 'em.induction', 'em.ac'].every(id => естьВуз({ id }));
+        r.uniOf = ['th.solid', 'el.circuits', 'em.fields', 'em.induction', 'em.ac'].every(id => hasUni({ id }));
         return r;
       });
-      ok('6.4: у каждой сцены одна тема, новые темы и сцены по книгам на месте', Object.values(т).every(v => v === true), т);
+      ok('6.4: у каждой сцены одна тема, новые темы и сцены по книгам на месте', Object.values(t2).every(v => v === true), t2);
     }
 
     /* ============ 9.0.0: «тетрадь и прибор» — раскладка «стенд» ============
@@ -1864,63 +1864,63 @@ async function сторож(b) {
        конспект во всё окно. Главная — титульный лист. «Колонки» возвращают
        узлы на место. Двенадцать сцен 7.0 по-прежнему живые. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
-        const r = {}, $ = s => document.querySelector(s), видно = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        const r = {}, $ = s => document.querySelector(s), shown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
         LS.set('b9Toc', false); LS.set('b9NotesW', null);
-        prefSet('deskLayout', 'bench'); закрытьГлавную(); openTopic('mech.work'); await жди(300);
+        prefSet('deskLayout', 'bench'); closeHome(); openTopic('mech.work'); await sleep(300);
         const app = $('#app'), sp = $('#simpane').getBoundingClientRect(), c = $('#content').getBoundingClientRect();
-        r.раскладка = document.documentElement.dataset.lay === 'bench';
-        r.рядом = видно($('#content')) && видно($('#simpane')) && c.right <= sp.left + 6 && sp.width > 500 && c.width >= 340;
-        r.шапка = !!$('.topbar > #btn-settings') && видно($('#b9-toc')) && $('#b9-toc .b9-t').textContent.includes('Работа и энергия');
-        r.инструменты = !!$('#simpane > .simhead #rail') && видно($('#rail [data-tool="pencil"]'));
-        r.пульт = !!$('#b9-deck #btn-play') && !!$('#b9-deck #tl-range') && $('#b9-deck').getBoundingClientRect().top >= $('#cwrap').getBoundingClientRect().bottom - 1;
-        r.дека = видно($('#simbottom')) && !!$('#simbottom > #hud') && видно($('#hud')) && видно($('#simbottom .pbox')) && $('#hud .ro') !== null && !$('#hud .ro-btn');
-        r.ползунки = document.querySelectorAll('#params .p-rng').length > 0;
+        r.layout = document.documentElement.dataset.lay === 'bench';
+        r.nearby = shown($('#content')) && shown($('#simpane')) && c.right <= sp.left + 6 && sp.width > 500 && c.width >= 340;
+        r.header_ = !!$('.topbar > #btn-settings') && shown($('#b9-toc')) && $('#b9-toc .b9-t').textContent.includes('Работа и энергия');
+        r.toolsList = !!$('#simpane > .simhead #rail') && shown($('#rail [data-tool="pencil"]'));
+        r.console_ = !!$('#b9-deck #btn-play') && !!$('#b9-deck #tl-range') && $('#b9-deck').getBoundingClientRect().top >= $('#cwrap').getBoundingClientRect().bottom - 1;
+        r.deck = shown($('#simbottom')) && !!$('#simbottom > #hud') && shown($('#hud')) && shown($('#simbottom .pbox')) && $('#hud .ro') !== null && !$('#hud .ro-btn');
+        r.sliders = document.querySelectorAll('#params .p-rng').length > 0;
         // ползунок двигает параметр, поле — ползунок
-        const пз = $('#params .param.has-rng .p-rng'), кл = пз.closest('.param').dataset.key, нов = +пз.min + (+пз.max - +пз.min) / 2;
-        пз.value = нов; пз.dispatchEvent(new Event('input')); пз.dispatchEvent(new Event('change')); await жди(60);
-        r.ползунокРаботает = Math.abs(A().params[кл] - +пз.value) < 1e-9;
+        const pz = $('#params .param.has-rng .p-rng'), clOf = pz.closest('.param').dataset.key, newOne = +pz.min + (+pz.max - +pz.min) / 2;
+        pz.value = newOne; pz.dispatchEvent(new Event('input')); pz.dispatchEvent(new Event('change')); await sleep(60);
+        r.sliderWorks = Math.abs(A().params[clOf] - +pz.value) < 1e-9;
         // содержание: открыть кнопкой, выбор темы его закрывает (окно уже 1600)
-        $('#b9-toc').click(); await жди(120); r.содержание = видно($('#sidebar')) && app.classList.contains('b9-over');
-        openTopic('mech.osc'); await жди(200); r.содержаниеЗакрылось = !видно($('#sidebar')) && $('#b9-toc .b9-t').textContent.includes('Колебательное');
+        $('#b9-toc').click(); await sleep(120); r.contents = shown($('#sidebar')) && app.classList.contains('b9-over');
+        openTopic('mech.osc'); await sleep(200); r.contentsClosed = !shown($('#sidebar')) && $('#b9-toc .b9-t').textContent.includes('Колебательное');
         // разделитель меняет ширину конспекта
-        const w0 = $('#content').getBoundingClientRect().width; $('#content').style.setProperty('--b9-nw', (w0 + 80) + 'px'); await жди(80);
-        r.ширина = Math.abs($('#content').getBoundingClientRect().width - w0 - 80) < 2; ширина9();
+        const w0 = $('#content').getBoundingClientRect().width; $('#content').style.setProperty('--b9-nw', (w0 + 80) + 'px'); await sleep(80);
+        r.widthOf = Math.abs($('#content').getBoundingClientRect().width - w0 - 80) < 2; width9();
         // тема без сцены — конспект во всё окно
-        openTopic('intro'); await жди(250);
-        r.безСцены = app.classList.contains('b9-read') && видно($('#content')) && !видно($('#simpane')) && $('#content').getBoundingClientRect().width > innerWidth * 0.9;
-        openTopic('mech.work'); await жди(250);
-        r.вернулась = !app.classList.contains('b9-read') && видно($('#simpane')) && !!S.active;
-        const ид = ALL.map(t => t.id);
-        r.темыКниг = ид.indexOf('mech.sound') === ид.indexOf('mech.osc') + 1 && ид.indexOf('q.thermal') === ид.indexOf('q.wave') - 1;
-        const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
-        const живые = [];
+        openTopic('intro'); await sleep(250);
+        r.noScene = app.classList.contains('b9-read') && shown($('#content')) && !shown($('#simpane')) && $('#content').getBoundingClientRect().width > innerWidth * 0.9;
+        openTopic('mech.work'); await sleep(250);
+        r.cameBack = !app.classList.contains('b9-read') && shown($('#simpane')) && !!S.active;
+        const id_ = ALL.map(t => t.id);
+        r.bookTopics = id_.indexOf('mech.sound') === id_.indexOf('mech.osc') + 1 && id_.indexOf('q.thermal') === id_.indexOf('q.wave') - 1;
+        const frame = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
+        const live = [];
         for (const id of ['sound', 'pipe', 'fresnel', 'polar', 'mirror', 'blackbody', 'relforce', 'rutherford']) {
-          openSim(id); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
-          if (S.active === id && A().state && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 8 || живые;
-        r.вузКниг = ['mech.sound', 'op.matter', 'op.interf', 'op.optics', 'rel.sr', 'q.thermal', 'q.wave', 'q.hydrogen', 'q.nuclear', 'q.particles'].every(id => естьВуз({ id }));
+          openSim(id); S.playing = true; await sleep(350); const a = frame(); await sleep(450); const b = frame();
+          if (S.active === id && A().state && a !== b) live.push(id); }
+        r.scenesLive = live.length === 8 || live;
+        r.uniBooks = ['mech.sound', 'op.matter', 'op.interf', 'op.optics', 'rel.sr', 'q.thermal', 'q.wave', 'q.hydrogen', 'q.nuclear', 'q.particles'].every(id => hasUni({ id }));
         // титульный лист: заглавие, «Продолжить», оглавление с отточиями, рисунок с рябью
-        открытьГлавную(); await жди(300);
+        openHome(); await sleep(300);
         // 10.3: «Продолжить» с кнопкой, разделы плитками, рисунок без подписи; ни выпуска, ни поиска, ни мастерской
         r.титул = !!$('#home .hm10-go [data-topic]') && document.querySelectorAll('#home .hm10-grid .hm10-sec').length === 7
           && !!$('#home .hm10-plate #hm-cv') && !$('#home figcaption') && !/выпуск|Рис\. 1/.test($('#home').textContent)
           && !$('#home #hm-search') && !$('#home #hm-workshop');
-        закрытьГлавную();
+        closeHome();
         // облик: чернила вместо фиолетового, прямые углы, книжный шрифт темы
-        const кс = getComputedStyle(document.documentElement);
-        r.облик = кс.getPropertyValue('--radius').trim() === '3px' && prefGet('accent') === 'ink' && кс.getPropertyValue('--accent').trim().toLowerCase() === '#2346c8'
+        const ks = getComputedStyle(document.documentElement);
+        r.look = ks.getPropertyValue('--radius').trim() === '3px' && prefGet('accent') === 'ink' && ks.getPropertyValue('--accent').trim().toLowerCase() === '#2346c8'
           && /Literata/.test(getComputedStyle($('.chead h1')).fontFamily) && /IBM Plex Sans/.test(getComputedStyle(document.body).fontFamily);
         // назад к колонкам: узлы на своих местах
-        prefSet('deskLayout', 'classic'); await жди(250);
-        r.колонки = document.documentElement.dataset.lay === 'classic' && $('#app > .statusbar') !== null && $('#simpane > #timeline') !== null
+        prefSet('deskLayout', 'classic'); await sleep(250);
+        r.columnsOf = document.documentElement.dataset.lay === 'classic' && $('#app > .statusbar') !== null && $('#simpane > #timeline') !== null
           && $('#simpane > .simhead') !== null && $('#cwrap > #hud') !== null && $('.body > #rail') !== null
-          && $('.statusbar > #btn-settings') !== null && видно($('#content')) && !видно($('#b9-deck')) && !видно($('#b9-toc'));
+          && $('.statusbar > #btn-settings') !== null && shown($('#content')) && !shown($('#b9-deck')) && !shown($('#b9-toc'));
         return r;
       });
       ok('9.0: стенд — конспект слева, прибор справа, инструменты в шапке сцены, пульт, дека с ползунками и показаниями; содержание; титульный лист; 12 сцен живые; колонки возвращаются',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     /* ============ 9.1.0: инструменты модели и общая физика ============
@@ -1930,43 +1930,43 @@ async function сторож(b) {
        в баллистике до трёх тел, новая сцена «Ракета навстречу кораблю»,
        новая вводная тема — метод размерностей со своей моделью. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {}, $ = s => document.querySelector(s);
-        prefSet('deskLayout', 'bench'); закрытьГлавную(); openTopic('mech.1d'); openSim('kin1d'); await жди(200);
-        const кн = [...document.querySelectorAll('.simtool-m')].map(b => b.dataset.tool);
-        r.кнопки = ['sim:pos', 'sim:vel', 'sim:acc'].every(x => кн.includes(x));
+        prefSet('deskLayout', 'bench'); closeHome(); openTopic('mech.1d'); openSim('kin1d'); await sleep(200);
+        const btnOf = [...document.querySelectorAll('.simtool-m')].map(b => b.dataset.tool);
+        r.buttonsOf = ['sim:pos', 'sim:vel', 'sim:acc'].every(x => btnOf.includes(x));
         // тело берут за точку и переносят: параметр, поле и отмена следуют
         const a = A(); a.state = a.def.init(a.params); const x0 = a.params.x01, u0 = (a.undo || S.undo || []).length;
-        setTool('sim:pos'); const инстр = инструментМодели('sim:pos');
+        setTool('sim:pos'); const tools_ = modelTool('sim:pos');
         const [sx, sy] = toScreen(x0, 0);
-        const т0 = контекстИнструмента(a, sx, sy, null); const взял = инстр.down(т0);
-        инстр.move(контекстИнструмента(a, sx + 60, sy, null)); применитьИнструмент(a, true); await жди(60);
-        r.перенос = взял !== false && Math.abs(A().params.x01 - x0) > 1 && +document.querySelector('#params [data-key="x01"] input[data-num]').value === A().params.x01;
-        const x1 = A().params.x01; const тк = контекстИнструмента(A(), null, null, null);
-        r.клавиши = инстр.key('ArrowRight', тк) === true && (применитьИнструмент(A(), true), Math.abs(A().params.x01 - x1 - 0.5) < 1e-6);
+        const t0_ = toolContext(a, sx, sy, null); const took = tools_.down(t0_);
+        tools_.move(toolContext(a, sx + 60, sy, null)); applyTool(a, true); await sleep(60);
+        r.carry = took !== false && Math.abs(A().params.x01 - x0) > 1 && +document.querySelector('#params [data-key="x01"] input[data-num]').value === A().params.x01;
+        const x1 = A().params.x01; const tk = toolContext(A(), null, null, null);
+        r.hotkeys = tools_.key('ArrowRight', tk) === true && (applyTool(A(), true), Math.abs(A().params.x01 - x1 - 0.5) < 1e-6);
         setTool('pan');
         // неравномерное движение по участкам: разгон → равномерно → торможение
-        const d = SIMS.kin1d, пп = d.presets.find(q => /Поездка/.test(q.name)).values, p1 = Object.assign({}, d.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), пп);
-        const s1 = d.init(p1), уч = new Set();
-        for (let i = 0; i < 120 * 14; i++) { d.step(s1, 1 / 120, p1); const ro = d.readouts(s1, p1).find(x => /участок/.test(x[0])); if (ro) уч.add(String(ro[1])); }
-        r.участки = ['разгон', 'равномерно', 'торможение'].every(x => [...уч].some(y => y.includes(x)));
+        const d = SIMS.kin1d, pp = d.presets.find(q => /Поездка/.test(q.name)).values, p1 = Object.assign({}, d.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), pp);
+        const s1 = d.init(p1), learner = new Set();
+        for (let i = 0; i < 120 * 14; i++) { d.step(s1, 1 / 120, p1); const ro = d.readouts(s1, p1).find(x => /участок/.test(x[0])); if (ro) learner.add(String(ro[1])); }
+        r.stagesOf = ['разгон', 'равномерно', 'торможение'].every(x => [...learner].some(y => y.includes(x)));
         // баллистика: три тела, три ряда на графике
         const b = SIMS.proj2d, pb = Object.assign({}, b.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), b.presets.find(q => /Три угла/.test(q.name)).values);
         const sb = b.init(pb); for (let i = 0; i < 120; i++) b.step(sb, 1 / 120, pb);
-        r.триТела = b.graphs[0].get(sb, pb).filter(v => typeof v === 'number').length === 3 && b.tools(pb).some(t => t.id === 'aim');
+        r.threeBodies = b.graphs[0].get(sb, pb).filter(v => typeof v === 'number').length === 3 && b.tools(pb).some(t => t.id === 'aim');
         // метод размерностей: вводная тема, весы сходятся при a = ½, c = −½, период ≈ 2π√(L/g)
         const D = SIMS.dims, pd = { L: 1.6, m: 2, g: 9.8, th0: 4, a: 0.5, b: 0, c: -0.5 }, sd = D.init(pd);
         for (let i = 0; i < 120 * 6; i++) D.step(sd, 1 / 120, pd);
-        r.размерности = D.сходится(pd) && !D.сходится(Object.assign({}, pd, { a: 1 })) && Math.abs(sd.T - 2 * Math.PI * Math.sqrt(1.6 / 9.8)) < 0.01
-          && SECTIONS[0].topics.some(t => t.id === 'intro.dim') && !!ПРИЁМЫ['размерности'];
-        openTopic('intro.dim'); await жди(250);
-        r.темаРазмерностей = S.active === 'dims' && /X=k/.test(S.topic.formulas[0].tex) && document.querySelector('#t-sub').textContent.includes('вводная');
-        r.сцен = Object.keys(SIMS).length === 112 || Object.keys(SIMS).length;
+        r.размерности = D.converges(pd) && !D.converges(Object.assign({}, pd, { a: 1 })) && Math.abs(sd.T - 2 * Math.PI * Math.sqrt(1.6 / 9.8)) < 0.01
+          && SECTIONS[0].topics.some(t => t.id === 'intro.dim') && !!TECHNIQUES['размерности'];
+        openTopic('intro.dim'); await sleep(250);
+        r.dimTopic = S.active === 'dims' && /X=k/.test(S.topic.formulas[0].tex) && document.querySelector('#t-sub').textContent.includes('вводная');
+        r.sceneCount = Object.keys(SIMS).length === 112 || Object.keys(SIMS).length;
         return r;
       });
       ok('9.1: инструменты модели (перенос тела, стрелки клавиатуры), участки разгона и торможения, три тела, сближение тел, метод размерностей',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     /* ============ 9.2.0: задачи Иродова решаются в моделях ============
@@ -1975,45 +1975,45 @@ async function сторож(b) {
        в потоке, погоня, брусок на доске, петля) живые, у наклонной плоскости —
        пуск вверх и груз на блоке, у одномерного движения — сопротивление. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {}, $ = s => document.querySelector(s);
-        закрытьГлавную(); openTopic('mech.2d'); S.tab = 'problems'; S.prFilter = 'all'; renderPane(); await жди(150);
-        const все = document.querySelectorAll('#pane .problem').length;
-        r.метки = document.querySelectorAll('#pane .problem .pr-src').length >= 10;
-        const ф = $('#pane .pr-filter button[data-f="src"]'); r.фильтр = !!ф;
-        if (ф) { ф.click(); await жди(120); }
-        const осталось = document.querySelectorAll('#pane .problem').length;
-        r.фильтрРаботает = осталось > 0 && осталось < все && document.querySelectorAll('#pane .problem .pr-src').length === осталось;
+        closeHome(); openTopic('mech.2d'); S.tab = 'problems'; S.prFilter = 'all'; renderPane(); await sleep(150);
+        const all = document.querySelectorAll('#pane .problem').length;
+        r.marksOf = document.querySelectorAll('#pane .problem .pr-src').length >= 10;
+        const f = $('#pane .pr-filter button[data-f="src"]'); r.filter_ = !!f;
+        if (f) { f.click(); await sleep(120); }
+        const remaining = document.querySelectorAll('#pane .problem').length;
+        r.filterWorks = remaining > 0 && remaining < all && document.querySelectorAll('#pane .problem .pr-src').length === remaining;
         // «Собрать в модели»: сцена открыта, параметры — из условия
-        const t = S.topic, кн = $('#pane .problem .btn.setup');
-        const pr = t.problems[+кн.closest('.problem').dataset.i];
-        кн.click(); await жди(250);
-        r.собрано = S.active === pr.sim && Object.keys(pr.setup).every(k => String(A().params[k]) === String(pr.setup[k]) ||
+        const t = S.topic, btnOf = $('#pane .problem .btn.setup');
+        const pr = t.problems[+btnOf.closest('.problem').dataset.i];
+        btnOf.click(); await sleep(250);
+        r.assembled = S.active === pr.sim && Object.keys(pr.setup).every(k => String(A().params[k]) === String(pr.setup[k]) ||
           Math.abs(+A().params[k] - +pr.setup[k]) < 1e-9);
         S.prFilter = 'all'; S.tab = 'notes'; renderPane();
         // новые сцены живые
-        const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
-        const живые = [];
-        for (const [тема, id] of [['mech.2d', 'pursuit'], ['mech.dyn', 'plank'], ['mech.energy', 'loop']]) {
-          openTopic(тема); openSim(id); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
-          if (S.active === id && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 3 || живые;
+        const frame = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
+        const live = [];
+        for (const [topic_2, id] of [['mech.2d', 'pursuit'], ['mech.dyn', 'plank'], ['mech.energy', 'loop']]) {
+          openTopic(topic_2); openSim(id); S.playing = true; await sleep(350); const a = frame(); await sleep(450); const b = frame();
+          if (S.active === id && a !== b) live.push(id); }
+        r.scenesLive = live.length === 3 || live;
         // модели решают задачи: сопротивление, наклонная с блоком, петля
         const K = SIMS.kin1d, pk = Object.assign(K.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), { law1:'drag', v01:9, a1:0, al1:0.3, k1:0.5 });
         const sk = K.init(pk); for (let i = 0; i < 120 * 30; i++) K.step(sk, 1 / 120, pk);
         r.сопротивление = Math.abs(sk.b[0].x - 2 * 27 / 0.9) < 1e-2 && sk.b[0].v === 0;
         const I = SIMS.incline, pi = Object.assign(I.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), { th:30, mus:0.1, mud:0.1, start:'bottom', m:2, m2:3, stopBottom:true, stopSlip:false });
         const si = I.init(pi); for (let i = 0; i < 120 * 2; i++) I.step(si, 1 / 120, pi);
-        r.блок = si.v < 0 && Math.abs(I.forces(si, pi).T - 3 * (9.8 - (3 * 9.8 - 2 * 9.8 * 0.5 - 0.1 * 2 * 9.8 * Math.cos(Math.PI / 6)) / 5)) < 1e-6;
+        r.blockOf = si.v < 0 && Math.abs(I.forces(si, pi).T - 3 * (9.8 - (3 * 9.8 - 2 * 9.8 * 0.5 - 0.1 * 2 * 9.8 * Math.cos(Math.PI / 6)) / 5)) < 1e-6;
         const L = SIMS.loop, pl = Object.assign(L.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), { mode:'sphere', R:1, stopDetach:true });
         const sl = L.init(pl); for (let i = 0; i < 120 * 6 && !sl.event; i++) L.step(sl, 1 / 120, pl);
-        r.сфера = sl.event && sl.event.type === 'detach' && Math.abs(sl.отрыв.y - 2 / 3) < 2e-3;
-        r.ракетыНет = !SIMS.intercept;
+        r.sphereOf = sl.event && sl.event.type === 'detach' && Math.abs(sl.detachAt.y - 2 / 3) < 2e-3;
+        r.noRocket = !SIMS.intercept;
         return r;
       });
       ok('9.2: задачи Иродова — метка, фильтр, «Собрать в модели»; новые сцены живые; сопротивление, блок, отрыв со сферы',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     /* ============ 9.3.0: вся механика под задачник ============
@@ -2021,35 +2021,35 @@ async function сторож(b) {
        сцены в своих темах; горка с трением, сила F = αt, пружины и лифт решают
        задачи, а «Собрать в модели» ставит режим из условия. */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {}, $ = s => document.querySelector(s);
-        const пар = (d, o) => Object.assign(d.params.reduce((a, q) => (q.key && (a[q.key] = q.default), a), {}), o);
-        const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
-        закрытьГлавную();
-        const живые = [];
-        for (const [тема, id] of [['mech.momentum', 'cmass'], ['mech.rot', 'rotor'], ['mech.rot', 'spin']]) {
-          openTopic(тема); openSim(id); if ('stopH' in A().params) A().params.stopH = false; restart(A()); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
-          if (S.active === id && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 3 || живые;
+        const par = (d, o) => Object.assign(d.params.reduce((a, q) => (q.key && (a[q.key] = q.default), a), {}), o);
+        const frame = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
+        closeHome();
+        const live = [];
+        for (const [topic_2, id] of [['mech.momentum', 'cmass'], ['mech.rot', 'rotor'], ['mech.rot', 'spin']]) {
+          openTopic(topic_2); openSim(id); if ('stopH' in A().params) A().params.stopH = false; restart(A()); S.playing = true; await sleep(350); const a = frame(); await sleep(450); const b = frame();
+          if (S.active === id && a !== b) live.push(id); }
+        r.scenesLive = live.length === 3 || live;
         // горка с трением: остановка в h/μ от вершины
-        const E = SIMS.energy, pe = пар(E, { mode:'slope', hs:3, alS:35, muS:0.25, stopEvent:true, tStop:0 });
+        const E = SIMS.energy, pe = par(E, { mode:'slope', hs:3, alS:35, muS:0.25, stopEvent:true, tStop:0 });
         const se = E.init(pe); for (let i = 0; i < 120 * 30 && !se.__stop; i++) E.step(se, 1 / 120, pe);
         r.горка = Math.abs(E.readouts(se, pe).find(x => /по горизонтали/.test(x[0]))[1] - 12) < 1e-6;
         // сила F = αt сдвигает брусок с места (раньше он так и стоял)
-        const N = SIMS.newton2, pn = пар(N, N.presets[0].values);
+        const N = SIMS.newton2, pn = par(N, N.presets[0].values);
         const sn = N.init(pn); for (let i = 0; i < 120 * 8; i++) N.step(sn, 1 / 120, pn);
-        r.силаРастёт = pn.Flaw === 'ramp' && sn.b[0].v > 0.1;
+        r.forceGrows = pn.Flaw === 'ramp' && sn.b[0].v > 0.1;
         // две пружины последовательно: период не показан, но колебания идут с T = 2π√(m(k₁+k₂)/k₁k₂)
-        const P = SIMS.spring, ps = пар(P, { springs:'series', k:20, k2:30, m:1.5, periods:2 });
+        const P = SIMS.spring, ps = par(P, { springs:'series', k:20, k2:30, m:1.5, periods:2 });
         const ss = P.init(ps); for (let i = 0; i < 120 * 20 && !ss.__stop; i++) P.step(ss, 1 / 120, ps);
-        r.пружины = Math.abs(ss.t - 2 * 2 * Math.PI * Math.sqrt(1.5 * 50 / 600)) < 0.02 && !P.readouts(ss, ps).some(x => /^период/.test(x[0]));
+        r.springsOf = Math.abs(ss.t - 2 * 2 * Math.PI * Math.sqrt(1.5 * 50 / 600)) < 0.02 && !P.readouts(ss, ps).some(x => /^период/.test(x[0]));
         // маятник в лифте: в свободно падающей кабине период бесконечен
-        r.лифт = SIMS.pendulum.T(пар(SIMS.pendulum, { aL:-9.8, g:9.8 })) === Infinity;
+        r.liftOf = SIMS.pendulum.T(par(SIMS.pendulum, { aL:-9.8, g:9.8 })) === Infinity;
         return r;
       });
       ok('9.3: центр масс, блок, момент импульса, Лиссажу — живые; горка, сила αt, пружины, лифт решают задачи',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     /* ============ 9.4.0: термодинамика по задачнику и раздел «Гидродинамика» ============
@@ -2057,28 +2057,28 @@ async function сторож(b) {
        задача из темы о распределениях собирает модель; панель pV считает ΔU с
        той же теплоёмкостью, что и окно величин (у адиабаты Q = 0). */
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms));
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {}, $ = s => document.querySelector(s);
-        const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
-        закрытьГлавную();
-        const живые = [];
-        for (const [тема, id] of [['mech.fluids', 'torricelli'], ['th.kinetic', 'gas'], ['th.second', 'carnot']]) {
-          openTopic(тема); openSim(id); restart(A()); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
-          if (S.active === id && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 3 || живые;
+        const frame = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
+        closeHome();
+        const live = [];
+        for (const [topic_2, id] of [['mech.fluids', 'torricelli'], ['th.kinetic', 'gas'], ['th.second', 'carnot']]) {
+          openTopic(topic_2); openSim(id); restart(A()); S.playing = true; await sleep(350); const a = frame(); await sleep(450); const b = frame();
+          if (S.active === id && a !== b) live.push(id); }
+        r.scenesLive = live.length === 3 || live;
         // панель pV: у адиабаты теплота ноль и при γ ≠ 5/3
         openTopic('th.thermo'); openSim('thermo'); loadPreset({ proc:'adiab', n:1, T0:600, V0:8, Vend:25, gamma:1.4, tStop:0 });
         const a = A(); for (let i = 0; i < 120; i++) a.def.step(a.state, 1 / 120, a.params); updatePVBox(a);
-        const qРяд = [...document.querySelectorAll('#pvbody .pvrow')].find(x => /^Q/.test(x.textContent));
-        r.панельPV = !!qРяд && Math.abs(parseFloat(qРяд.lastElementChild.textContent)) < 1;
+        const qRow = [...document.querySelectorAll('#pvbody .pvrow')].find(x => /^Q/.test(x.textContent));
+        r.panelPV = !!qRow && Math.abs(parseFloat(qRow.lastElementChild.textContent)) < 1;
         // тёмный фон: стекло и жидкость рисуются без ошибок
-        const было = prefGet('bgStyle'); prefSet('bgStyle', 'dark'); openTopic('mech.fluids'); openSim('torricelli'); await жди(200);
-        r.тёмный = АРТ.тёмный() === true; prefSet('bgStyle', было || 'plain');
+        const wasBefore2 = prefGet('bgStyle'); prefSet('bgStyle', 'dark'); openTopic('mech.fluids'); openSim('torricelli'); await sleep(200);
+        r.darkOne = ART.darkOne() === true; prefSet('bgStyle', wasBefore2 || 'plain');
         return r;
       });
       ok('9.4: сцены живые, панель pV согласна с окном величин',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     /* ============ 9.5.0: строгий плоский вид и инструменты модели ============
@@ -2087,41 +2087,41 @@ async function сторож(b) {
        обходятся без градиентов; процесс в газе бывает из двух участков;
        тело можно взвесить на динамометре в жидкости. */
     {
-      const т = await p.evaluate(async () => {
-        const r = {}; закрытьГлавную();
-        const безИнстр = [], мёртвые = [];
+      const t2 = await p.evaluate(async () => {
+        const r = {}; closeHome();
+        const noTools = [], deadOnes = [];
         for (const sec of SECTIONS.filter(s => ['mech', 'thermo'].includes(s.id))) for (const t of sec.topics) {
           if (t.kind === 'recap') continue; const sims = new Set();
           for (const f of ['explore', 'formulas', 'problems', 'derivations']) for (const x of t[f] || []) if (x.sim) sims.add(x.sim);
           for (const id of sims) {
-            openTopic(t.id); openSim(id); const a = A(), тт = инструментыМодели(a);
-            if (!тт.length) { безИнстр.push(id); continue; }
-            for (const инс of тт.filter(i => i.список)) for (const h0 of инс.список(контекстИнструмента(a, 0, 0))) {
-              const h = инс.список(контекстИнструмента(a, 0, 0)).find(x => x.id === h0.id) || h0;
-              const [sx, sy] = toScreen(h.x, h.y), до = JSON.stringify(a.params), т0 = контекстИнструмента(a, sx, sy);
-              if (!инс.down(т0)) { мёртвые.push(id + ':' + h0.id + ' мимо'); continue; }
-              let сдвиг = false;
-              for (const [dx, dy] of [[60, -60], [-60, 60]]) { const т2 = контекстИнструмента(a, sx + dx, sy + dy); т2.выбор = т0.выбор; инс.move(т2);
-                if (JSON.stringify(a.params) !== до) сдвиг = true; }
-              if (!сдвиг) мёртвые.push(id + ':' + h0.id); применитьИнструмент(a, true);
+            openTopic(t.id); openSim(id); const a = A(), tt = modelTools(a);
+            if (!tt.length) { noTools.push(id); continue; }
+            for (const tool_ of tt.filter(i => i.listOf)) for (const h0 of tool_.listOf(toolContext(a, 0, 0))) {
+              const h = tool_.listOf(toolContext(a, 0, 0)).find(x => x.id === h0.id) || h0;
+              const [sx, sy] = toScreen(h.x, h.y), to = JSON.stringify(a.params), t0_ = toolContext(a, sx, sy);
+              if (!tool_.down(t0_)) { deadOnes.push(id + ':' + h0.id + ' мимо'); continue; }
+              let offsetBy = false;
+              for (const [dx, dy] of [[60, -60], [-60, 60]]) { const t2_ = toolContext(a, sx + dx, sy + dy); t2_.выбор = t0_.выбор; tool_.move(t2_);
+                if (JSON.stringify(a.params) !== to) offsetBy = true; }
+              if (!offsetBy) deadOnes.push(id + ':' + h0.id); applyTool(a, true);
             }
           }
         }
-        r.инструменты = !безИнстр.length || безИнстр; r.ручки = !мёртвые.length || мёртвые;
+        r.toolsList = !noTools.length || noTools; r.gripsOf = !deadOnes.length || deadOnes;
         // цепочка: изобара 10 → 20 л при 300 К, затем изохора до 300 К
         const T = SIMS.thermo, pp = { proc:'isobar', n:1, T0:300, V0:10, Vend:20, gamma:1.4, proc2:'isochor', T2:300 };
-        const с1 = T.stateAt(pp, 0.5), с2 = T.stateAt(pp, 1);
-        r.цепочка = Math.abs(с1.T - 600) < 1 && Math.abs(с2.T - 300) < 1 && Math.abs(с2.V - 20) < 0.01;
+        const s1 = T.stateAt(pp, 0.5), s2 = T.stateAt(pp, 1);
+        r.chainOf = Math.abs(s1.T - 600) < 1 && Math.abs(s2.T - 300) < 1 && Math.abs(s2.V - 20) < 0.01;
         // динамометр: показание = mg − F_A, меньше веса
         openTopic('mech.fluids'); openSim('buoyancy'); loadPreset({ mode:'scale', shape:'cube', a:0.3, rho:7800, liq:'water', dip:0.2 });
-        const ряд = A().def.readouts(A().state, A().params).find(x => /динамометр/.test(x[0]));
-        r.динамометр = !!ряд && ряд[1] > 0 && ряд[1] < 7800 * 0.027 * 9.81;
+        const row = A().def.readouts(A().state, A().params).find(x => /динамометр/.test(x[0]));
+        r.dynamometer = !!row && row[1] > 0 && row[1] < 7800 * 0.027 * 9.81;
         return r;
       });
-      const плоские = ['art', 'fluids', 'thermo', 'mechanics', 'tools'].filter(f => /Gradient\(/.test(fs.readFileSync(path.join(ROOT, 'js/sims/' + f + '.js'), 'utf8')));
-      т.безГрадиентов = !плоские.length || плоские;
+      const flatOnes = ['art', 'fluids', 'thermo', 'mechanics', 'tools'].filter(f => /Gradient\(/.test(fs.readFileSync(path.join(ROOT, 'js/sims/' + f + '.js'), 'utf8')));
+      t2.noGradients = !flatOnes.length || flatOnes;
       ok('9.5: у всех сцен механики, гидро- и термодинамики есть инструменты и живые ручки, рисунки без градиентов, процесс из двух участков, динамометр',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     /* ============ 10.0.0: Мастерская и песочница ============
@@ -2131,212 +2131,212 @@ async function сторож(b) {
        называет строку; зависание ловит сторож; ручка самодельной сцены
        двигает параметры; чужой цвет становится цветом палитры. */
     {
-      const образцы = fs.readdirSync(path.join(ROOT, 'tests/workshop')).filter(f => f.endsWith('.js')).sort()
+      const samplesOf = fs.readdirSync(path.join(ROOT, 'tests/workshop')).filter(f => f.endsWith('.js')).sort()
         .map(f => [f, fs.readFileSync(path.join(ROOT, 'tests/workshop', f), 'utf8')]);
-      const т = await p.evaluate(async (образцы) => {
-        const жди = ms => new Promise(r => setTimeout(r, ms)); const r = {}; закрытьГлавную();
-        const все = ПРИМЕРЫ_МАСТЕРСКОЙ.map(x => [x.id, текстПримера(x.f)]).concat(образцы);
-        const плохие = [];
-        for (const [имя, код] of все) { const о = await проверитьКод(код);
-          if ((о.ошибки || []).length || (о.предупреждения || []).length) плохие.push(имя + ': ' + (о.ошибки || []).concat(о.предупреждения || []).map(e => e.msg).join('; ')); }
-        r.образцы = !плохие.length || плохие;
+      const t2 = await p.evaluate(async (samplesOf2) => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms)); const r = {}; closeHome();
+        const all = WORKSHOP_EXAMPLES.map(x => [x.id, sampleText(x.f)]).concat(samplesOf2);
+        const bad = [];
+        for (const [name_, code2] of all) { const o = await checkCode(code2);
+          if ((o.errors || []).length || (o.warnings || []).length) bad.push(name_ + ': ' + (o.errors || []).concat(o.warnings || []).map(e => e.msg).join('; ')); }
+        r.samplesOf = !bad.length || bad;
         // песочница: ни хранилища, ни страницы; данные страницы целы
         LS.set('секрет', 'не трогать');
-        const о1 = await проверитьКод("simulation({ title: 'x', init(p){ localStorage.setItem('physim.секрет', 'взлом'); return { t: 0 }; }, step(s,dt){ s.t += dt; }, draw(d){ d.dot(0,0); } });");
-        const о2 = await проверитьКод("simulation({ title: 'x', init(p){ document.title = 'взлом'; return { t: 0 }; }, step(s,dt){ s.t += dt; }, draw(d){ d.dot(0,0); } });");
-        const о3 = await проверитьКод("simulation({ title: 'x', init(p){ fetch('https://example.com'); return { t: 0 }; }, step(s,dt){ s.t += dt; }, draw(d){ d.dot(0,0); } });");
-        r.песочница = о1.ошибки.length === 1 && о2.ошибки.length === 1 && о3.ошибки.length === 1 && LS.get('секрет') === 'не трогать' && document.title !== 'взлом'
-          || [о1.ошибки, о2.ошибки, о3.ошибки].map(x => x.map(e => e.msg).join());
+        const o1 = await checkCode("simulation({ title: 'x', init(p){ localStorage.setItem('physim.секрет', 'взлом'); return { t: 0 }; }, step(s,dt){ s.t += dt; }, draw(d){ d.dot(0,0); } });");
+        const o22 = await checkCode("simulation({ title: 'x', init(p){ document.title = 'взлом'; return { t: 0 }; }, step(s,dt){ s.t += dt; }, draw(d){ d.dot(0,0); } });");
+        const o3 = await checkCode("simulation({ title: 'x', init(p){ fetch('https://example.com'); return { t: 0 }; }, step(s,dt){ s.t += dt; }, draw(d){ d.dot(0,0); } });");
+        r.песочница = o1.errors.length === 1 && o22.errors.length === 1 && o3.errors.length === 1 && LS.get('секрет') === 'не трогать' && document.title !== 'взлом'
+          || [o1.errors, o22.errors, o3.errors].map(x => x.map(e => e.msg).join());
         // синтаксис: номер строки
-        const о4 = await проверитьКод("simulation({\n  title: 'x',\n  params: [ { key: 'a', min: 0, max: 1, default: 0.5 ],\n  init(p){ return { t: 0 }; }, draw(d){ d.dot(0,0); }\n});");
-        r.строка = (о4.ошибки[0] || {}).line === 3 || о4.ошибки;
+        const o4 = await checkCode("simulation({\n  title: 'x',\n  params: [ { key: 'a', min: 0, max: 1, default: 0.5 ],\n  init(p){ return { t: 0 }; }, draw(d){ d.dot(0,0); }\n});");
+        r.line__ = (o4.errors[0] || {}).line === 3 || o4.errors;
         // ошибка в draw названа и показана с номером строки
-        const о5 = await проверитьКод("simulation({ title: 'x',\n  init(p){ return { t: 0 }; },\n  step(s,dt){ s.t += dt; },\n  draw(d){ d.fillRect(0, 0, 1, 1); } });");
-        r.неТотМетод = /нет метода fillRect/.test((о5.ошибки[0] || {}).msg) && о5.ошибки[0].line === 4 || о5.ошибки;
+        const o5 = await checkCode("simulation({ title: 'x',\n  init(p){ return { t: 0 }; },\n  step(s,dt){ s.t += dt; },\n  draw(d){ d.fillRect(0, 0, 1, 1); } });");
+        r.wrongMethod = /нет метода fillRect/.test((o5.errors[0] || {}).msg) && o5.errors[0].line === 4 || o5.errors;
         // зависание
         const t0 = Date.now();
-        const о6 = await проверитьКод("simulation({ title: 'x', init(p){ return { t: 0 }; }, step(s,dt){ s.t += dt; if (s.t > 0.3) for(;;){} }, draw(d,s){ d.dot(s.t,0); } });");
-        r.сторож = /не отвечает/.test((о6.ошибки[0] || {}).msg) && Date.now() - t0 < 9000 || [о6.ошибки, Date.now() - t0];
+        const o6 = await checkCode("simulation({ title: 'x', init(p){ return { t: 0 }; }, step(s,dt){ s.t += dt; if (s.t > 0.3) for(;;){} }, draw(d,s){ d.dot(s.t,0); } });");
+        r.watchdog = /не отвечает/.test((o6.errors[0] || {}).msg) && Date.now() - t0 < 9000 || [o6.errors, Date.now() - t0];
         // запуск примера и ручка
-        await запуститьИзМастерской({ id: 'ex-pendulum', title: 'M', code: текстПримера(примерМаятник), пример: true });
-        await жди(400); const a = A();
-        r.запуск = a.def.самодельная && a.state.list.length > 3 && a.state.ro.length === 3 && /самодельная/.test(a.def.title) || [a.def.title, a.state.list.length];
+        await launchFromWorkshop({ id: 'ex-pendulum', title: 'M', code: sampleText(samplePendulum), пример: true });
+        await sleep(400); const a = A();
+        r.startup = a.def.homemadeOne && a.state.list.length > 3 && a.state.ro.length === 3 && /самодельная/.test(a.def.title) || [a.def.title, a.state.list.length];
         S.playing = false; setTool('sim:grips');
-        const инс = инструментыМодели(a).find(x => x.id === 'grips'), h = инс.список(контекстИнструмента(a, 0, 0))[0];
-        const [sx, sy] = toScreen(h.x, h.y), т0 = контекстИнструмента(a, sx, sy);
-        инс.down(т0); const т2 = контекстИнструмента(a, sx + 40, sy + 30); т2.выбор = т0.выбор; инс.move(т2);
-        await жди(300); применитьИнструмент(a, true);
-        r.ручка = a.params.L !== 1 && a.params.th0 !== 40 || a.params;
+        const tool_ = modelTools(a).find(x => x.id === 'grips'), h = tool_.listOf(toolContext(a, 0, 0))[0];
+        const [sx, sy] = toScreen(h.x, h.y), t0_ = toolContext(a, sx, sy);
+        tool_.down(t0_); const t2_ = toolContext(a, sx + 40, sy + 30); t2_.выбор = t0_.выбор; tool_.move(t2_);
+        await sleep(300); applyTool(a, true);
+        r.grip = a.params.L !== 1 && a.params.th0 !== 40 || a.params;
         setTool('pan');
         // цвета: имя палитры и чужой цвет
-        r.цвета = цветСам('accent') === css('--accent') && цветСам('#ff1010') === css('--danger') && цветСам('green') === css('--ok');
+        r.colors = homemadeColor('accent') === css('--accent') && homemadeColor('#ff1010') === css('--danger') && homemadeColor('green') === css('--ok');
         // Мастерская: новая запись, код, проверка, хранение, задание для ИИ
-        const з = мастНовая({ request: 'Маятник', code: текстПримера(примерМаятник) });
-        const о7 = await мастПроверить(з.id, з.code);
-        r.хранение = !о7.ошибки.length && мастНайти(з.id).check && мастНайти(з.id).check.ошибок === 0 && мастНайти(з.id).title === 'Маятник с затуханием';
-        const зад = инструкцияДляИИ('Шар на пружине');
-        r.задание = /simulation\(\{/.test(зад) && /Шар на пружине\s*$/.test(зад) && зад.includes(текстПримера(примерИстечение).slice(0, 200));
-        открытьМастерскую('edit', з.id); await жди(100);
-        r.окно = !!document.querySelector('#workshop:not(.hidden) #wk-code') && /Проверка пройдена/.test(document.getElementById('wk-report').textContent);
-        закрытьМастерскую(); мастЗаписать(мастСписок().filter(x => x.id !== з.id)); LS.set('секрет', null);
+        const z = wsNew({ request: 'Маятник', code: sampleText(samplePendulum) });
+        const o7 = await wsCheck(z.id, z.code);
+        r.storageOf = !o7.errors.length && wsFind(z.id).check && wsFind(z.id).check.errorCount === 0 && wsFind(z.id).title === 'Маятник с затуханием';
+        const back = promptForAI('Шар на пружине');
+        r.taskOf = /simulation\(\{/.test(back) && /Шар на пружине\s*$/.test(back) && back.includes(sampleText(sampleOutflow).slice(0, 200));
+        openWorkshop('edit', z.id); await sleep(100);
+        r.winOf = !!document.querySelector('#workshop:not(.hidden) #wk-code') && /Проверка пройдена/.test(document.getElementById('wk-report').textContent);
+        closeWorkshop(); wsSave(wsList().filter(x => x.id !== z.id)); LS.set('секрет', null);
         return r;
-      }, образцы);
+      }, samplesOf);
       ok('10.0: Мастерская — примеры и образцы проходят проверку, песочница изолирована, ошибки со строкой, сторож, ручки, палитра, хранение',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     // 10.0.1: дальний красный не зеленеет, тепловые сцены без ореолов-градиентов, фотоэффект на узком экране
     {
-      const т = await p.evaluate(() => {
+      const t2 = await p.evaluate(() => {
         const rgb = s => s.match(/\d+/g).map(Number), r = {};
-        r.красный = [650, 700, 750, 780].every(l => { const [R, G, B] = rgb(ВОЛНЫ7.цветВолны(l)); return R > G + 40 && R > B + 40; });
-        r.плоско = ['blackbody', 'relforce', 'rutherford'].every(id => !/create(Radial|Linear)Gradient/.test(String(SIMS[id].draw)));
-        r.узко = SIMS.photoeffect.fit({ graph: true }, { W: 390, H: 700 }).y < -1 && SIMS.photoeffect.fit({ graph: true }, { W: 1200, H: 700 }).y > -1;
+        r.красный = [650, 700, 750, 780].every(l => { const [R, G, B] = rgb(WAVES7.waveColor(l)); return R > G + 40 && R > B + 40; });
+        r.flatly = ['blackbody', 'relforce', 'rutherford'].every(id => !/create(Radial|Linear)Gradient/.test(String(SIMS[id].draw)));
+        r.narrowly = SIMS.photoeffect.fit({ graph: true }, { W: 390, H: 700 }).y < -1 && SIMS.photoeffect.fit({ graph: true }, { W: 1200, H: 700 }).y > -1;
         return r;
       });
       ok('10.0.1: спектр за 680 нм красный, тепловые и релятивистские сцены плоские, фотоэффект перестраивается на телефоне',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     // 10.1: закладки закрываются, темы движка, конструктор и обмен темой, расписание, Мастерская
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms)), r = {}, root = document.documentElement, ц = n => getComputedStyle(root).getPropertyValue(n).trim();
-        try { закрытьГлавную(); } catch (_) {}
-        const былоНастроек = JSON.parse(JSON.stringify(S.settings)), былаРаскладка = prefGet('deskLayout');
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms)), r = {}, root = document.documentElement, c = n => getComputedStyle(root).getPropertyValue(n).trim();
+        try { closeHome(); } catch (_) {}
+        const prevSettings = JSON.parse(JSON.stringify(S.settings)), prevLayout = prefGet('deskLayout');
         // закладки на «стенде»: открыть, закрыть повторным нажатием, «Содержание» — снова весь курс
-        prefSet('deskLayout', 'bench'); await жди(150);
-        const мет = S.marks.slice(); S.marks = ['mech.2d']; toggleSidebar(true);
-        const кн = document.getElementById('tab-marks');
-        кн.click(); await жди(80); const открыли = S.markMode && !document.getElementById('sidebar').classList.contains('hidden');
-        кн.click(); await жди(80); const закрыли = !S.markMode && document.getElementById('sidebar').classList.contains('hidden');
-        кн.click(); await жди(80); document.getElementById('b9-toc').click(); await жди(80);
-        r.закладки = открыли && закрыли && !S.markMode || { открыли, закрыли, режим: S.markMode };
-        toggleSidebar(true); S.marks = мет; prefSet('deskLayout', былаРаскладка);
+        prefSet('deskLayout', 'bench'); await sleep(150);
+        const met = S.marks.slice(); S.marks = ['mech.2d']; toggleSidebar(true);
+        const btnOf = document.getElementById('tab-marks');
+        btnOf.click(); await sleep(80); const openedIt = S.markMode && !document.getElementById('sidebar').classList.contains('hidden');
+        btnOf.click(); await sleep(80); const closedIt = !S.markMode && document.getElementById('sidebar').classList.contains('hidden');
+        btnOf.click(); await sleep(80); document.getElementById('b9-toc').click(); await sleep(80);
+        r.bookmarks = openedIt && closedIt && !S.markMode || { openedIt, closedIt, режим: S.markMode };
+        toggleSidebar(true); S.marks = met; prefSet('deskLayout', prevLayout);
         // темы движка: токены и цвет текста на светлом акценте
         S.settings.theme = 'dark'; S.settings.palette = 'blueprint'; S.settings.accent = 'ink'; applySettings();
-        r.чертёж = ц('--bg') === '#0c2140' && ц('--on-accent') === '#14130f' && root.dataset.palette === 'std' && root.dataset.theme === 'dark' || [ц('--bg'), ц('--on-accent')];
+        r.blueprintOf = c('--bg') === '#0c2140' && c('--on-accent') === '#14130f' && root.dataset.palette === 'std' && root.dataset.theme === 'dark' || [c('--bg'), c('--on-accent')];
         S.settings.palette = 'std'; S.settings.theme = 'light'; applySettings();
-        r.сняли = ц('--bg') !== '#0c2140';
+        r.removed = c('--bg') !== '#0c2140';
         // своя тема: код туда-обратно, чистка опасного ввода, контраст
-        const т1 = { имя: 'Проба', тон: 'light', фон: '#eeeeee', лист: '#ffffff', текст: '#111111', акцент: '#2255cc', карандаш: '#cc5500' };
-        const т2 = темаИзКода(кодТемы(т1));
-        r.код = т2.фон === '#eeeeee' && т2.имя === 'Проба' && тмОчистить({ ...т1, фон: 'url(javascript:alert(1))' }) === null;
-        r.контраст = Math.abs(тмКонтраст('#000000', '#ffffff') - 21) < 0.01;
+        const t1_ = { name_: 'Проба', tone: 'light', фон: '#eeeeee', лист: '#ffffff', текст: '#111111', акцент: '#2255cc', карандаш: '#cc5500' };
+        const t2_ = themeFromCode(themeCode(t1_));
+        r.код = t2_.фон === '#eeeeee' && t2_.name_ === 'Проба' && thSanitize({ ...t1_, фон: 'url(javascript:alert(1))' }) === null;
+        r.contrast = Math.abs(thContrast('#000000', '#ffffff') - 21) < 0.01;
         // расписание: окно, в которое попадает текущий час, — ночная тема
-        const ч = new Date().getHours();
-        r.расписание = JSON.stringify(темаПоРасписанию({ sched: { вкл: true, день: 'light', ночь: 'chalk', с: ч, до: (ч + 2) % 24 } })) === JSON.stringify(разобратьИдТемы('chalk'))
-          && темаПоРасписанию({ sched: { вкл: false } }) === null;
-        S.settings = былоНастроек; applySettings();
+        const h = new Date().getHours();
+        r.schedule = JSON.stringify(themeBySchedule({ sched: { вкл: true, день: 'light', ночь: 'chalk', с: h, до: (h + 2) % 24 } })) === JSON.stringify(parseThemeId('chalk'))
+          && themeBySchedule({ sched: { вкл: false } }) === null;
+        S.settings = prevSettings; applySettings();
         // Мастерская: уровни, короткое задание, описание в примерах, советы в отчёте
-        const полн = инструкцияДляИИ('Шар', { уровень: 'uni' }), кор = инструкцияДляИИ('Шар', { коротко: true });
-        r.инструкция = /Уровень: вуз/.test(полн) && /Уровень: школа/.test(кор) && кор.length < полн.length * 0.8 && /Частые ошибки/.test(полн) && /Шар\s*$/.test(кор);
-        const о = await проверитьКод("simulation({ title: 'x', params: [{ key: 'a', label: 'a', min: 0, max: 1, default: 0.5 }], init(p){ return { t: 0, x: 0 }; }, step(s,dt,p){ s.t += dt; s.x = Math.sin(s.t) * p.a; }, draw(d,s){ d.dot(s.x, 0); } });");
-        r.советы = !о.ошибки.length && (о.советы || []).length === 2 && !(о.предупреждения || []).some(e => /description|presets/.test(e.где));
+        const full = promptForAI('Шар', { уровень: 'uni' }), core = promptForAI('Шар', { shortly: true });
+        r.instruction = /Уровень: вуз/.test(full) && /Уровень: школа/.test(core) && core.length < full.length * 0.8 && /Частые ошибки/.test(full) && /Шар\s*$/.test(core);
+        const o = await checkCode("simulation({ title: 'x', params: [{ key: 'a', label: 'a', min: 0, max: 1, default: 0.5 }], init(p){ return { t: 0, x: 0 }; }, step(s,dt,p){ s.t += dt; s.x = Math.sin(s.t) * p.a; }, draw(d,s){ d.dot(s.x, 0); } });");
+        r.advices = !o.errors.length && (o.advices || []).length === 2 && !(o.warnings || []).some(e => /description|presets/.test(e.где));
         return r;
       });
       ok('10.1: закладки закрываются, темы движка и своя тема, обмен кодом, расписание, инструкция по уровням, советы Мастерской',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     // 10.2: квантовая физика как лаборатория — приборы, кнопки на сцене, журнал, честная статистика
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms)), r = {}, DT = 1 / 120;
-        try { закрытьГлавную(); } catch (_) {}
-        const прогон = (id, vals, сек) => { openSim(id); loadPreset(vals); const a = A(); restart(a);
-          for (let k = 0; k < сек / DT; k++) a.def.step(a.state, DT, a.params); return a; };
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms)), r = {}, DT = 1 / 120;
+        try { closeHome(); } catch (_) {}
+        const run = (id, vals, sec_) => { openSim(id); loadPreset(vals); const a = A(); restart(a);
+          for (let k = 0; k < sec_ / DT; k++) a.def.step(a.state, DT, a.params); return a; };
         // кнопка на приборе: нажатие по сцене пишет точку в журнал и не перезапускает сцену
-        openSim('photoeffect'); loadPreset({ plot: 'Uf', U: -0.82 }); await жди(400);
-        const a = A(), имя = a.def.жимя(a.params); ЛАБ.очистить(имя);
-        const t0 = a.state.t, кн = ЛАБ._кн.find(b => /Записать U/.test(b.текст)), сц = document.querySelector('#scene').getBoundingClientRect();
-        if (кн) { const x = сц.left + (кн.x0 + кн.x1) / 2, y = сц.top + (кн.y0 + кн.y1) / 2;
+        openSim('photoeffect'); loadPreset({ plot: 'Uf', U: -0.82 }); await sleep(400);
+        const a = A(), name_ = a.def.logName(a.params); LAB.clearIt(name_);
+        const t0 = a.state.t, btnOf = LAB._buttons.find(b => /Записать U/.test(b.текст)), sc2 = document.querySelector('#scene').getBoundingClientRect();
+        if (btnOf) { const x = sc2.left + (btnOf.x0 + btnOf.x1) / 2, y = sc2.top + (btnOf.y0 + btnOf.y1) / 2;
           document.querySelector('#scene').dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, button: 0, bubbles: true, pointerId: 7, pointerType: 'mouse' }));
           window.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, button: 0, bubbles: true, pointerId: 7 })); }
-        r.кнопка = !!кн && ЛАБ.журнал(имя).length === 1 && A().state.t >= t0 || { кн: !!кн, ж: ЛАБ.журнал(имя).length };
+        r.buttonOf = !!btnOf && LAB.journalOf(name_).length === 1 && A().state.t >= t0 || { btnOf: !!btnOf, jl: LAB.journalOf(name_).length };
         // журнал переживает смену параметра; по пяти длинам волн — h
-        for (const [lam, U] of [[350, -1.26], [300, -1.85], [250, -2.68], [450, -0.48]]) { loadPreset({ lam, U }); ЛАБ.записать(A().def.жимя(A().params), { x: A().def.freq(A().params) / 1e14, y: -U, σ: 0.03 }); }
-        const R = ЛАБ.мнк(ЛАБ.журнал(имя)), h = R && R.a * 1.602176634e-19 / 1e14;
-        r.планк = !!R && Math.abs(h / 6.626e-34 - 1) < 0.03 || h;
+        for (const [lam, U] of [[350, -1.26], [300, -1.85], [250, -2.68], [450, -0.48]]) { loadPreset({ lam, U }); LAB.recordIt(A().def.logName(A().params), { x: A().def.freq(A().params) / 1e14, y: -U, σ: 0.03 }); }
+        const R = LAB.lsq(LAB.journalOf(name_)), h = R && R.a * 1.602176634e-19 / 1e14;
+        r.planck = !!R && Math.abs(h / 6.626e-34 - 1) < 0.03 || h;
         // Франк — Герц: пики через 4,9 В
-        const фг = прогон('bohr', { gas: 'hg', Ur: 1.5 }, 30), пк = фг.def.пики(фг.state, фг.params);
-        r.франк = !!пк && Math.abs(пк.E - 4.89) < 0.25 || пк;
+        const fh = run('bohr', { gas: 'hg', Ur: 1.5 }, 30), pk = fh.def.peaks(fh.state, fh.params);
+        r.franck = !!pk && Math.abs(pk.E - 4.89) < 0.25 || pk;
         // распад: оценка T½ по счёту сходится к заданному
-        const р = прогон('decay', { type: 'beta', A: 14, Z: 6, half: 10, N0: 200000, r: 1 }, 40), оц = р.def.оценка(р.state, р.params);
-        r.распад = !!оц && Math.abs(оц.T - 10) < 3 * оц.σT + 0.3 || оц;
+        const r2 = run('decay', { type: 'beta', A: 14, Z: 6, half: 10, N0: 200000, r: 1 }, 40), est = r2.def.оценка(r2.state, r2.params);
+        r.decayOf = !!est && Math.abs(est.T - 10) < 3 * est.σT + 0.3 || est;
         // новые сцены в темах, прежние показания на месте, никаких «волн со стрелочкой» и градиентов
-        openTopic('q.slits'); const щели = [...document.querySelectorAll('#simsel option')].map(o => o.value);
-        r.темы = щели.join() === 'slits1' || щели;
-        const лаб = ['slits1', 'photoeffect', 'decay', 'compton', 'debroglie', 'uncertainty', 'box', 'tunnel', 'bohr', 'hspectrum', 'xray', 'rutherford', 'antimatter'];
-        r.плоско = лаб.every(id => !/create(Radial|Linear)Gradient|\.photon\(|КС\.пакет\(/.test(String(SIMS[id].draw))) || лаб.filter(id => /create(Radial|Linear)Gradient|\.photon\(|КС\.пакет\(/.test(String(SIMS[id].draw)));
-        r.кнопки = лаб.every(id => typeof SIMS[id].нажать === 'function');
+        openTopic('q.slits'); const slits = [...document.querySelectorAll('#simsel option')].map(o => o.value);
+        r.темы = slits.join() === 'slits1' || slits;
+        const lab2 = ['slits1', 'photoeffect', 'decay', 'compton', 'debroglie', 'uncertainty', 'box', 'tunnel', 'bohr', 'hspectrum', 'xray', 'rutherford', 'antimatter'];
+        r.flatly = lab2.every(id => !/create(Radial|Linear)Gradient|\.photon\(|КС\.пакет\(/.test(String(SIMS[id].draw))) || lab2.filter(id => /create(Radial|Linear)Gradient|\.photon\(|КС\.пакет\(/.test(String(SIMS[id].draw)));
+        r.buttonsOf = lab2.every(id => typeof SIMS[id].onPress === 'function');
         return r;
       });
       ok('10.2.0: квантовая лаборатория — кнопка на приборе пишет в журнал, h по фотоэффекту, Франк — Герц 4,9 В, T½ по счёту',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     // 10.2.1: сообщение сцены не висит над окнами; кадр по следу рисунка; § 1 открывается падением
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms)), r = {};
-        try { закрытьГлавную(); } catch (_) {}
-        const тост = document.getElementById('toast'), былиПодсказки = prefGet('toasts');
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms)), r = {};
+        try { closeHome(); } catch (_) {}
+        const toastEl = document.getElementById('toast'), prevToasts = prefGet('toasts');
         prefSet('toasts', true);
         // сообщение сцены показано, окно открылось — сообщение ушло; пока окно открыто, новое не появляется
-        toast('Тело 1 упало', true); const было = тост.classList.contains('show');
-        openPrefs(); await жди(30); const ушло = !тост.classList.contains('show');
-        toast('Тело 2 упало', true); const неВсплыло = !тост.classList.contains('show');
-        closePrefs(); toast('просто подсказка'); const обычный = тост.classList.contains('show');
-        r.тост = было && ушло && неВсплыло && обычный || { было, ушло, неВсплыло, обычный };
-        prefSet('toasts', былиПодсказки);
+        toast('Тело 1 упало', true); const wasBefore2 = toastEl.classList.contains('show');
+        openPrefs(); await sleep(30); const goneOne = !toastEl.classList.contains('show');
+        toast('Тело 2 упало', true); const notPopped = !toastEl.classList.contains('show');
+        closePrefs(); toast('просто подсказка'); const ordinary = toastEl.classList.contains('show');
+        r.toastEl = wasBefore2 && goneOne && notPopped && ordinary || { wasBefore: wasBefore2, goneOne, notPopped, ordinary };
+        prefSet('toasts', prevToasts);
         // маятник: по следу рисунка кадр крупнее, чем по запасному fit; схема не трогается
-        openSim('pendulum'); await жди(400); resize();
-        const a = A(), v0 = видВКадре(a.def, a.params), v1 = уточнитьПоСледу(a, v0);
-        r.маятник = v1.scale / v0.scale > 1.3 || v1.scale / v0.scale;
-        openSim('quarks'); await жди(200); const q = A(), q0 = видВКадре(q.def, q.params);
-        r.схема = уточнитьПоСледу(q, q0) === q0;
+        openSim('pendulum'); await sleep(400); resize();
+        const a = A(), v0 = viewInFrame(a.def, a.params), v1 = refineByInk(a, v0);
+        r.pendulumOf = v1.scale / v0.scale > 1.3 || v1.scale / v0.scale;
+        openSim('quarks'); await sleep(200); const q = A(), q0 = viewInFrame(q.def, q.params);
+        r.schemaOf = refineByInk(q, q0) === q0;
         // § 1: падение с высоты 20 м, «изменено» не горит, сброс возвращает к нему же
-        delete RT.kin1d; openSim('kin1d'); await жди(200);
+        delete RT.kin1d; openSim('kin1d'); await sleep(200);
         const k = A();
-        r.первый = k.params.axis === 'y' && k.params.x01 === 20 && k.params.ground === true && !document.querySelector('#params .param.changed');
+        r.first_ = k.params.axis === 'y' && k.params.x01 === 20 && k.params.ground === true && !document.querySelector('#params .param.changed');
         k.params.v01 = 7; document.getElementById('btn-pdefaults') && document.getElementById('btn-pdefaults').click();
-        r.сброс = A().params.v01 === 0 && A().params.axis === 'y';
+        r.resetOne = A().params.v01 === 0 && A().params.axis === 'y';
         return r;
       });
       ok('10.2.1: сообщение сцены не висит над окнами, кадр по следу рисунка (схемы не трогаются), § 1 открывается падением с высоты',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     // 10.3: одно действие — одно место; меню сцены в шапке сцены; новогодняя тема со снегом
     {
-      const т = await p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms)), r = {};
-        const виден = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; };
-        закрытьГлавную(); openTopic('mech.2d'); await жди(200);
-        r.меню = !document.getElementById('mi-cmdk') && !document.getElementById('mi-workshop') && !document.getElementById('mi-clear') && !document.getElementById('mi-reset');
-        openSimMenu(200, 200); setMenuTab('more'); await жди(50);
-        r.ещё = !виден('#mi-calc') && !виден('#mi-path') && !виден('#mi-prefs') && виден('#mi-lesson') && виден('#mi-keys');
+      const t2 = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms)), r = {};
+        const isVisibleNow = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; };
+        closeHome(); openTopic('mech.2d'); await sleep(200);
+        r.menu = !document.getElementById('mi-cmdk') && !document.getElementById('mi-workshop') && !document.getElementById('mi-clear') && !document.getElementById('mi-reset');
+        openSimMenu(200, 200); setMenuTab('more'); await sleep(50);
+        r.moreOf = !isVisibleNow('#mi-calc') && !isVisibleNow('#mi-path') && !isVisibleNow('#mi-prefs') && isVisibleNow('#mi-lesson') && isVisibleNow('#mi-keys');
         document.querySelector('#pop-simmenu').classList.add('hidden');
         if (document.documentElement.dataset.lay === 'bench')
-          r.шапкаСцены = !!document.querySelector('.simhead #btn-simmenu') && !!document.querySelector('.simhead #btn-simfull') && document.querySelector('.topbar').lastElementChild.id === 'btn-settings';
-        открытьГлавную(); await жди(100);
-        r.главнаяБезСцены = !виден('#btn-simmenu') && !виден('#btn-simfull') && !виден('#btn-reading');
+          r.sceneHeader = !!document.querySelector('.simhead #btn-simmenu') && !!document.querySelector('.simhead #btn-simfull') && document.querySelector('.topbar').lastElementChild.id === 'btn-settings';
+        openHome(); await sleep(100);
+        r.homeWithoutScene = !isVisibleNow('#btn-simmenu') && !isVisibleNow('#btn-simfull') && !isVisibleNow('#btn-reading');
         // новый год: тема из движка, снег только на главной и только в этой теме
-        const было = { theme: S.settings.theme, palette: S.settings.palette };
-        const x = разобратьИдТемы('newyear'); S.settings.theme = x.theme; S.settings.palette = x.palette; applySettings(); открытьГлавную(); await жди(400);
-        const сн = document.querySelector('#home .ny-snow');
-        r.снег = !!сн && сн.width > 0 && НГ.хлопья.length >= 30 && НГ.хлопья.length <= 70
+        const wasBefore2 = { theme: S.settings.theme, palette: S.settings.palette };
+        const x = parseThemeId('newyear'); S.settings.theme = x.theme; S.settings.palette = x.palette; applySettings(); openHome(); await sleep(400);
+        const snowNow = document.querySelector('#home .ny-snow');
+        r.snow = !!snowNow && snowNow.width > 0 && NY.flakes.length >= 30 && NY.flakes.length <= 70
           && /svg/.test(getComputedStyle(document.querySelector('.topbar'), '::after').backgroundImage);
-        закрытьГлавную(); await жди(80);
-        r.сценаБезСнега = !document.querySelector('#simpane .ny-snow') && !НГ.живёт;
-        S.settings.theme = было.theme; S.settings.palette = было.palette; applySettings(); открытьГлавную(); await жди(150);
-        r.снегУшёл = !document.querySelector('.ny-snow') && getComputedStyle(document.querySelector('.topbar'), '::after').content === 'none';
-        закрытьГлавную();
+        closeHome(); await sleep(80);
+        r.sceneWithoutSnow = !document.querySelector('#simpane .ny-snow') && !NY.isAlive;
+        S.settings.theme = wasBefore2.theme; S.settings.palette = wasBefore2.palette; applySettings(); openHome(); await sleep(150);
+        r.snowGone = !document.querySelector('.ny-snow') && getComputedStyle(document.querySelector('.topbar'), '::after').content === 'none';
+        closeHome();
         return r;
       });
       ok('10.3: без дублей в меню сцены, меню сцены в её шапке, новогодняя тема — снег только на главной',
-        Object.values(т).every(v => v === true), т);
+        Object.values(t2).every(v => v === true), t2);
     }
 
     await p.close();
@@ -2351,110 +2351,110 @@ async function сторож(b) {
 
     const mob = await m.p.evaluate(() => ({
       ui: document.documentElement.dataset.ui,
-      шапкаПК: Math.round(document.querySelector('.topbar').getBoundingClientRect().height),
-      шапка: Math.round(document.querySelector('.mtop').getBoundingClientRect().height),
+      desktopHeader: Math.round(document.querySelector('.topbar').getBoundingClientRect().height),
+      header_: Math.round(document.querySelector('.mtop').getBoundingClientRect().height),
       // шапка симуляции меряется только с открытой симуляцией: пока показан
       // конспект, панель свёрнута и её высота честно равна нулю
-      симшапка: (() => { openSim(Object.keys(SIMS)[0]); openSimMobile();
+      simHeader: (() => { openSim(Object.keys(SIMS)[0]); openSimMobile();
                          return Math.round(document.querySelector('.simhead').getBoundingClientRect().height); })(),
-      ключ: !!document.querySelector('#m6-tools svg') && getComputedStyle(document.querySelector('#m6-tools')).display !== 'none',
-      пуск2: !!document.querySelector('#m6-play') && getComputedStyle(document.querySelector('#m6-play')).display !== 'none',
-      папки: (() => { openSim(Object.keys(SIMS)[0]); fillToolsPop();
+      key_: !!document.querySelector('#m6-tools svg') && getComputedStyle(document.querySelector('#m6-tools')).display !== 'none',
+      play2: !!document.querySelector('#m6-play') && getComputedStyle(document.querySelector('#m6-play')).display !== 'none',
+      folders: (() => { openSim(Object.keys(SIMS)[0]); fillToolsPop();
                       return document.querySelectorAll('#pop-tools .tf-folder').length; })(),
     }));
     // .mtop — 46 px по макету, шапка симуляции 6.0 — 52 px
-    ok('мобильная раскладка', mob.ui === 'mobile' && mob.шапкаПК === 0 &&
-        mob.шапка === 46 && mob.симшапка > 0 && mob.симшапка <= 56, mob);
-    ok('карандаш и пуск в нижней панели', mob.ключ && mob.пуск2, mob);
-    ok('инструменты папками', mob.папки >= 3, mob);
+    ok('мобильная раскладка', mob.ui === 'mobile' && mob.desktopHeader === 0 &&
+        mob.header_ === 46 && mob.simHeader > 0 && mob.simHeader <= 56, mob);
+    ok('карандаш и пуск в нижней панели', mob.key_ && mob.play2, mob);
+    ok('инструменты папками', mob.folders >= 3, mob);
     ok('10.0: Мастерская на телефоне — во весь экран, без горизонтальной прокрутки, вход из ящика',
-      await m.p.evaluate(() => { открытьМастерскую('list'); const b = document.querySelector('#workshop .path-body'), r = b.getBoundingClientRect();
-        const ок = r.width >= innerWidth - 12 && b.scrollWidth <= b.clientWidth + 1 && !!document.getElementById('d-workshop');
-        закрытьМастерскую(); return ок; }), null);
+      await m.p.evaluate(() => { openWorkshop('list'); const b = document.querySelector('#workshop .path-body'), r = b.getBoundingClientRect();
+        const ok_ = r.width >= innerWidth - 12 && b.scrollWidth <= b.clientWidth + 1 && !!document.getElementById('d-workshop');
+        closeWorkshop(); return ok_; }), null);
 
     const mpen = await m.p.evaluate(() => {
       setTool('pencil');
       const bar = document.querySelector('#penbar');
       const r = bar.getBoundingClientRect();
-      return { видна: r.height > 0, вКадре: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
-               влезает: bar.scrollWidth <= bar.clientWidth + 1,
-               кружок: !!document.querySelector('#pb-color'),
-               толщина: !!document.querySelector('#pb-widths .pb-ni') };
+      return { isVisible: r.height > 0, inFrame: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+               fits: bar.scrollWidth <= bar.clientWidth + 1,
+               dotOf: !!document.querySelector('#pb-color'),
+               thickness: !!document.querySelector('#pb-widths .pb-ni') };
     });
     /* На телефоне полосе достаётся 374 пикселя. У карандаша всё влезает;
        у линейки настроек больше, и полоса прокручивается вбок — при этом
        «⋯» и сброс прижаты справа и остаются на виду. */
     ok('карандаш на телефоне',
-        mpen.видна && mpen.вКадре && mpen.влезает && mpen.кружок && mpen.толщина, mpen);
+        mpen.isVisible && mpen.inFrame && mpen.fits && mpen.dotOf && mpen.thickness, mpen);
 
     /* На телефоне меню сцены открывают три разные кнопки, и каждая обязана
        собрать его заново: одна из них шла через общий popup() и оставляла
        меню без вкладок. */
-    const мменю = await m.p.evaluate(async () => {
+    const mmenu = await m.p.evaluate(async () => {
       const r = {};
       for (const s of ['#m-menu', '#m-more', '#mb-menu']) {
         document.querySelectorAll('.pop').forEach(x => x.classList.add('hidden'));
         document.querySelector('#simmenu-tabs').innerHTML = '';    // чистый лист перед каждой
         const b = document.querySelector(s); if (!b) { r[s] = null; continue; }
         b.click(); await new Promise(z => setTimeout(z, 60));
-        r[s] = { вкладок: document.querySelectorAll('#simmenu-tabs .mt-t').length,
-                 команд: document.querySelectorAll('#pop-simmenu .item').length };
+        r[s] = { tabCount: document.querySelectorAll('#simmenu-tabs .mt-t').length,
+                 commandCount: document.querySelectorAll('#pop-simmenu .item').length };
       }
       document.querySelectorAll('.pop').forEach(x => x.classList.add('hidden'));
       return r;
     });
     ok('каждая кнопка меню на телефоне собирает вкладки',
-        Object.values(мменю).every(v => v && v.вкладок === 4 && v.команд >= 12), мменю);
+        Object.values(mmenu).every(v => v && v.tabCount === 4 && v.commandCount >= 12), mmenu);
 
     /* Настройки во весь экран обязаны накрывать закреплённую обвязку: лист
        показаний лежал поперёк открытых настроек, потому что его слой (126)
        выше, чем был у настроек (120). */
-    const поверх = await m.p.evaluate(async () => {
+    const overTop = await m.p.evaluate(async () => {
       openPrefs(); await new Promise(z => setTimeout(z, 250));
-      const плохие = [];
+      const bad = [];
       for (const s of ['#mbar', '#mbar2', '#msheet', '#timeline', '#stripctl']) {
         const e = document.querySelector(s); if (!e) continue;
         const q = e.getBoundingClientRect(); if (!q.height) continue;
         const t = document.elementFromPoint(Math.round(q.left + q.width / 2),
                                             Math.round(q.top + q.height / 2));
-        if (t && !t.closest('#prefs')) плохие.push({ панель: s, сверху: t.id || String(t.className) });
+        if (t && !t.closest('#prefs')) bad.push({ panelOf: s, fromTop: t.id || String(t.className) });
       }
       closePrefs(); await new Promise(z => setTimeout(z, 120));
-      return плохие;
+      return bad;
     });
-    ok('нижние панели не лезут поверх настроек', поверх.length === 0, поверх);
+    ok('нижние панели не лезут поверх настроек', overTop.length === 0, overTop);
 
     /* Нижняя панель 6.0: шкала времени, показания, ряд кнопок; карточка
        «ещё» встаёт над панелью и не уходит под сцену. */
-    const дно = await m.p.evaluate(async () => {
-      const жди = t => new Promise(r => setTimeout(r, t || 300));
-      закрытьГлавную(); openSim('lens'); openSimMobile(); await жди(500);
+    const bottomOf = await m.p.evaluate(async () => {
+      const sleep = t => new Promise(r => setTimeout(r, t || 300));
+      closeHome(); openSim('lens'); openSimMobile(); await sleep(500);
       const d = document.querySelector('#m6dock'), c = document.querySelector('#cwrap').getBoundingClientRect(), r = d.getBoundingClientRect();
-      const out = { высота: Math.round(r.height), время: !!d.querySelector('#timeline'), показания: d.querySelectorAll('#msheet-ro .sr').length,
-        кнопок: d.querySelectorAll('.m6-row button').length, сценаНадПанелью: Math.round(c.bottom) <= Math.round(r.top) + 1 };
-      м6Карточка('more'); await жди(150);
+      const out = { высота: Math.round(r.height), время: !!d.querySelector('#timeline'), readings: d.querySelectorAll('#msheet-ro .sr').length,
+        buttonCount: d.querySelectorAll('.m6-row button').length, sceneAbovePanel: Math.round(c.bottom) <= Math.round(r.top) + 1 };
+      m6Card('more'); await sleep(150);
       const k = document.querySelector('#m6card').getBoundingClientRect();
-      out.карта = Math.round(k.height);
-      out.сверху = (document.elementFromPoint(k.left + k.width / 2, k.top + 12) || document.body).closest('#m6card') !== null;
-      м6Карточка(null);
+      out.mapOf = Math.round(k.height);
+      out.fromTop = (document.elementFromPoint(k.left + k.width / 2, k.top + 12) || document.body).closest('#m6card') !== null;
+      m6Card(null);
       return out;
     });
     ok('нижняя панель: время, показания, семь кнопок, сцена над ней, карточка «ещё» поверх',
-      дно.время && дно.показания > 2 && дно.кнопок === 7 && дно.сценаНадПанелью && дно.высота < 190 && дно.сверху && дно.карта > 60, дно);
+      bottomOf.время && bottomOf.readings > 2 && bottomOf.buttonCount === 7 && bottomOf.sceneAbovePanel && bottomOf.высота < 190 && bottomOf.fromTop && bottomOf.mapOf > 60, bottomOf);
     {
-      const бок = await b.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true,
+      const side2 = await b.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true,
         userAgent: 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' });
-      await бок.route('**cdnjs.cloudflare.com**', r => r.abort());
-      await бок.goto(url); await бок.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {});
-      await бок.waitForTimeout(600);
-      const r = await бок.evaluate(async () => {
-        закрытьГлавную(); openTopic('mech.dyn'); openSim('newton2'); openSimMobile(); setDetent('peek');
+      await side2.route('**cdnjs.cloudflare.com**', r => r.abort());
+      await side2.goto(url); await side2.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {});
+      await side2.waitForTimeout(600);
+      const r = await side2.evaluate(async () => {
+        closeHome(); openTopic('mech.dyn'); openSim('newton2'); openSimMobile(); setDetent('peek');
         await new Promise(z => setTimeout(z, 600));
         const m2 = document.querySelector('#mbar2').getBoundingClientRect(), c = document.querySelector('#cwrap').getBoundingClientRect();
-        return { ui: document.documentElement.dataset.ui, док: Math.round(m2.height), сцена: Math.round(c.height) };
+        return { ui: document.documentElement.dataset.ui, doc: Math.round(m2.height), сцена: Math.round(c.height) };
       });
-      await бок.close();
-      ok('телефон боком: транспорт строкой, сцене остаётся место', r.ui === 'mobile' && r.док < 64 && r.сцена > 150, r);
+      await side2.close();
+      ok('телефон боком: транспорт строкой, сцене остаётся место', r.ui === 'mobile' && r.doc < 64 && r.сцена > 150, r);
     }
 
     /* Конспект на телефоне. Правила листа прятали `#content` в положении
@@ -2464,208 +2464,208 @@ async function сторож(b) {
 
        Проверяем в трёх состояниях, потому что `#content` играет две роли:
        самостоятельный экран чтения (сцены нет) и вкладка листа (сцена есть). */
-    const конспект = await m.p.evaluate(async () => {
-      const жди = () => new Promise(r => setTimeout(r, 500));
-      const мерка = () => { const c = document.querySelector('#content');
+    const notesText = await m.p.evaluate(async () => {
+      const sleep = () => new Promise(r => setTimeout(r, 500));
+      const gauge = () => { const c = document.querySelector('#content');
         const r = c.getBoundingClientRect();
-        return { видно: getComputedStyle(c).display !== 'none' && r.width > 0 && r.height > 0,
+        return { shown: getComputedStyle(c).display !== 'none' && r.width > 0 && r.height > 0,
                  высота: Math.round(r.height),
-                 текста: (document.querySelector('#pane').textContent || '').trim().length }; };
-      const из = {};
-      document.querySelector('#m6-notes').click(); await жди();
-      из.безСцены = мерка();
-      openTopic('mech.2d'); openSimMobile(); await жди();
-      из.сосценой = мерка();
-      document.querySelector('#m6-notes').click(); await жди();
-      из.чтение = мерка();
-      из.detent = document.documentElement.dataset.detent;
-      return из;
+                 textOf: (document.querySelector('#pane').textContent || '').trim().length }; };
+      const from = {};
+      document.querySelector('#m6-notes').click(); await sleep();
+      from.noScene = gauge();
+      openTopic('mech.2d'); openSimMobile(); await sleep();
+      from.withScene = gauge();
+      document.querySelector('#m6-notes').click(); await sleep();
+      from.reading_ = gauge();
+      from.detent = document.documentElement.dataset.detent;
+      return from;
     });
     // 6.0: конспект — своя страница; пока открыта сцена, его не видно
     ok('конспект на телефоне — отдельная страница',
-      конспект.безСцены.видно && конспект.безСцены.текста > 500 && !конспект.сосценой.видно &&
-      конспект.чтение.видно && конспект.чтение.высота > 400 && конспект.detent === 'peek', конспект);
+      notesText.noScene.shown && notesText.noScene.textOf > 500 && !notesText.withScene.shown &&
+      notesText.reading_.shown && notesText.reading_.высота > 400 && notesText.detent === 'peek', notesText);
 
     /* Разделители пальцем. На планшете в режиме компьютера протяг по
        разделителю браузер принимал за прокрутку и отбирал жест — панель
        ехала рывками. Лечится `touch-action:none`; проверяем именно свойство,
        потому что симулировать «отобранный жест» в тесте нечем. */
-    const хваты = await m.p.evaluate(() => {
-      const ст = s => { const e = document.querySelector(s); if (!e) return null;
+    const grips = await m.p.evaluate(() => {
+      const stt = s => { const e = document.querySelector(s); if (!e) return null;
         const c = getComputedStyle(e); return c.touchAction; };
-      return { hsplit: ст('#hsplit'), splitter: ст('.splitter'), шапка: ст('.fp-head') };
+      return { hsplit: stt('#hsplit'), splitter: stt('.splitter'), header_: stt('.fp-head') };
     });
     ok('разделители не отдают жест прокрутке',
-      хваты.hsplit === 'none' && хваты.splitter === 'none', хваты);
+      grips.hsplit === 'none' && grips.splitter === 'none', grips);
 
     /* 6.0: лист с тремя положениями на телефоне больше не открывается;
        параметры и графики — страница во весь экран. */
-    const стр = await m.p.evaluate(async () => {
-      const жди = t => new Promise(r => setTimeout(r, t || 250));
-      openTopic('mech.2d'); openSimMobile(); setDetent('full'); await жди();
+    const str = await m.p.evaluate(async () => {
+      const sleep = t => new Promise(r => setTimeout(r, t || 250));
+      openTopic('mech.2d'); openSimMobile(); setDetent('full'); await sleep();
       const r = { detent: document.documentElement.dataset.detent };
-      document.querySelector('#m6-params').click(); await жди();
+      document.querySelector('#m6-params').click(); await sleep();
       const sb = document.querySelector('#simbottom').getBoundingClientRect();
-      r.весьЭкран = Math.round(sb.width) === innerWidth && Math.round(sb.height) >= innerHeight - 2;
-      r.параметров = document.querySelectorAll('#params .param').length;
-      r.ползунков = document.querySelectorAll('#params .p-rng').length;
-      document.querySelector('#m6-phead [data-p="graphs"]').click(); await жди();
-      r.графики = getComputedStyle(document.querySelector('#gbox')).display !== 'none' && getComputedStyle(document.querySelector('#simbottom .pbox')).display === 'none';
-      document.querySelector('#m6-pclose').click(); await жди();
-      r.закрыта = !document.documentElement.dataset.m6p;
+      r.fullScreen = Math.round(sb.width) === innerWidth && Math.round(sb.height) >= innerHeight - 2;
+      r.paramCount = document.querySelectorAll('#params .param').length;
+      r.sliderCount = document.querySelectorAll('#params .p-rng').length;
+      document.querySelector('#m6-phead [data-p="graphs"]').click(); await sleep();
+      r.graphList = getComputedStyle(document.querySelector('#gbox')).display !== 'none' && getComputedStyle(document.querySelector('#simbottom .pbox')).display === 'none';
+      document.querySelector('#m6-pclose').click(); await sleep();
+      r.closedOne = !document.documentElement.dataset.m6p;
       return r;
     });
     ok('параметры и графики — страница во весь экран, лист не открывается',
-      стр.detent === 'peek' && стр.весьЭкран && стр.параметров > 3 && стр.ползунков > 2 && стр.графики && стр.закрыта, стр);
+      str.detent === 'peek' && str.fullScreen && str.paramCount > 3 && str.sliderCount > 2 && str.graphList && str.closedOne, str);
 
     /* Карточка приёма на телефоне: рядом с меткой в узкой колонке ей не
        поместиться, поэтому это нижний лист во всю ширину — и он обязан лечь
        поверх нижних панелей, а не под них (так уже было с настройками). */
-    const приёмТел = await m.p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      openTopic('mech.osc'); await жди(300);
-      closeSimMobile(); await жди(400);
+    const bodyTechnique = await m.p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      openTopic('mech.osc'); await sleep(300);
+      closeSimMobile(); await sleep(400);
       const d = document.querySelector('#pane .deriv[data-d="1"]');
       d.querySelector('.dv-all').click();
-      const чип = d.querySelector('.dv-step[data-k="1"] .op-chip');
-      чип.scrollIntoView({ block: 'center' }); await жди(100);
-      чип.click(); await жди(250);
+      const chip = d.querySelector('.dv-step[data-k="1"] .op-chip');
+      chip.scrollIntoView({ block: 'center' }); await sleep(100);
+      chip.click(); await sleep(250);
       const c = document.querySelector('#opcard'), r = c.getBoundingClientRect();
-      const внизу = document.elementFromPoint(r.left + r.width / 2, r.bottom - 12);
-      const out = { лист: c.classList.contains('sheet'), отступСнизу: Math.round(innerHeight - r.bottom),
-                    воВсюШирину: Math.round(r.width) === innerWidth, поверх: !!внизу && c.contains(внизу),
+      const atBottom = document.elementFromPoint(r.left + r.width / 2, r.bottom - 12);
+      const out = { лист: c.classList.contains('sheet'), bottomIndent: Math.round(innerHeight - r.bottom),
+                    fullWidth: Math.round(r.width) === innerWidth, overTop: !!atBottom && c.contains(atBottom),
                     высота: Math.round(r.height), экран: innerHeight };
-      закрытьПриём();
+      closeTechnique();
       return out;
     });
-    const вычТел = await m.p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      закрытьПриём();
-      открытьВычислитель({ вкладка: 'expr' }); await жди(450);   // панель въезжает снизу за 0,32 с
+    const bodyCalc = await m.p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      closeTechnique();
+      openCalc({ вкладка: 'expr' }); await sleep(450);   // панель въезжает снизу за 0,32 с
       const c = document.querySelector('#calc').getBoundingClientRect();
-      const вход = document.querySelector('#calc-in');
-      вход.value = '72 км/ч в м/с'; вход.dispatchEvent(new Event('input')); await жди(200);
-      const r = { во_весь_экран: Math.round(c.width) === innerWidth && Math.round(c.bottom) === innerHeight && c.top <= 1,
-        поверх: document.elementFromPoint(innerWidth / 2, innerHeight - 20).closest('#calc') !== null,
+      const input = document.querySelector('#calc-in');
+      input.value = '72 км/ч в м/с'; input.dispatchEvent(new Event('input')); await sleep(200);
+      const r = { full_screen: Math.round(c.width) === innerWidth && Math.round(c.bottom) === innerHeight && c.top <= 1,
+        overTop: document.elementFromPoint(innerWidth / 2, innerHeight - 20).closest('#calc') !== null,
         ответ: (document.querySelector('#calc-out .calc-res') || {}).textContent };
-      закрытьВычислитель();
+      closeCalc();
       return r;
     });
-    ok('на телефоне вычислитель во весь экран поверх панелей', вычТел.во_весь_экран && вычТел.поверх && вычТел.ответ === '20 м/с', вычТел);
+    ok('на телефоне вычислитель во весь экран поверх панелей', bodyCalc.full_screen && bodyCalc.overTop && bodyCalc.ответ === '20 м/с', bodyCalc);
 
     /* касание графика пальцем на телефоне: разбор появляется под графиками */
     await m.p.evaluate(() => {
       openTopic('mech.osc'); openSim('spring'); openSimMobile(); S.playing = false;
       const a = A();
       for (let k = 0; k < 3 / DT; k++) { a.def.step(a.state, DT, a.params); if (++a.tick % 6 === 0) record(a); }
-      м6Страница('graphs'); drawGraphs();
+      m6Page('graphs'); drawGraphs();
       document.querySelector('#gbox canvas.gcv').scrollIntoView({ block: 'center' });
     });
     await m.p.waitForTimeout(400);
-    const гк = await (await m.p.$('#gbox canvas.gcv')).boundingBox();
-    await m.p.touchscreen.tap(гк.x + гк.width * 0.5, гк.y + гк.height / 2); await m.p.waitForTimeout(400);
-    const графТел = await m.p.evaluate(() => {
+    const gk = await (await m.p.$('#gbox canvas.gcv')).boundingBox();
+    await m.p.touchscreen.tap(gk.x + gk.width * 0.5, gk.y + gk.height / 2); await m.p.waitForTimeout(400);
+    const bodyGraph = await m.p.evaluate(() => {
       const box = document.querySelector('#g-an'), r = box.getBoundingClientRect();
-      return { текст: box.innerText.replace(/\s+/g, ' '), виден: r.height > 0 && r.top < innerHeight && r.bottom > 0 };
+      return { текст: box.innerText.replace(/\s+/g, ' '), isVisibleNow: r.height > 0 && r.top < innerHeight && r.bottom > 0 };
     });
-    ok('на телефоне касание графика даёт касательную и сверку', графТел.виден && /Касательная в момент/.test(графТел.текст) && /совпадает/.test(графТел.текст), графТел);
+    ok('на телефоне касание графика даёт касательную и сверку', bodyGraph.isVisibleNow && /Касательная в момент/.test(bodyGraph.текст) && /совпадает/.test(bodyGraph.текст), bodyGraph);
 
     /* 2.0.0 на телефоне: «Мой путь» во весь экран; закрытие сцены
        возвращает конспект (раньше при закрытии не через кнопку оставался
        пустой белый экран) */
-    const путьТел = await m.p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      открытьПуть('today'); await жди(400);
+    const bodyPath = await m.p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      openPath('today'); await sleep(400);
       const b = document.querySelector('#path .path-box').getBoundingClientRect();
-      const r = { весь: Math.round(b.width) === innerWidth && Math.round(b.height) >= innerHeight - 2, значок: !!document.querySelector('#m-path') };
-      document.querySelector('#path [data-pt="map"]').click(); await жди(200);
+      const r = { whole: Math.round(b.width) === innerWidth && Math.round(b.height) >= innerHeight - 2, iconOf: !!document.querySelector('#m-path') };
+      document.querySelector('#path [data-pt="map"]').click(); await sleep(200);
       const svg = document.querySelector('#path svg.pm').getBoundingClientRect();
-      r.картаВлезла = svg.width <= innerWidth;
-      закрытьПуть();
-      openTopic('mech.dyn'); openSim('newton2'); openSimMobile(); await жди(200);
-      closeSimMobile(); await жди(300);
+      r.mapFits = svg.width <= innerWidth;
+      closePathPanel();
+      openTopic('mech.dyn'); openSim('newton2'); openSimMobile(); await sleep(200);
+      closeSimMobile(); await sleep(300);
       const c = document.querySelector('#content').getBoundingClientRect();
-      r.конспект = c.height > 300 && getComputedStyle(document.querySelector('#content')).display !== 'none';
+      r.notesText = c.height > 300 && getComputedStyle(document.querySelector('#content')).display !== 'none';
       return r;
     });
     ok('телефон: «Мой путь» во весь экран, карта в ширину экрана, после закрытия сцены виден конспект',
-      путьТел.весь && путьТел.значок && путьТел.картаВлезла && путьТел.конспект, путьТел);
+      bodyPath.whole && bodyPath.iconOf && bodyPath.mapFits && bodyPath.notesText, bodyPath);
     ok('на телефоне карточка приёма — нижний лист поверх панелей',
-      приёмТел.лист && приёмТел.отступСнизу === 0 && приёмТел.воВсюШирину &&
-      приёмТел.поверх && приёмТел.высота <= приёмТел.экран * 0.8, приёмТел);
+      bodyTechnique.лист && bodyTechnique.bottomIndent === 0 && bodyTechnique.fullWidth &&
+      bodyTechnique.overTop && bodyTechnique.высота <= bodyTechnique.экран * 0.8, bodyTechnique);
 
     /* 4.0.0 на телефоне: урок — поверх листа во весь экран, свайп листает;
        кнопки урока и чтения — первой строкой конспекта */
-    const урокТел = await m.p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      м6Страница(''); openTopic('op.optics'); await жди(200);
-      closeSimMobile(); await жди(100);
-      const кнопки = !!document.querySelector('#mi-lesson') &&
+    const bodyLesson = await m.p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      m6Page(''); openTopic('op.optics'); await sleep(200);
+      closeSimMobile(); await sleep(100);
+      const buttonsOf = !!document.querySelector('#mi-lesson') &&
         getComputedStyle(document.querySelector('#m-calc')).display === 'none' && getComputedStyle(document.querySelector('#m-search')).display !== 'none';
-      начатьУрок(); await жди(200);
+      startLesson(); await sleep(200);
       const el = document.querySelector('#lesson'), b = el.getBoundingClientRect();
-      const x = innerWidth / 2, y = innerHeight / 2, сверху = document.elementFromPoint(x, y);
+      const x = innerWidth / 2, y = innerHeight / 2, fromTop = document.elementFromPoint(x, y);
       // до свайпа: он перерисует слайд, и найденный узел выпадет из документа
-      const поверх = el.contains(сверху);
-      const до = УРОК.i;
+      const overTop2 = el.contains(fromTop);
+      const to = LESSON.i;
       const t = (type, cx) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), type === 'touchstart'
         ? { touches: [{ clientX: cx, clientY: y }] } : { changedTouches: [{ clientX: cx, clientY: y }] }));
       t('touchstart', 300); t('touchend', 120);
-      const r = { кнопки, весь: Math.round(b.width) === innerWidth && Math.round(b.height) >= innerHeight - 2,
-        поверх, свайп: УРОК.i === до + 1 };
-      закончитьУрок(); return r;
+      const r = { buttonsOf, whole: Math.round(b.width) === innerWidth && Math.round(b.height) >= innerHeight - 2,
+        overTop: overTop2, swipe: LESSON.i === to + 1 };
+      endLesson(); return r;
     });
-    ok('телефон: урок из меню во весь экран, свайп листает; в шапке поиск вместо вычислителя', Object.values(урокТел).every(x => x === true), урокТел);
+    ok('телефон: урок из меню во весь экран, свайп листает; в шапке поиск вместо вычислителя', Object.values(bodyLesson).every(x => x === true), bodyLesson);
 
     /* 6.0.0: экран симуляции по эскизу — шапка [конспект][симуляция ▾][параметры][⋮],
        внизу кнопки; пуск/стоп не сбрасывает время; настройки — только в
        ящике тем (в шапке сцены и в «ещё» их нет); инструменты — сеткой. */
-    const экран6 = await m.p.evaluate(async () => {
-      const жди = ms => new Promise(r => setTimeout(r, ms));
-      м6Страница(''); закрытьГлавную(); openTopic('mech.2d'); openSimMobile(); await жди(300);
-      const виден = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; };
+    const screen6 = await m.p.evaluate(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      m6Page(''); closeHome(); openTopic('mech.2d'); openSimMobile(); await sleep(300);
+      const isVisibleNow = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; };
       const head = [...document.querySelectorAll('.simhead > *')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0).map(e => e.id);
-      const r = { шапка: head.join(','), рамка: getComputedStyle(document.querySelector('#simpick')).borderTopWidth !== '0px',
-        безНастроек: !виден('#m-settings') && !виден('#m-cmdk') && !виден('#btn-simback') && !виден('#d-path') };
+      const r = { header_: head.join(','), рамка: getComputedStyle(document.querySelector('#simpick')).borderTopWidth !== '0px',
+        noSettings: !isVisibleNow('#m-settings') && !isVisibleNow('#m-cmdk') && !isVisibleNow('#btn-simback') && !isVisibleNow('#d-path') };
       S.playing = true; setPlayIcon(); A().state.t = 1.234;
-      document.querySelector('#m6-play').click(); await жди(50);
-      r.стоп = !S.playing && Math.abs(A().state.t - 1.234) < 1e-9;
-      м6Карточка('tools'); await жди(80);
-      r.инструментов = document.querySelectorAll('#m6card .m6c-grid button').length;
-      м6Карточка(null);
+      document.querySelector('#m6-play').click(); await sleep(50);
+      r.stopAt = !S.playing && Math.abs(A().state.t - 1.234) < 1e-9;
+      m6Card('tools'); await sleep(80);
+      r.toolCount = document.querySelectorAll('#m6card .m6c-grid button').length;
+      m6Card(null);
       setMenuTab && openSimMenu(200, 200); setMenuTab('more');
-      r.безНастроекВМеню = !виден('#mi-prefs');
+      r.noSettingsInMenu = !isVisibleNow('#mi-prefs');
       document.querySelector('#pop-simmenu').classList.add('hidden');
       return r;
     });
     ok('6.0 телефон: шапка по эскизу, рамка у смены симуляции, стоп без сброса, инструменты сеткой, настройки только в ящике',
-      /^m6-notes,simpick,m6-params,m-menu$/.test(экран6.шапка) && экран6.рамка && экран6.безНастроек && экран6.стоп &&
-      экран6.инструментов >= 8 && экран6.безНастроекВМеню, экран6);
+      /^m6-notes,simpick,m6-params,m-menu$/.test(screen6.header_) && screen6.рамка && screen6.noSettings && screen6.stopAt &&
+      screen6.toolCount >= 8 && screen6.noSettingsInMenu, screen6);
 
     // 10.2.1: настройки на телефоне в два шага — список разделов с подписями, затем раздел со стрелкой назад
     {
-      const н = await m.p.evaluate(async () => {
-        const жди = ms => new Promise(r => setTimeout(r, ms)), r = {}, виден = q => { const e = document.querySelector(q); return !!e && e.offsetParent !== null && e.getBoundingClientRect().width > 0; };
-        openPrefs(); await жди(150);
-        const пр = document.getElementById('prefs'), кат = document.querySelector('.prefs-cat');
-        r.список = пр.dataset.m === 'list' && !виден('.prefs-main') && кат.getBoundingClientRect().width > innerWidth * 0.8 && getComputedStyle(кат.querySelector('span')).display !== 'none';
-        кат.click(); await жди(120);
-        r.раздел = пр.dataset.m === 'main' && виден('.prefs-main') && !виден('.prefs-side') && виден('#prefs-back') && document.querySelector('.prefs-body').getBoundingClientRect().width > innerWidth * 0.9;
-        document.getElementById('prefs-back').click(); await жди(80);
-        r.назад = пр.dataset.m === 'list' && виден('.prefs-side');
+      const n3 = await m.p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms)), r = {}, isVisibleNow = q => { const e = document.querySelector(q); return !!e && e.offsetParent !== null && e.getBoundingClientRect().width > 0; };
+        openPrefs(); await sleep(150);
+        const pr = document.getElementById('prefs'), cation = document.querySelector('.prefs-cat');
+        r.listOf = pr.dataset.m === 'list' && !isVisibleNow('.prefs-main') && cation.getBoundingClientRect().width > innerWidth * 0.8 && getComputedStyle(cation.querySelector('span')).display !== 'none';
+        cation.click(); await sleep(120);
+        r.sectionOf = pr.dataset.m === 'main' && isVisibleNow('.prefs-main') && !isVisibleNow('.prefs-side') && isVisibleNow('#prefs-back') && document.querySelector('.prefs-body').getBoundingClientRect().width > innerWidth * 0.9;
+        document.getElementById('prefs-back').click(); await sleep(80);
+        r.backward = pr.dataset.m === 'list' && isVisibleNow('.prefs-side');
         closePrefs();
         return r;
       });
-      ok('10.2.1 телефон: настройки — список разделов во весь экран, раздел во весь экран, стрелка назад', Object.values(н).every(v => v === true), н);
+      ok('10.2.1 телефон: настройки — список разделов во весь экран, раздел во весь экран, стрелка назад', Object.values(n3).every(v => v === true), n3);
     }
 
     await m.p.close();
 
-    await планшеты(b, url, label);
-    await повторныйЗапуск(b, url, label, label === 'исходники');
+    await tablets(b, url, label);
+    await restartRun(b, url, label, label === 'исходники');
   }
 
-  await сторож(b);
+  await watchdog(b);
 
   await b.close(); server.close();
   console.log('\n' + (fails.length ? 'ПРОВАЛЕНО: ' + fails.join(' | ') : 'всё прошло'));

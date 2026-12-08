@@ -705,7 +705,7 @@ const T_2d={
      hint:'Условие перпендикулярности: $\\vec v_1\\cdot\\vec v_2=0$, то есть $-v_1v_2+(gt)^2=0$. Расстояние растёт как $(v_1+v_2)t$.',
      answer:p=>{ if(p.bodies==='1') return NaN; const S=SIMS.proj2d, f=τ=>{ const A=S.posOf(p,0,τ), B=S.posOf(p,1,τ);
          return (A.started&&B.started&&!A.landed&&!B.landed)?A.vx*B.vx+A.vy*B.vy:NaN; };
-       const tm=первыйКорень(τ=>{ const v=f(τ); return isFinite(v)?v:1; },120,0.01); return isFinite(tm)?S.dist(p,tm):NaN; }},
+       const tm=firstRoot(τ=>{ const v=f(τ); return isFinite(v)?v:1; },120,0.01); return isFinite(tm)?S.dist(p,tm):NaN; }},
 
     {level:4, sim:'proj2d', unit:'с', src:'Иродов',
      setup:{bodies:'2',x01:0,y01:0,v01:250,a01:60,x02:0,y02:0,v02:250,a02:45,delay:10.9,ay:-9.8,stopLand:true,stopHit:true,hitR:10,stopTop:false,stopPerp:false,tStop:0},
@@ -1628,14 +1628,14 @@ const T_dyn={
     {id:'mech.dyn#s97bbz', level:3, sim:'lift', unit:'с',
      statement:`Сколько секунд длится поездка лифта целиком — от начала разгона до остановки?`,
      hint:'Разгон и торможение одинаковы. Проверьте, успевает ли лифт разогнаться до $v_{max}$: если нет, ход треугольный.',
-     answer:p=>SIMS.lift.профиль(Object.assign({},p,{mode:'trip'}),0).T},
+     answer:p=>SIMS.lift.profileOf(Object.assign({},p,{mode:'trip'}),0).T},
 
     {id:'mech.dyn#6pn6fo', level:4, sim:'lift', unit:'Дж',
      statement:`Какую работу совершает сила реакции весов над грузом за участок <strong>разгона</strong>?
        Знак важен: при спуске опора давит вверх, а груз движется вниз.`,
      hint:'Сила постоянна на всём участке: $A=N\\cdot s\\cdot\\cos\\alpha$, а путь разгона $s=v^2/2a$.',
-     answer:p=>{ const σ=p.dir==='down'?-1:1, пр=SIMS.lift.профиль(Object.assign({},p,{mode:'trip'}),0);
-       return Math.max(0,p.m*(p.g+σ*p.a))*σ*пр.d1; }},
+     answer:p=>{ const σ=p.dir==='down'?-1:1, pr=SIMS.lift.profileOf(Object.assign({},p,{mode:'trip'}),0);
+       return Math.max(0,p.m*(p.g+σ*p.a))*σ*pr.d1; }},
 
     {id:'mech.dyn#1nhl3pi', level:5, sim:'lift', unit:'с',
      statement:`В момент, когда лифт трогается, от потолка кабины отрывается болт, висевший на высоте 1,5 м над полом.
@@ -1644,9 +1644,9 @@ const T_dyn={
      answer:p=>{
        const q=Object.assign({},p,{mode:'trip'}), σ=p.dir==='down'?-1:1;
        // пол движется по профилю поездки, болт — свободно из покоя
-       const зазор=t=>1.5-p.g*t*t/2-σ*SIMS.lift.профиль(q,t).s;
-       let lo=0, hi=0.05; while(зазор(hi)>0&&hi<60) hi*=2;
-       for(let i=0;i<80;i++){ const m=(lo+hi)/2; if(зазор(m)>0) lo=m; else hi=m; }
+       const gap=t=>1.5-p.g*t*t/2-σ*SIMS.lift.profileOf(q,t).s;
+       let lo=0, hi=0.05; while(gap(hi)>0&&hi<60) hi*=2;
+       for(let i=0;i<80;i++){ const m=(lo+hi)/2; if(gap(m)>0) lo=m; else hi=m; }
        return (lo+hi)/2; }},
 
     /* ---------- По задачнику Иродова: наклонная плоскость ---------- */
@@ -3069,33 +3069,33 @@ const T_rot={
      statement:`Через блок в виде сплошного диска массы $m_0$ перекинута нить с грузами $m_1$ и $m_2$; нить не скользит,
        трения в оси нет. Найдите ускорение грузов. Проверьте опытом: путь $h$ и время даёт модель.`,
      hint:'Второй закон для каждого груза и $(T_1-T_2)R=I\\varepsilon$, $I=\\tfrac12m_0R^2$, $\\varepsilon=a/R$.',
-     answer:p=>{ if(p.mode!=='atwood') return NaN; return Math.abs(SIMS.rotor.дин(p).a); }},
+     answer:p=>{ if(p.mode!=='atwood') return NaN; return Math.abs(SIMS.rotor.dyn(p).a); }},
 
     {level:3, sim:'rotor', unit:'Н', src:'Иродов',
      setup:{mode:'atwood',shape:'disk',m0:2,R:0.2,m1:3,m2:1,g:9.8,h:2,stopH:true,tStop:0},
      statement:`В том же опыте: насколько различаются натяжения нити по разные стороны блока?`,
      hint:'Разность натяжений раскручивает блок: $(T_1-T_2)R=I\\cdot a/R$.',
-     answer:p=>{ if(p.mode!=='atwood') return NaN; const d=SIMS.rotor.дин(p); return Math.abs(d.T1-d.T2); }},
+     answer:p=>{ if(p.mode!=='atwood') return NaN; const d=SIMS.rotor.dyn(p); return Math.abs(d.T1-d.T2); }},
 
     {level:2, sim:'rotor', unit:'м/с',
      setup:{mode:'unwind',shape:'disk',m0:8,R:0.3,m1:1,g:9.8,h:2,stopH:true,tStop:0},
      statement:`Груз массы $m$ висит на нити, намотанной на маховик-диск массы $m_0$. Какую скорость наберёт груз,
        опустившись на высоту $h$?`,
      hint:'Энергия: $mgh=\\tfrac12mv^2+\\tfrac12I\\omega^2$, $\\omega=v/R$.',
-     answer:p=>{ if(p.mode!=='unwind') return NaN; return Math.sqrt(2*SIMS.rotor.дин(p).a*p.h); }},
+     answer:p=>{ if(p.mode!=='unwind') return NaN; return Math.sqrt(2*SIMS.rotor.dyn(p).a*p.h); }},
 
     {level:3, sim:'rotor', unit:'Н', src:'Иродов',
      setup:{mode:'maxwell',shape:'disk',m0:0.5,R:0.1,r:0.1,g:9.8,h:1,stopH:true,tStop:0},
      statement:`Однородный цилиндр массы $m$ падает, разматывая нить, конец которой закреплён (маятник Максвелла).
        Найдите натяжение нити. Радиус оси, на которую намотана нить, — как в модели (у Иродова нить намотана на сам цилиндр).`,
      hint:'$ma=mg-T$ и $Tr=I\\,a/r$; для $r=R$ выходит $T=mg/3$.',
-     answer:p=>{ if(p.mode!=='maxwell') return NaN; return SIMS.rotor.дин(p).T1; }},
+     answer:p=>{ if(p.mode!=='maxwell') return NaN; return SIMS.rotor.dyn(p).T1; }},
 
     {level:4, sim:'rotor', unit:'с',
      setup:{mode:'maxwell',shape:'disk',m0:0.5,R:0.1,r:0.01,g:9.8,h:1,stopH:true,tStop:0},
      statement:`За какое время маятник Максвелла опустится на высоту $h$ из покоя?`,
      hint:'Ускорение $a=g/(1+kR^2/r^2)$ постоянно.',
-     answer:p=>{ if(p.mode!=='maxwell') return NaN; return Math.sqrt(2*p.h/SIMS.rotor.дин(p).a); }},
+     answer:p=>{ if(p.mode!=='maxwell') return NaN; return Math.sqrt(2*p.h/SIMS.rotor.dyn(p).a); }},
 
     {level:3, sim:'spin', unit:'Дж', src:'Иродов',
      setup:{mode:'platform',M:120,Rd:2,mh:60,w0:1,ra:2,rb:0,u:0.25,stopEnd:true,tStop:0},
@@ -7792,11 +7792,11 @@ const T_matter={
     {level:1, sim:'polar', unit:'',
      statement:`Опыт «поляроиды». Какая доля падающего света проходит через всю цепочку?`,
      hint:'Естественный свет теряет половину на первом поляроиде; дальше — закон Малюса $\\cos^2$ угла между соседними осями.',
-     answer:p=>{ const ц=SIMS.polar.цепь(p); return ц[ц.length-1].I; }},
+     answer:p=>{ const c=SIMS.polar.circuit(p); return c[c.length-1].I; }},
     {level:2, sim:'polar', unit:'',
      statement:`Опыт «поляроиды». Какая доля света пройдёт, если анализатор повернуть ещё на 30°?`,
      hint:'Поменяется только последний множитель $\\cos^2$.',
-     answer:p=>{ const ц=SIMS.polar.цепь(Object.assign({},p,{a2:p.a2+30})); return ц[ц.length-1].I; }},
+     answer:p=>{ const c=SIMS.polar.circuit(Object.assign({},p,{a2:p.a2+30})); return c[c.length-1].I; }},
     {level:3, sim:'polar', unit:'',
      statement:`Опыт «отражение». Каков показатель преломления жидкости, у которой угол Брюстера на 5° меньше, чем у этого стекла?`,
      hint:'$n=\\operatorname{tg}\\theta_{\\text{Б}}$.',
@@ -9298,11 +9298,11 @@ const T_hydrogen={
     {level:4, sim:'rutherford', unit:'%',
      statement:`Какая доля частиц пучка отклонится больше чем на 30°?`,
      hint:'Прицельные параметры распределены по площади: доля равна $(b(30^\\circ)/b_{\\max})^2$.',
-     answer:p=>100*SIMS.rutherford.доля(p,Math.PI/6)},
+     answer:p=>100*SIMS.rutherford.shareOf(p,Math.PI/6)},
     {level:5, sim:'rutherford', unit:'',
      statement:`Во сколько раз изменится доля частиц, отражённых назад (θ > 90°), если мишень заменить алюминием (Z = 13) при той же энергии и том же пучке?`,
      hint:'Доля пропорциональна $d^2\\propto Z^2$ (если она много меньше единицы).',
-     answer:p=>SIMS.rutherford.доля(Object.assign({},p,{Z:'13'}),Math.PI/2)/SIMS.rutherford.доля(p,Math.PI/2)}
+     answer:p=>SIMS.rutherford.shareOf(Object.assign({},p,{Z:'13'}),Math.PI/2)/SIMS.rutherford.shareOf(p,Math.PI/2)}
   ]
 };
 
@@ -11827,7 +11827,7 @@ const T_momentum={
     {level:2, sim:'impact', unit:'Н',
      statement:`Время удара о мат — на панели показателей. Найдите среднюю силу, с которой мат действовал на мяч.`,
      hint:'Средняя сила — изменение импульса, делённое на время удара.',
-     answer:p=>{ const у=SIMS.impact.удар(p,p.k2); return (1+p.e)*p.m*p.v0/у.tau; }},
+     answer:p=>{ const u=SIMS.impact.hit_(p,p.k2); return (1+p.e)*p.m*p.v0/u.tau; }},
     {level:3, sim:'impact', unit:'Н',
      statement:`Найдите наибольшую силу, с которой жёсткая стенка действует на мяч.`,
      hint:'В миг наибольшего сжатия кинетическая энергия мяча целиком перешла в энергию деформации $k\\delta^2/2$.',
@@ -11932,13 +11932,13 @@ const T_momentum={
        первого сразу после разрыва задана в модели (в наборе условия — ноль: он падает отвесно). На каком расстоянии от
        пушки упадёт второй осколок?`,
      hint:'Взрыв — внутренняя сила: горизонтальный импульс сохраняется, а осколки падают с высоты разрыва одинаковое время.',
-     answer:p=>{ if(p.mode!=='shell') return NaN; const К=SIMS.cmass.снаряд(p); return К.xt+К.v2*К.tf; }},
+     answer:p=>{ if(p.mode!=='shell') return NaN; const K_=SIMS.cmass.снаряд(p); return K_.xt+K_.v2*K_.tf; }},
 
     {level:3, sim:'cmass', unit:'м',
      setup:{mode:'shell',v0:50,th:60,fr:0.5,k1:-1,g:9.8,stopEnd:true,tStop:0},
      statement:`На каком расстоянии друг от друга упадут осколки снаряда?`,
      hint:'Время падения одно и то же, а горизонтальные скорости осколков связаны сохранением импульса.',
-     answer:p=>{ if(p.mode!=='shell') return NaN; const К=SIMS.cmass.снаряд(p); return Math.abs(К.v2-К.v1)*К.tf; }},
+     answer:p=>{ if(p.mode!=='shell') return NaN; const K_=SIMS.cmass.снаряд(p); return Math.abs(K_.v2-K_.v1)*K_.tf; }},
 
     {level:3, sim:'cmass', unit:'м', src:'Иродов',
      setup:{mode:'pend',mb:0.01,vb:400,Mb:2,Lp:1,g:9.8,stopEnd:true,tStop:0},
@@ -12243,15 +12243,15 @@ const T_fluids={
     {level:2, sim:'drag', unit:'см/с',
      statement:`Сопротивление — «только Стокс». Какую предельную скорость наберёт шарик?`,
      hint:'Тяжесть уравновешена архимедовой силой и силой Стокса.',
-     answer:p=>{ const ж=SIMS.drag.ж(p), r=p.r/1000; return 100*2*r*r*p.g*(p.rho-ж.ρ)/(9*ж.η); }},
+     answer:p=>{ const log=SIMS.drag.jl(p), r=p.r/1000; return 100*2*r*r*p.g*(p.rho-log.ρ)/(9*log.η); }},
     {level:3, sim:'drag', unit:'',
      statement:`Каким будет число Рейнольдса $\\mathrm{Re}=2\\rho vr/\\eta$ на предельной скорости, найденной по формуле Стокса? Годится ли здесь сама формула?`,
      hint:'Сначала предельная скорость по Стоксу, потом $\\mathrm{Re}$. Если вышло много больше единицы — формула Стокса неприменима.',
-     answer:p=>{ const ж=SIMS.drag.ж(p), r=p.r/1000, v=2*r*r*p.g*(p.rho-ж.ρ)/(9*ж.η); return 2*ж.ρ*Math.abs(v)*r/ж.η; }},
+     answer:p=>{ const log=SIMS.drag.jl(p), r=p.r/1000, v=2*r*r*p.g*(p.rho-log.ρ)/(9*log.η); return 2*log.ρ*Math.abs(v)*r/log.η; }},
     {level:4, sim:'drag', unit:'с',
      statement:`Метод Стокса: шарик проходит между метками 10 и 50 см. Сколько займёт этот участок, если к первой метке шарик уже набрал предельную скорость? Сопротивление — по Стоксу.`,
      hint:'Время — путь 0,4 м, делённый на предельную скорость.',
-     answer:p=>{ const ж=SIMS.drag.ж(p), r=p.r/1000, v=2*r*r*p.g*(p.rho-ж.ρ)/(9*ж.η); return v>0?0.4/v:NaN; }},
+     answer:p=>{ const log=SIMS.drag.jl(p), r=p.r/1000, v=2*r*r*p.g*(p.rho-log.ρ)/(9*log.η); return v>0?0.4/v:NaN; }},
     {id:'mech.dyn#1gxdwu1', level:1, sim:'buoyancy', unit:'кг',
      statement:`Тело плавает на поверхности. Сколько килограммов груза нужно положить сверху,
        чтобы оно погрузилось ровно вровень с поверхностью жидкости?`,
@@ -12332,7 +12332,7 @@ const T_fluids={
      statement:`Формула Стокса годится, пока число Рейнольдса $\\mathrm{Re}=2\\rho_жvr/\\eta$ меньше единицы. Каков наибольший радиус
        шарика из этого материала, для которого она ещё справедлива на предельной скорости?`,
      hint:'Подставьте скорость Стокса $v=2r^2g(\\rho-\\rho_ж)/9\\eta$ в условие $\\mathrm{Re}=1$ и выразите $r$.',
-     answer:p=>{ const ж=SIMS.drag.ж(p), Δ=p.rho-ж.ρ; if(Δ<=0) return NaN; return Math.cbrt(9*ж.η*ж.η/(4*ж.ρ*p.g*Δ))*1000; }}
+     answer:p=>{ const log=SIMS.drag.jl(p), Δ=p.rho-log.ρ; if(Δ<=0) return NaN; return Math.cbrt(9*log.η*log.η/(4*log.ρ*p.g*Δ))*1000; }}
   ]
 };
 
@@ -12560,16 +12560,16 @@ const T_phase={
     {level:3, sim:'vdw', unit:'см³/моль',
      statement:`Найдите критический молярный объём выбранного вещества по его критическим температуре и давлению.`,
      hint:'Из критических параметров: $b=\\dfrac{RT_{\\text{кр}}}{8p_{\\text{кр}}}$, а $V_{\\text{кр}}=3b$.',
-     answer:p=>{ const в=SIMS.vdw.в(p); return 3*8.314462618*в.Tc/(8*в.pc)*1e6; }},
+     answer:p=>{ const v=SIMS.vdw.в(p); return 3*8.314462618*v.Tc/(8*v.pc)*1e6; }},
     {level:4, sim:'vdw', unit:'Па·м⁶/моль²',
      statement:`Найдите постоянную $a$ уравнения Ван-дер-Ваальса для выбранного вещества.`,
      hint:'Исключите $b$ из формул для $T_{\\text{кр}}$ и $p_{\\text{кр}}$: $a=\\dfrac{27R^2T_{\\text{кр}}^2}{64\\,p_{\\text{кр}}}$.',
-     answer:p=>{ const в=SIMS.vdw.в(p), R=8.314462618; return 27*R*R*в.Tc*в.Tc/(64*в.pc); }},
+     answer:p=>{ const v=SIMS.vdw.в(p), R=8.314462618; return 27*R*R*v.Tc*v.Tc/(64*v.pc); }},
     {level:5, sim:'vdw', unit:'%',
      statement:`Газ сжимают при текущей температуре. Какую долю объёма займёт жидкость, когда объём станет равен $V_{\\text{кр}}$?
        Давление насыщенного пара и объёмы фаз найдите по правилу Максвелла (или прочтите на диаграмме).`,
      hint:'Доля по массе — правило рычага; доля по объёму — $x\\,V_{\\text{ж}}/V$.',
-     answer:p=>{ const м=SIMS.vdw.максвелл(p.tau); if(!м) return NaN; const x=(м.φп-1)/(м.φп-м.φж); return 100*x*м.φж; }},
+     answer:p=>{ const m=SIMS.vdw.maxwellOn(p.tau); if(!m) return NaN; const x=(m.phiP-1)/(m.phiP-m.phiL); return 100*x*m.phiL; }},
     {level:2, sim:'capillary', unit:'мм',
      statement:`Каким будет подъём жидкости в трубке радиусом 0,1 мм?`,
      hint:'Высота обратно пропорциональна радиусу.',
@@ -12577,11 +12577,11 @@ const T_phase={
     {level:3, sim:'capillary', unit:'мм',
      statement:`Какого радиуса нужна трубка, чтобы жидкость поднялась (или опустилась) ровно на 5 см?`,
      hint:'$r=\\dfrac{2\\sigma|\\cos\\theta|}{\\rho gh}$.',
-     answer:p=>{ const ж=SIMS.capillary.ж(p); return 2*ж.σ*Math.abs(Math.cos(ж.θ*Math.PI/180))/(ж.ρ*p.g*0.05)*1000; }},
+     answer:p=>{ const log=SIMS.capillary.jl(p); return 2*log.σ*Math.abs(Math.cos(log.θ*Math.PI/180))/(log.ρ*p.g*0.05)*1000; }},
     {level:4, sim:'capillary', unit:'Па',
      statement:`Каким будет избыточное давление внутри пузырька воздуха радиусом, равным радиусу самой узкой трубки, в этой жидкости?`,
      hint:'Формула Лапласа $\\Delta p=2\\sigma/R$; у пузырька в жидкости одна поверхность.',
-     answer:p=>2*SIMS.capillary.ж(p).σ/(p.r/1000)},
+     answer:p=>2*SIMS.capillary.jl(p).σ/(p.r/1000)},
 
     /* ---------- По мотивам Иродова: насыщенный пар ---------- */
   ]
@@ -12963,24 +12963,24 @@ const T_media={
     {level:2, sim:'electrolysis', unit:'г',
      statement:`Какая масса металла выделится на катоде за час при текущей силе тока?`,
      hint:'Закон Фарадея: $m=\\dfrac{M}{zF}It$, $t=3600$ с.',
-     answer:p=>{ const в=SIMS.electrolysis.в(p); return в.M*p.I*3600/(в.z*SIMS.electrolysis.F); }},
+     answer:p=>{ const v=SIMS.electrolysis.в(p); return v.M*p.I*3600/(v.z*SIMS.electrolysis.F); }},
     {level:3, sim:'electrolysis', unit:'ч',
      statement:`Сколько часов нужно вести электролиз при текущем токе, чтобы получить 100 г металла?`,
      hint:'Выразите время из закона Фарадея.',
-     answer:p=>{ const в=SIMS.electrolysis.в(p); return 100*в.z*SIMS.electrolysis.F/(в.M*p.I)/3600; }},
+     answer:p=>{ const v=SIMS.electrolysis.в(p); return 100*v.z*SIMS.electrolysis.F/(v.M*p.I)/3600; }},
     {level:3, sim:'electrolysis', unit:'мг/Кл',
      statement:`Найдите электрохимический эквивалент выделяющегося металла.`,
      hint:'$k=M/(zF)$; не забудьте перевести граммы в миллиграммы.',
-     answer:p=>{ const в=SIMS.electrolysis.в(p); return в.M/(в.z*SIMS.electrolysis.F)*1000; }},
+     answer:p=>{ const v=SIMS.electrolysis.в(p); return v.M/(v.z*SIMS.electrolysis.F)*1000; }},
     {level:4, sim:'electrolysis', unit:'мкм',
      statement:`Металл осаждается на катод площадью 50 см². Какой толщины слой нарастёт за 30 минут? Плотности: медь 8,96, серебро 10,49, цинк 7,14, никель 8,91, алюминий 2,70 г/см³.`,
      hint:'Масса из закона Фарадея, объём — масса на плотность, толщина — объём на площадь.',
-     answer:p=>{ const в=SIMS.electrolysis.в(p), m=в.M*p.I*1800/(в.z*SIMS.electrolysis.F); return m/(в.ρ/1000)/50*1e4; }},
+     answer:p=>{ const v=SIMS.electrolysis.в(p), m=v.M*p.I*1800/(v.z*SIMS.electrolysis.F); return m/(v.ρ/1000)/50*1e4; }},
     {level:5, sim:'electrolysis', unit:'мг',
      statement:`Ванну с выбранным раствором соединили последовательно с ванной с раствором нитрата серебра. Пока в серебряной ванне
        выделился 1 г серебра, сколько миллиграммов металла выделилось в первой?`,
      hint:'Через последовательные ванны проходит один и тот же заряд. Массы относятся как $M/z$.',
-     answer:p=>{ const в=SIMS.electrolysis.в(p); return 1000*(в.M/в.z)/107.868; }},
+     answer:p=>{ const v=SIMS.electrolysis.в(p); return 1000*(v.M/v.z)/107.868; }},
     {level:2, sim:'metal', unit:'мм/с',
      statement:`С какой средней скоростью дрейфуют электроны, если ток увеличить втрое?`,
      hint:'$v=I/(neS)$ — пропорционально току.',
@@ -12988,7 +12988,7 @@ const T_media={
     {level:3, sim:'metal', unit:'Ом',
      statement:`Каким станет сопротивление провода при температуре 0 °C?`,
      hint:'$R=R_{20}\\dfrac{1+\\alpha(0-20)}{1+\\alpha(t-20)}$, $\\alpha$: медь 0,0039, алюминий 0,0043, железо 0,0065, нихром 0,0004 К⁻¹.',
-     answer:p=>{ const м=SIMS.metal.м(p); return м.ρ*(1-м.α*20)*p.L/(p.S*1e-6); }},
+     answer:p=>{ const m=SIMS.metal.м(p); return m.ρ*(1-m.α*20)*p.L/(p.S*1e-6); }},
     {level:4, sim:'metal', unit:'ч',
      statement:`За сколько часов электрон, дрейфуя, прошёл бы весь провод?`,
      hint:'Время — длина провода, делённая на дрейфовую скорость.',
@@ -13000,7 +13000,7 @@ const T_media={
     {level:4, sim:'diode', unit:'мВ',
      statement:`Режим p–n-перехода. На сколько милливольт нужно поднять прямое напряжение, чтобы ток вырос в 10 раз?`,
      hint:'$\\Delta U=n\\,\\dfrac{kT}{e}\\ln10$ (для кремния и германия $n=1$, у светодиода $n=2$).',
-     answer:p=>{ const м=SIMS.diode.MAT[p.mat]||SIMS.diode.MAT.si; return м.n*8.617333262e-5*p.T*Math.log(10)*1000; }}
+     answer:p=>{ const m=SIMS.diode.MAT[p.mat]||SIMS.diode.MAT.si; return m.n*8.617333262e-5*p.T*Math.log(10)*1000; }}
   ]
 };
 
@@ -13166,7 +13166,7 @@ const T_solid={
     {level:2, sim:'tensile', unit:'мм',
      statement:`Опыт «растяжение». На сколько удлинится стержень под нагрузкой 5 кН, если напряжение не превышает предела упругости?`,
      hint:'$\\Delta l=Fl_0/(ES)$, $S=\\pi d^2/4$. Модули Юнга: сталь 200, медь 110, алюминиевый сплав 70, чугун 100 ГПа.',
-     answer:p=>{ const м=SIMS.tensile.м(p); return 5000*p.L/(м.E*SIMS.tensile.S(p))*1000; }},
+     answer:p=>{ const m=SIMS.tensile.м(p); return 5000*p.L/(m.E*SIMS.tensile.S(p))*1000; }},
     {level:3, sim:'tensile', unit:'кН',
      statement:`При какой силе стержень начнёт течь (напряжение достигнет предела текучести)?`,
      hint:'$F=\\sigma_{\\text{т}}S$. Пределы текучести: сталь 250, медь 70, алюминиевый сплав 275, чугун 180 МПа.',
@@ -13178,7 +13178,7 @@ const T_solid={
     {level:4, sim:'tensile', unit:'К',
      statement:`На сколько кельвинов (градусов) нужно нагреть зажатый между стенами стержень, чтобы напряжение в нём достигло предела текучести?`,
      hint:'$E\\alpha\\Delta T=\\sigma_{\\text{т}}$.',
-     answer:p=>{ const м=SIMS.tensile.м(p); return м.sy/(м.E*м.α); }},
+     answer:p=>{ const m=SIMS.tensile.м(p); return m.sy/(m.E*m.α); }},
     {level:5, sim:'tensile', unit:'кН',
      statement:`Какую наибольшую нагрузку можно подвесить к стержню при запасе прочности 3?`,
      hint:'Допустимое напряжение — предел прочности, делённый на 3. Пределы прочности: сталь 420, медь 220, алюминиевый сплав 310, чугун 180 МПа.',
@@ -13349,7 +13349,7 @@ const T_circuits={
     {level:5, sim:'bridge', unit:'%',
      statement:`Режим вольтметра. Прибором измеряют напряжение на резисторе 100 кОм, подключённом к источнику через такой же резистор 100 кОм. На сколько процентов показание будет меньше истинного напряжения?`,
      hint:'Вольтметр с сопротивлением $R_{\\text{г}}+R_{\\text{д}}$ подключается параллельно нижнему резистору и уменьшает его сопротивление.',
-     answer:p=>{ const Rv=p.lim/(p.Ig/1000), R=1e5, Rp=R*Rv/(R+Rv), Uизм=Rp/(R+Rp), Uист=0.5; return 100*(Uист-Uизм)/Uист; }}
+     answer:p=>{ const Rv=p.lim/(p.Ig/1000), R=1e5, Rp=R*Rv/(R+Rv), Umeas=Rp/(R+Rp), Usrc=0.5; return 100*(Usrc-Umeas)/Usrc; }}
   ]
 };
 
@@ -14398,22 +14398,22 @@ const ALL=[].concat(...SECTIONS.map(s=>s.topics.map(t=>(Object.assign({}, t, {se
 
    Живёт здесь, а не в app.js: ALL к этому моменту уже собран, а состояние
    приложения ещё не прочитано из хранилища. */
-function перевестиОтметки(было){
-  const стало={};
-  for(const [k,v] of Object.entries(было||{})){
+function convertMarks(wasBefore){
+  const became_={};
+  for(const [k,v] of Object.entries(wasBefore||{})){
     const m=/^(.+)#(\d+)$/.exec(k);
     const t=m && ALL.find(x=>x.id===m[1]);
     const pr=t && t.problems && t.problems[+m[2]];
-    стало[pr ? идЗадачи(t,pr) : k]=v;          // не опознали — оставляем как есть
+    became_[pr ? problemId(t,pr) : k]=v;          // не опознали — оставляем как есть
   }
-  return стало;
+  return became_;
 }
-(function перенестиПриЗапуске(){
+(function migrateOnStart(){
   try{
     if(localStorage.getItem('physim.solvedSchema')==='2') return;
-    const было=JSON.parse(localStorage.getItem('physim.solved')||'{}');
-    if(Object.keys(было).length)
-      localStorage.setItem('physim.solved',JSON.stringify(перевестиОтметки(было)));
+    const wasBefore=JSON.parse(localStorage.getItem('physim.solved')||'{}');
+    if(Object.keys(wasBefore).length)
+      localStorage.setItem('physim.solved',JSON.stringify(convertMarks(wasBefore)));
     localStorage.setItem('physim.solvedSchema','2');
   }catch(_){}                                   // хранилище могли запретить
 })();

@@ -24,100 +24,100 @@
    Без баллов, серий и значков: мотивация у человека, который сам открыл
    учебник физики, уже есть — её надо не подогревать, а не растрачивать.
    ============================================================================= */
-const УЧ=(function(){
-  const ДЕНЬ=864e5;
+const LEARN=(function(){
+  const DAY=864e5;
   /* интервалы повторения темы, в днях: после каждого удачного возврата
      следующий откладывается дальше */
-  const ИНТЕРВАЛЫ=[2,5,12,28,60,120];
-  const ПОРОГ=0.67;                    // освоение, с которого тема «освоена»
-  const ЦЕЛЬ=9;                        // сумма уровней решённых задач = полное освоение
-  const ХВОСТ=12;                      // сколько последних попыток помнить на задачу
+  const INTERVALS=[2,5,12,28,60,120];
+  const THRESHOLD=0.67;                    // освоение, с которого тема «освоена»
+  const TARGET=9;                        // сумма уровней решённых задач = полное освоение
+  const TAIL=12;                      // сколько последних попыток помнить на задачу
 
-  function новыйЖурнал(){ return {v:1, задачи:{}, вопросы:{}, навыки:{}, тренажёр:{}, темы:{}, диагн:null}; }
-  function починить(ж){
-    ж=(ж&&typeof ж==='object')?ж:новыйЖурнал();
-    const н=новыйЖурнал();
-    for(const k in н) if(!ж[k]||typeof ж[k]!=='object') ж[k]=н[k];
-    if(!ж.v) ж.v=1;
-    return ж;
+  function newJournal(){ return {v:1, задачи:{}, questions:{}, skillsOf:{}, trainer:{}, темы:{}, диагн:null}; }
+  function repair(log){
+    log=(log&&typeof log==='object')?log:newJournal();
+    const n=newJournal();
+    for(const k in n) if(!log[k]||typeof log[k]!=='object') log[k]=n[k];
+    if(!log.v) log.v=1;
+    return log;
   }
-  const темаПо=(ALL,id)=>{ for(const t of ALL) if(t.id===id) return t; return null; };
-  const итоговая=t=>/\.recap$/.test(t.id)||t.id==='intro';
+  const topicBy=(ALL,id)=>{ for(const t of ALL) if(t.id===id) return t; return null; };
+  const final=t=>/\.recap$/.test(t.id)||t.id==='intro';
 
   /* ---------------- запись ---------------- */
   /* попытка: {тема, задача(ид), уровень, ok, вид (ошибка из веера), t, откуда} */
-  function записатьПопытку(ж,п){
-    ж=починить(ж);
-    const t=п.t||Date.now();
-    const з=ж.задачи[п.задача]||(ж.задачи[п.задача]={тема:п.тема,ур:п.уровень||1,п:[],решена:0});
-    з.тема=п.тема; if(п.уровень) з.ур=п.уровень;
-    з.п.push([t,п.ok?1:0,п.вид||'',п.откуда||'',п.навык||'']);
-    if(з.п.length>ХВОСТ) з.п.splice(0,з.п.length-ХВОСТ);
-    if(п.ok) з.решена=t;
-    if(!п.ok&&п.навык){
-      const н=ж.навыки[п.навык]||(ж.навыки[п.навык]=[]);
-      н.push(t); if(н.length>20) н.splice(0,н.length-20);
+  function recordAttempt(log,p){
+    log=repair(log);
+    const t=p.t||Date.now();
+    const z=log.задачи[p.задача]||(log.задачи[p.задача]={тема:p.тема,lvl:p.уровень||1,п:[],isSolved:0});
+    z.тема=p.тема; if(p.уровень) z.lvl=p.уровень;
+    z.п.push([t,p.ok?1:0,p.viewKind||'',p.whence||'',p.skillOf||'']);
+    if(z.п.length>TAIL) z.п.splice(0,z.п.length-TAIL);
+    if(p.ok) z.isSolved=t;
+    if(!p.ok&&p.skillOf){
+      const n=log.skillsOf[p.skillOf]||(log.skillsOf[p.skillOf]=[]);
+      n.push(t); if(n.length>20) n.splice(0,n.length-20);
     }
-    обновитьСрок(ж,п.тема,п.ok,t);
-    return ж;
+    updateDue(log,p.тема,p.ok,t);
+    return log;
   }
-  function записатьВопрос(ж,тема,i,знал,t){
-    ж=починить(ж); t=t||Date.now();
-    ж.вопросы[тема+'#'+i]=[t,знал?1:0];
-    return ж;
+  function recordQuestion(log,topic_,i,knew,t){
+    log=repair(log); t=t||Date.now();
+    log.questions[topic_+'#'+i]=[t,knew?1:0];
+    return log;
   }
   /* тренажёр: подряд верных — серия; пять подряд чинят навык */
-  function записатьТренажёр(ж,навык,ok,t){
-    ж=починить(ж); t=t||Date.now();
-    const р=ж.тренажёр[навык]||(ж.тренажёр[навык]={серия:0,всего:0,верно:0,починен:0});
-    р.всего++; if(ok){ р.верно++; р.серия++; } else р.серия=0;
-    if(р.серия>=5){ р.починен=t; р.серия=0; }
-    return ж;
+  function recordDrill(log,skillOf,ok,t){
+    log=repair(log); t=t||Date.now();
+    const r=log.trainer[skillOf]||(log.trainer[skillOf]={серия:0,всего:0,correct:0,repaired:0});
+    r.всего++; if(ok){ r.correct++; r.серия++; } else r.серия=0;
+    if(r.серия>=5){ r.repaired=t; r.серия=0; }
+    return log;
   }
 
   /* ---------------- освоение ---------------- */
-  function освоениеТемы(ж,t,now){
-    let очки=0, попыток=0, ошибок=0, решено=0, последняя=0, свежихОшибок=0;
+  function topicMastery(log,t,now){
+    let score=0, attempts=0, errorCount=0, solvedCount=0, lastOf=0, recentErrors=0;
     const ids=new Set();
-    for(const pr of t.problems||[]) ids.add(идЗадачи(t,pr));
+    for(const pr of t.problems||[]) ids.add(problemId(t,pr));
     now=now||Date.now();
-    for(const id in ж.задачи){
-      const з=ж.задачи[id];
-      if(з.тема!==t.id&&!ids.has(id)) continue;
-      const ур=з.ур||1;
+    for(const id in log.задачи){
+      const z=log.задачи[id];
+      if(z.тема!==t.id&&!ids.has(id)) continue;
+      const lvl=z.lvl||1;
       /* диагностика — одна задача на тему, поэтому весит вдвое: иначе
          прошедший её ничем не отличался бы от случайно решившего задачу */
-      const вес=з.п.some(x=>x[3]==='диагн')?2:1;
-      попыток+=з.п.length;
-      const ош=з.п.filter(x=>!x[1]).length; ошибок+=ош;
-      свежихОшибок+=з.п.filter(x=>!x[1]&&now-x[0]<14*ДЕНЬ).length;
-      for(const x of з.п) последняя=Math.max(последняя,x[0]);
-      if(з.решена){ очки+=ур*вес; решено++; }
-      else if(ош>=2) очки-=0.5*ур;
-      else if(ош===1) очки-=0.25*ур;
+      const weight=z.п.some(x=>x[3]==='диагн')?2:1;
+      attempts+=z.п.length;
+      const err=z.п.filter(x=>!x[1]).length; errorCount+=err;
+      recentErrors+=z.п.filter(x=>!x[1]&&now-x[0]<14*DAY).length;
+      for(const x of z.п) lastOf=Math.max(lastOf,x[0]);
+      if(z.isSolved){ score+=lvl*weight; solvedCount++; }
+      else if(err>=2) score-=0.5*lvl;
+      else if(err===1) score-=0.25*lvl;
     }
-    let вопросы=0;
+    let questions=0;
     (t.checks||[]).forEach((_,i)=>{
-      const в=ж.вопросы[t.id+'#'+i]; if(!в) return;
-      вопросы++; последняя=Math.max(последняя,в[0]);
-      очки+= в[1]? 0.6 : -0.3;
+      const v=log.questions[t.id+'#'+i]; if(!v) return;
+      questions++; lastOf=Math.max(lastOf,v[0]);
+      score+= v[1]? 0.6 : -0.3;
     });
-    const всегоУровней=(t.problems||[]).reduce((s,p)=>s+(p.level||1),0);
-    const цель=Math.max(3,Math.min(ЦЕЛЬ,всегоУровней||ЦЕЛЬ));
-    const освоение=Math.max(0,Math.min(1,очки/цель));
-    return {освоение, попыток, ошибок, свежихОшибок, решено, вопросы, последняя, всего:(t.problems||[]).length};
+    const levelCount=(t.problems||[]).reduce((s,p)=>s+(p.level||1),0);
+    const target=Math.max(3,Math.min(TARGET,levelCount||TARGET));
+    const mastery=Math.max(0,Math.min(1,score/target));
+    return {mastery, attempts, errorCount, recentErrors, solvedCount, questions, lastOf, всего:(t.problems||[]).length};
   }
 
   /* срок повторения темы: пересчитывается при каждой попытке */
-  function обновитьСрок(ж,тема,ok,t){
-    const с=ж.темы[тема]||(ж.темы[тема]={этап:-1,след:0,послед:0});
+  function updateDue(log,topic_,ok,t){
+    const s=log.темы[topic_]||(log.темы[topic_]={stage__:-1,traceOf:0,lastOne:0});
     if(ok){
-      if(с.этап<0){ с.этап=0; }
-      else if(t>=с.след-12*3600e3){ с.этап=Math.min(ИНТЕРВАЛЫ.length-1,с.этап+1); }
-      с.послед=t; с.след=t+ИНТЕРВАЛЫ[Math.max(0,с.этап)]*ДЕНЬ;
-    } else if(с.этап>=0 && t>=с.след-12*3600e3){
+      if(s.stage__<0){ s.stage__=0; }
+      else if(t>=s.traceOf-12*3600e3){ s.stage__=Math.min(INTERVALS.length-1,s.stage__+1); }
+      s.lastOne=t; s.traceOf=t+INTERVALS[Math.max(0,s.stage__)]*DAY;
+    } else if(s.stage__>=0 && t>=s.traceOf-12*3600e3){
       // провал на повторении: откатываем на шаг и возвращаем через день
-      с.этап=Math.max(0,с.этап-1); с.след=t+ДЕНЬ;
+      s.stage__=Math.max(0,s.stage__-1); s.traceOf=t+DAY;
     }
   }
 
@@ -125,63 +125,63 @@ const УЧ=(function(){
        new     — не начата;          work — в работе;
        done    — освоена;            due  — освоена, пора повторить;
        stuck   — трудности: свежие ошибки, освоение низкое. */
-  function состояние(ж,ALL,now){
-    ж=починить(ж); now=now||Date.now();
-    const темы={};
+  function state_(log,ALL,now){
+    log=repair(log); now=now||Date.now();
+    const topics_={};
     for(const t of ALL){
-      if(итоговая(t)) continue;
-      const о=освоениеТемы(ж,t,now), с=ж.темы[t.id];
-      let статус='new';
-      if(о.попыток||о.вопросы) статус='work';
-      if(о.освоение>=ПОРОГ) статус=(с&&с.этап>=0&&now>=с.след)?'due':'done';
-      else if(о.свежихОшибок>=3) статус='stuck';
-      темы[t.id]=Object.assign(о,{статус, срок:с?с.след:0, этап:с?с.этап:-1});
+      if(final(t)) continue;
+      const o=topicMastery(log,t,now), s=log.темы[t.id];
+      let status2='new';
+      if(o.attempts||o.questions) status2='work';
+      if(o.mastery>=THRESHOLD) status2=(s&&s.stage__>=0&&now>=s.traceOf)?'due':'done';
+      else if(o.recentErrors>=3) status2='stuck';
+      topics_[t.id]=Object.assign(o,{статус: status2, dueDate:s?s.traceOf:0, stage__:s?s.stage__:-1});
     }
-    const освоена=id=>{ const x=темы[id]; return !x||x.статус==='done'||x.статус==='due'; };
-    const фронт=ALL.filter(t=>темы[t.id]&&(t.problems||[]).length&&
-      темы[t.id].статус!=='done'&&темы[t.id].статус!=='due'&&
-      (t.needs||[]).every(освоена)).map(t=>t.id);
-    const повторить=ALL.filter(t=>темы[t.id]&&темы[t.id].статус==='due')
-      .sort((a,b)=>темы[a.id].срок-темы[b.id].срок).map(t=>t.id);
-    const трудности=ALL.filter(t=>темы[t.id]&&темы[t.id].статус==='stuck').map(t=>t.id);
-    return {темы,фронт,повторить,трудности};
+    const mastered=id=>{ const x=topics_[id]; return !x||x.статус==='done'||x.статус==='due'; };
+    const front=ALL.filter(t=>topics_[t.id]&&(t.problems||[]).length&&
+      topics_[t.id].статус!=='done'&&topics_[t.id].статус!=='due'&&
+      (t.needs||[]).every(mastered)).map(t=>t.id);
+    const review=ALL.filter(t=>topics_[t.id]&&topics_[t.id].статус==='due')
+      .sort((a,b)=>topics_[a.id].dueDate-topics_[b.id].dueDate).map(t=>t.id);
+    const difficulties=ALL.filter(t=>topics_[t.id]&&topics_[t.id].статус==='stuck').map(t=>t.id);
+    return {темы: topics_,front,review,трудности: difficulties};
   }
 
   /* Что мешает теме: предпосылки (с их предпосылками) с низким освоением,
      ближние первыми. Освоенную предпосылку не раскрываем дальше: если
      «Динамика» в порядке, в «Одномерное движение» за ней лезть незачем. */
-  function блокеры(сост,ALL,тема){
-    const out=[], видели=new Set([тема]);
-    let волна=[{id:тема,шаг:0}];
-    while(волна.length){
-      const след=[];
-      for(const {id,шаг} of волна){
-        const t=темаПо(ALL,id); if(!t) continue;
+  function blockers(stateOf,ALL,topic_){
+    const out=[], seen=new Set([topic_]);
+    let wave=[{id:topic_,step_:0}];
+    while(wave.length){
+      const traceOf=[];
+      for(const {id,step_} of wave){
+        const t=topicBy(ALL,id); if(!t) continue;
         for(const n of t.needs||[]){
-          if(видели.has(n)) continue; видели.add(n);
-          const x=сост.темы[n]; if(!x) continue;
+          if(seen.has(n)) continue; seen.add(n);
+          const x=stateOf.темы[n]; if(!x) continue;
           if(x.статус==='done') continue;
-          out.push({id:n,шаг:шаг+1,освоение:x.освоение,статус:x.статус});
-          след.push({id:n,шаг:шаг+1});
+          out.push({id:n,step_:step_+1,mastery:x.mastery,статус:x.статус});
+          traceOf.push({id:n,step_:step_+1});
         }
       }
-      волна=след;
+      wave=traceOf;
     }
-    return out.sort((a,b)=>a.шаг-b.шаг||a.освоение-b.освоение);
+    return out.sort((a,b)=>a.step_-b.step_||a.mastery-b.mastery);
   }
 
   /* навыки с недавними ошибками — кандидаты на ремонт */
-  function навыкиКРемонту(ж,now){
-    ж=починить(ж); now=now||Date.now();
+  function skillsToFix(log,now){
+    log=repair(log); now=now||Date.now();
     const out=[];
-    for(const н in ж.навыки){
-      if(!НАВЫКИ[н]) continue;
-      const р=ж.тренажёр[н];
-      const после=р&&р.починен?р.починен:0;
-      const свежие=ж.навыки[н].filter(t=>now-t<21*ДЕНЬ&&t>после);
-      if(свежие.length) out.push({навык:н,ошибок:свежие.length,последняя:Math.max.apply(null,свежие)});
+    for(const n in log.skillsOf){
+      if(!SKILLS[n]) continue;
+      const r=log.trainer[n];
+      const after=r&&r.repaired?r.repaired:0;
+      const freshOnes=log.skillsOf[n].filter(t=>now-t<21*DAY&&t>after);
+      if(freshOnes.length) out.push({skillOf:n,errorCount:freshOnes.length,lastOf:Math.max.apply(null,freshOnes)});
     }
-    return out.sort((a,b)=>b.ошибок-a.ошибок||b.последняя-a.последняя);
+    return out.sort((a,b)=>b.errorCount-a.errorCount||b.lastOf-a.lastOf);
   }
 
   /* ---------------- диагностика ----------------
@@ -189,16 +189,16 @@ const УЧ=(function(){
      вместе покрывать граф: провал в «Динамике» при успехе в «Двумерном
      движении» уже говорит, где дыра. Из каждой — задача второго уровня
      (если нет — первого или третьего) со случайной симуляцией темы. */
-  const ТЕМЫ_ДИАГНОСТИКИ=['mech.1d','mech.2d','mech.dyn','mech.energy','mech.osc',
+  const DIAG_TOPICS=['mech.1d','mech.2d','mech.dyn','mech.energy','mech.osc',
     'th.kinetic','th.thermo','el.statics','el.current','em.induction','op.optics','q.wave'];
-  function выбратьДиагностику(ALL,SIMS,rnd){
+  function chooseDiagnostic(ALL,SIMS,rnd){
     const out=[];
-    for(const id of ТЕМЫ_ДИАГНОСТИКИ){
-      const t=темаПо(ALL,id); if(!t) continue;
-      const годные=ур=>(t.problems||[]).map((pr,i)=>({pr,i})).filter(x=>x.pr.level===ур&&x.pr.sim&&SIMS[x.pr.sim]);
-      let пул=годные(2); if(!пул.length) пул=годные(1); if(!пул.length) пул=годные(3);
-      if(!пул.length) continue;
-      const x=пул[Math.floor(rnd()*пул.length)];
+    for(const id of DIAG_TOPICS){
+      const t=topicBy(ALL,id); if(!t) continue;
+      const valid=lvl=>(t.problems||[]).map((pr,i)=>({pr,i})).filter(x=>x.pr.level===lvl&&x.pr.sim&&SIMS[x.pr.sim]);
+      let pool=valid(2); if(!pool.length) pool=valid(1); if(!pool.length) pool=valid(3);
+      if(!pool.length) continue;
+      const x=pool[Math.floor(rnd()*pool.length)];
       out.push({тема:id,i:x.i});
     }
     return out;
@@ -206,15 +206,15 @@ const УЧ=(function(){
   /* итог диагностики: с чего начать. Провалы и пропуски упорядочены по
      курсу; первым советуем тот, у которого нет проваленных предпосылок —
      его и можно чинить прямо сейчас. */
-  function советДиагностики(итоги,ALL){
-    const плохо=ALL.filter(t=>итоги[t.id]&&итоги[t.id]!=='ok').map(t=>t.id);
-    if(!плохо.length) return {начать:null,потом:[]};
-    const предки=id=>{ const s=new Set(), стек=[id];
-      while(стек.length){ const t=темаПо(ALL,стек.pop()); if(!t) continue;
-        for(const n of t.needs||[]) if(!s.has(n)){ s.add(n); стек.push(n); } }
+  function diagnosticAdvice(results,ALL){
+    const badly=ALL.filter(t=>results[t.id]&&results[t.id]!=='ok').map(t=>t.id);
+    if(!badly.length) return {begin_:null,later_:[]};
+    const ancestors=id=>{ const s=new Set(), stack=[id];
+      while(stack.length){ const t=topicBy(ALL,stack.pop()); if(!t) continue;
+        for(const n of t.needs||[]) if(!s.has(n)){ s.add(n); stack.push(n); } }
       return s; };
-    const корни=плохо.filter(id=>{ const п=предки(id); return !плохо.some(x=>x!==id&&п.has(x)); });
-    return {начать:корни[0]||плохо[0], потом:плохо.filter(x=>x!==(корни[0]||плохо[0]))};
+    const roots=badly.filter(id=>{ const p=ancestors(id); return !badly.some(x=>x!==id&&p.has(x)); });
+    return {begin_:roots[0]||badly[0], later_:badly.filter(x=>x!==(roots[0]||badly[0]))};
   }
 
   /* ---------------- веер ошибок ----------------
@@ -223,86 +223,86 @@ const УЧ=(function(){
      задачи), ед(u) → {k, си} — множитель к СИ и имя единицы СИ (из
      вычислителя), или null. Возвращает совпавшие промахи, самые конкретные
      первыми. */
-  const ДОПУСК=0.015;
-  function близко(a,b){ return isFinite(a)&&isFinite(b)&&Math.abs(a-b)<=Math.max(Math.abs(b)*ДОПУСК,1e-12); }
-  function читаемые(pr,params){
+  const TOLERANCE=0.015;
+  function near(a,b){ return isFinite(a)&&isFinite(b)&&Math.abs(a-b)<=Math.max(Math.abs(b)*TOLERANCE,1e-12); }
+  function readable(pr,params){
     const used=[];
     try{ pr.answer(new Proxy(Object.assign({},params),{get(t,k){ if(typeof k==='string'&&used.indexOf(k)<0) used.push(k); return t[k]; }})); }catch(_){}
     return used;
   }
-  function веерОшибок(pr,params,def,дано,ед){
-    let верно; try{ верно=pr.answer(params); }catch(_){ return []; }
-    if(!isFinite(верно)||!isFinite(дано)) return [];
-    if(близко(дано,верно)) return [];
-    const кандидаты=[];
-    const пробуй=(изм,вид,навык,текст)=>{
-      let v; try{ v=pr.answer(Object.assign({},params,изм)); }catch(_){ return; }
-      if(!isFinite(v)||близко(v,верно)) return;      // промах, не меняющий ответа, ничего не объясняет
-      кандидаты.push({v,вид,навык,текст,класс:0});
+  function slipFan(pr,params,def,given,unitOf_){
+    let correct; try{ correct=pr.answer(params); }catch(_){ return []; }
+    if(!isFinite(correct)||!isFinite(given)) return [];
+    if(near(given,correct)) return [];
+    const candidates=[];
+    const tryIt=(measOf,viewKind,skillOf,text_2)=>{
+      let v; try{ v=pr.answer(Object.assign({},params,measOf)); }catch(_){ return; }
+      if(!isFinite(v)||near(v,correct)) return;      // промах, не меняющий ответа, ничего не объясняет
+      candidates.push({v,viewKind,skillOf,текст: text_2,класс:0});
     };
-    const поля={};
-    for(const q of (def&&def.params)||[]) if(q.key) поля[q.key]=q;
-    const ключи=читаемые(pr,params).filter(k=>поля[k]);
-    const имя=q=>'«'+String(q.label).replace(/<[^>]+>/g,'')+'»';
-    for(const k of ключи){
-      const q=поля[k], v=params[k];
+    const fields={};
+    for(const q of (def&&def.params)||[]) if(q.key) fields[q.key]=q;
+    const keysOf=readable(pr,params).filter(k=>fields[k]);
+    const name_=q=>'«'+String(q.label).replace(/<[^>]+>/g,'')+'»';
+    for(const k of keysOf){
+      const q=fields[k], v=params[k];
       if(typeof v==='boolean'){
-        пробуй({[k]:!v},'модель','модель', v?`не учтено ${имя(q)} — модель решена без этого`:`учтено лишнее: ${имя(q)} в этой задаче выключено`);
+        tryIt({[k]:!v},'модель','модель', v?`не учтено ${name_(q)} — модель решена без этого`:`учтено лишнее: ${name_(q)} в этой задаче выключено`);
         continue;
       }
       if(typeof v!=='number'||q.type==='select') continue;
       if(q.unit==='°'){
-        if(v!==45) пробуй({[k]:90-v},'sin-cos','sin-cos',`перепутаны sin и cos: угол ${имя(q)} отсчитан не от той оси`);
-        пробуй({[k]:v*180/Math.PI},'радианы','радианы','калькулятор считал в радианах, а угол задан в градусах');
+        if(v!==45) tryIt({[k]:90-v},'sin-cos','sin-cos',`перепутаны sin и cos: угол ${name_(q)} отсчитан не от той оси`);
+        tryIt({[k]:v*180/Math.PI},'радианы','радианы','калькулятор считал в радианах, а угол задан в градусах');
         continue;
       }
       if(/^(mu|μ|mus|mud|mu\d|k_?fr|fric)/i.test(k)||/трени|μ/.test(q.label)){
-        if(v>0) пробуй({[k]:0},'трение','силы','забыто трение: ответ совпадает с расчётом без него');
+        if(v>0) tryIt({[k]:0},'трение','силы','забыто трение: ответ совпадает с расчётом без него');
       }
-      if(q.unit&&ед){
-        const e=ед(q.unit);
+      if(q.unit&&unitOf_){
+        const e=unitOf_(q.unit);
         if(e&&e.k&&isFinite(e.k)&&Math.abs(e.k-1)>1e-9&&!/°|°C/.test(q.unit)){
-          const чис=x=>String(+(+x).toPrecision(4)).replace('.',',');
-          const множ=/^×\s*(10\S*)/.exec(q.unit);
-          пробуй({[k]:v/e.k},'единицы','единицы',
-            q.unit==='%'?`${имя(q)}: проценты подставлены без перевода в доли (${чис(v)} вместо ${чис(v/100)})`
-            :множ?`${имя(q)}: забыт множитель ×${множ[1]} — подставлено просто ${чис(v)}`
-                 :`${имя(q)} не переведено в СИ: ${чис(v)} ${q.unit} подставлено как ${чис(v)} ${e.си||'в единицах СИ'}`);
+          const num_=x=>String(+(+x).toPrecision(4)).replace('.',',');
+          const mult=/^×\s*(10\S*)/.exec(q.unit);
+          tryIt({[k]:v/e.k},'единицы','единицы',
+            q.unit==='%'?`${name_(q)}: проценты подставлены без перевода в доли (${num_(v)} вместо ${num_(v/100)})`
+            :mult?`${name_(q)}: забыт множитель ×${mult[1]} — подставлено просто ${num_(v)}`
+                 :`${name_(q)} не переведено в СИ: ${num_(v)} ${q.unit} подставлено как ${num_(v)} ${e.siOf||'в единицах СИ'}`);
         }
       }
     }
     /* перепутанные величины одной единицы: m₁ и m₂, x₀ и x. Если задача
        читает обе — меняем местами; если одну — «взято одно вместо другого» */
-    const числовые=Object.keys(поля).filter(k=>typeof params[k]==='number'&&поля[k].unit&&поля[k].unit!=='°'&&поля[k].type!=='select');
-    for(const a of ключи){
-      const qa=поля[a]; if(числовые.indexOf(a)<0) continue;
-      for(const b of числовые){
-        if(b===a||поля[b].unit!==qa.unit||params[a]===params[b]) continue;
-        const qb=поля[b];
-        if(ключи.indexOf(b)>=0){ if(a<b) пробуй({[a]:params[b],[b]:params[a]},'перепутаны','обозначения',`перепутаны ${имя(qa)} и ${имя(qb)}`); }
-        else пробуй({[a]:params[b]},'перепутаны','обозначения',`взято ${имя(qb)} вместо ${имя(qa)}`);
+    const numeric=Object.keys(fields).filter(k=>typeof params[k]==='number'&&fields[k].unit&&fields[k].unit!=='°'&&fields[k].type!=='select');
+    for(const a of keysOf){
+      const qa=fields[a]; if(numeric.indexOf(a)<0) continue;
+      for(const b of numeric){
+        if(b===a||fields[b].unit!==qa.unit||params[a]===params[b]) continue;
+        const qb=fields[b];
+        if(keysOf.indexOf(b)>=0){ if(a<b) tryIt({[a]:params[b],[b]:params[a]},'перепутаны','обозначения',`перепутаны ${name_(qa)} и ${name_(qb)}`); }
+        else tryIt({[a]:params[b]},'перепутаны','обозначения',`взято ${name_(qb)} вместо ${name_(qa)}`);
       }
     }
     // преобразования самого ответа
-    const класс=1;
-    const добавь=(v,вид,навык,текст)=>{ if(isFinite(v)&&!близко(v,верно)) кандидаты.push({v,вид,навык,текст,класс}); };
-    добавь(-верно,'знак','знак','знак другой: проекция взята не на ту сторону оси');
-    for(const [k,имяП] of [[3,'кило- или милли-'],[-3,'кило- или милли-'],[6,'мега- или микро-'],[-6,'мега- или микро-'],
+    const cls=1;
+    const addItem=(v,viewKind,skillOf,text_2)=>{ if(isFinite(v)&&!near(v,correct)) candidates.push({v,viewKind,skillOf,текст: text_2,класс: cls}); };
+    addItem(-correct,'знак','знак','знак другой: проекция взята не на ту сторону оси');
+    for(const [k,paramName] of [[3,'кило- или милли-'],[-3,'кило- или милли-'],[6,'мега- или микро-'],[-6,'мега- или микро-'],
                             [2,'санти- (или квадрат сантиметра)'],[-2,'санти- (или квадрат сантиметра)'],[9,'гига- или нано-'],[-9,'гига- или нано-'],[1,'одна десятичная приставка'],[-1,'одна десятичная приставка']])
-      добавь(верно*Math.pow(10,k),'порядок','единицы',`ответ в ${Math.pow(10,Math.abs(k)).toLocaleString('ru-RU')} раз ${k>0?'больше':'меньше'} — потеряна приставка: ${имяП}`);
-    for(const [м,текст] of [[2,'вдвое больше — лишний множитель 2'],[0.5,'вдвое меньше — потерян множитель 2 (например, ½ в mv²/2 или в at²/2)'],
+      addItem(correct*Math.pow(10,k),'порядок','единицы',`ответ в ${Math.pow(10,Math.abs(k)).toLocaleString('ru-RU')} раз ${k>0?'больше':'меньше'} — потеряна приставка: ${paramName}`);
+    for(const [m,text_] of [[2,'вдвое больше — лишний множитель 2'],[0.5,'вдвое меньше — потерян множитель 2 (например, ½ в mv²/2 или в at²/2)'],
                             [4,'вчетверо больше'],[0.25,'вчетверо меньше'],[Math.PI,'в π раз больше'],[1/Math.PI,'в π раз меньше'],
                             [2*Math.PI,'в 2π раз больше — спутаны ω и частота ν'],[1/(2*Math.PI),'в 2π раз меньше — спутаны ω и частота ν']])
-      добавь(верно*м,'множитель','формула',текст);
-    добавь(верно*10/9.8,'g','константы','взято g = 10 м/с² вместо 9,8');
-    добавь(верно*9.8/10,'g','константы','g округлено вниз: взято 9,8 там, где задача на 10');
-    if(верно>0){ добавь(верно*верно,'степень','степени','ответ — квадрат верного: лишняя степень'); добавь(Math.sqrt(верно),'степень','степени','ответ — корень из верного: потеряна степень'); }
-    const совпали=кандидаты.filter(c=>близко(дано,c.v));
+      addItem(correct*m,'множитель','формула',text_);
+    addItem(correct*10/9.8,'g','константы','взято g = 10 м/с² вместо 9,8');
+    addItem(correct*9.8/10,'g','константы','g округлено вниз: взято 9,8 там, где задача на 10');
+    if(correct>0){ addItem(correct*correct,'степень','степени','ответ — квадрат верного: лишняя степень'); addItem(Math.sqrt(correct),'степень','степени','ответ — корень из верного: потеряна степень'); }
+    const coincided=candidates.filter(c=>near(given,c.v));
     // одинаковые тексты не повторяем; конкретные (из параметров) — первыми
     const seen=new Set(), out=[];
-    for(const c of совпали.sort((a,b)=>a.класс-b.класс)){
+    for(const c of coincided.sort((a,b)=>a.класс-b.класс)){
       if(seen.has(c.текст)) continue; seen.add(c.текст);
-      out.push({вид:c.вид,навык:c.навык,текст:c.текст});
+      out.push({viewKind:c.viewKind,skillOf:c.skillOf,текст:c.текст});
     }
     return out.slice(0,2);
   }
@@ -312,99 +312,99 @@ const УЧ=(function(){
      упражнений. Генератор получает датчик случайных чисел и (для единиц)
      вычислитель; возвращает {вопрос, ответ (число), единица, пояснение}. */
   const r2=x=>Math.round(x*100)/100;
-  const выбор=(rnd,a)=>a[Math.floor(rnd()*a.length)];
-  const число=(v,зн)=>{ const s=(+v.toFixed(зн===undefined?2:зн)).toString(); return s.replace('.',','); };
-  const НАВЫКИ={
-    'sin-cos':{имя:'Проекции: sin или cos',приём:'проекция',
-      суть:`Составляющая вектора вдоль оси — это катет. Прилежащий к углу катет берёт cos, противолежащий — sin.
+  const choice=(rnd,a)=>a[Math.floor(rnd()*a.length)];
+  const num=(v,sign)=>{ const s=(+v.toFixed(sign===undefined?2:sign)).toString(); return s.replace('.',','); };
+  const SKILLS={
+    'sin-cos':{name_:'Проекции: sin или cos',technique:'проекция',
+      gist:`Составляющая вектора вдоль оси — это катет. Прилежащий к углу катет берёт cos, противолежащий — sin.
             Проверка без формул: при угле 0° вектор целиком лежит вдоль оси, отсчёта угла — значит, там cos (cos 0 = 1).`,
-      правило:'Нарисуйте угол на чертеже и спросите: при 0° эта проекция равна всему вектору или нулю?',
-      упр(rnd){
-        const F=выбор(rnd,[10,12,20,25,40,50,80]), a=выбор(rnd,[20,25,30,35,40,50,55,60,70]);
+      ruleOf:'Нарисуйте угол на чертеже и спросите: при 0° эта проекция равна всему вектору или нулю?',
+      exercise_(rnd){
+        const F=choice(rnd,[10,12,20,25,40,50,80]), a=choice(rnd,[20,25,30,35,40,50,55,60,70]);
         if(rnd()<0.5) return {вопрос:`Сила ${F} Н направлена под углом ${a}° к горизонту. Найдите её горизонтальную составляющую.`,
-          ответ:F*Math.cos(a*Math.PI/180),единица:'Н',пояснение:`Fₓ = F·cos ${a}° — угол отсчитан от горизонтали, горизонталь ему прилежит.`};
+          ответ:F*Math.cos(a*Math.PI/180),unitOf:'Н',explanation:`Fₓ = F·cos ${a}° — угол отсчитан от горизонтали, горизонталь ему прилежит.`};
         return {вопрос:`Брусок массой 2 кг лежит на наклонной плоскости с углом ${a}°. Чему равна составляющая силы тяжести вдоль плоскости (g = 9,8 м/с²)?`,
-          ответ:2*9.8*Math.sin(a*Math.PI/180),единица:'Н',пояснение:`mg·sin α: при α = 0 плоскость горизонтальна и скатывающей силы нет, значит — sin.`};
+          ответ:2*9.8*Math.sin(a*Math.PI/180),unitOf:'Н',explanation:`mg·sin α: при α = 0 плоскость горизонтальна и скатывающей силы нет, значит — sin.`};
       }},
-    'радианы':{имя:'Градусы и радианы',приём:'фаза',
-      суть:`Тригонометрические функции калькулятора ждут угол в радианах, если его не переключить. sin 30 в радианах равен −0,988, а не 0,5.
+    'радианы':{name_:'Градусы и радианы',technique:'фаза',
+      gist:`Тригонометрические функции калькулятора ждут угол в радианах, если его не переключить. sin 30 в радианах равен −0,988, а не 0,5.
             Угловая скорость, фаза колебаний ωt — всегда радианы; угол броска в условии — обычно градусы.`,
-      правило:'Проверьте калькулятор на sin 30: должно выйти 0,5. В формулах с ωt угол — в радианах: 180° = π.',
-      упр(rnd){
+      ruleOf:'Проверьте калькулятор на sin 30: должно выйти 0,5. В формулах с ωt угол — в радианах: 180° = π.',
+      exercise_(rnd){
         const k=Math.floor(rnd()*3);
-        if(k===0){ const a=выбор(rnd,[15,20,36,45,60,72,120,135,150,210,270]);
-          return {вопрос:`Переведите ${a}° в радианы.`,ответ:a*Math.PI/180,единица:'рад',пояснение:`φ = ${a}° · π / 180°.`}; }
-        if(k===1){ const f=выбор(rnd,[0.5,1.2,2,2.5,3]);
-          return {вопрос:`Переведите ${число(f)} рад в градусы.`,ответ:f*180/Math.PI,единица:'°',пояснение:`φ = ${число(f)} · 180° / π.`}; }
-        const a=выбор(rnd,[10,25,40,50,65,80]);
-        return {вопрос:`Вычислите sin ${a}° (угол в градусах).`,ответ:Math.sin(a*Math.PI/180),единица:'',пояснение:`Если калькулятор дал ${число(Math.sin(a),3)} — он в режиме радиан.`};
+        if(k===0){ const a=choice(rnd,[15,20,36,45,60,72,120,135,150,210,270]);
+          return {вопрос:`Переведите ${a}° в радианы.`,ответ:a*Math.PI/180,unitOf:'рад',explanation:`φ = ${a}° · π / 180°.`}; }
+        if(k===1){ const f=choice(rnd,[0.5,1.2,2,2.5,3]);
+          return {вопрос:`Переведите ${num(f)} рад в градусы.`,ответ:f*180/Math.PI,unitOf:'°',explanation:`φ = ${num(f)} · 180° / π.`}; }
+        const a=choice(rnd,[10,25,40,50,65,80]);
+        return {вопрос:`Вычислите sin ${a}° (угол в градусах).`,ответ:Math.sin(a*Math.PI/180),unitOf:'',explanation:`Если калькулятор дал ${num(Math.sin(a),3)} — он в режиме радиан.`};
       }},
-    'единицы':{имя:'Перевод единиц и приставки',приём:'обозначение',
-      суть:`Формулы курса написаны в СИ: метры, килограммы, секунды. Сантиметры, граммы, километры в час и проценты
+    'unitsOf':{name_:'Перевод единиц и приставки',technique:'обозначение',
+      gist:`Формулы курса написаны в СИ: метры, килограммы, секунды. Сантиметры, граммы, километры в час и проценты
             нужно перевести до подстановки — иначе ответ уедет в 10, 100 или 1000 раз.`,
-      правило:'Перед подстановкой перепишите каждое «дано» в СИ. Приставки: к = 10³, м = 10⁻³, мк = 10⁻⁶, н = 10⁻⁹, с (санти) = 10⁻².',
-      упр(rnd,ВЫЧ){
-        const набор=[['км/ч','м/с',[18,36,54,72,90,108]],['см','м',[3,12,45,80,250]],['г','кг',[5,40,250,800]],
+      ruleOf:'Перед подстановкой перепишите каждое «дано» в СИ. Приставки: к = 10³, м = 10⁻³, мк = 10⁻⁶, н = 10⁻⁹, с (санти) = 10⁻².',
+      exercise_(rnd,CALC){
+        const preset=[['км/ч','м/с',[18,36,54,72,90,108]],['см','м',[3,12,45,80,250]],['г','кг',[5,40,250,800]],
           ['мм','м',[2,15,70,400]],['кПа','Па',[2,12,101]],['мкФ','Ф',[2,10,47]],['нм','м',[400,550,650]],
           ['г/см³','кг/м³',[0.9,1.2,2.7,7.8]],['см²','м²',[4,25,150]],['мА','А',[20,150,500]],['эВ','Дж',[1,5,13.6]],
           ['мин','с',[2,5,15]],['л','м³',[1,5,20]]];
-        const [из,в,вар]=выбор(rnd,набор), v=выбор(rnd,вар);
-        let ответ=NaN;
-        try{ if(ВЫЧ) ответ=ВЫЧ.считать(String(v).replace('.',',')+' '+из).siv/ВЫЧ.считать('1 '+в).siv; }catch(_){}
-        return {вопрос:`Переведите ${число(v)} ${из} в ${в}.`,ответ,единица:в,пояснение:`Замените приставку её множителем и сократите.`};
+        const [from,v2,variant]=choice(rnd,preset), v=choice(rnd,variant);
+        let answer=NaN;
+        try{ if(CALC) answer=CALC.countUp(String(v).replace('.',',')+' '+from).siv/CALC.countUp('1 '+v2).siv; }catch(_){}
+        return {вопрос:`Переведите ${num(v)} ${from} в ${v2}.`,ответ: answer,unitOf:v2,explanation:`Замените приставку её множителем и сократите.`};
       }},
-    'знак':{имя:'Знаки и направления осей',приём:'проекция',
-      суть:`Проекция вектора положительна, если он смотрит по оси, и отрицательна, если против. Знак появляется из выбора оси,
+    'signOf':{name_:'Знаки и направления осей',technique:'проекция',
+      gist:`Проекция вектора положительна, если он смотрит по оси, и отрицательна, если против. Знак появляется из выбора оси,
             а не из «замедляется ли тело»: при броске вверх с осью вверх ускорение −9,8 м/с² и на подъёме, и на спуске.`,
-      правило:'Нарисуйте ось со стрелкой до того, как писать формулы. Каждую проекцию сверяйте со стрелкой.',
-      упр(rnd){
+      ruleOf:'Нарисуйте ось со стрелкой до того, как писать формулы. Каждую проекцию сверяйте со стрелкой.',
+      exercise_(rnd){
         const k=Math.floor(rnd()*3);
-        if(k===0){ const v=выбор(rnd,[2,3,5,8]); return {вопрос:`Тело движется влево со скоростью ${v} м/с. Ось x направлена вправо. Чему равна проекция скорости vₓ?`,ответ:-v,единица:'м/с',пояснение:'Против оси — минус.'}; }
-        if(k===1) return {вопрос:'Камень брошен вертикально вверх, ось y направлена вверх. Чему равна проекция ускорения на подъёме (g = 9,8 м/с²)?',ответ:-9.8,единица:'м/с²',пояснение:'Ускорение свободного падения смотрит вниз всегда — и на подъёме тоже.'};
-        const v=выбор(rnd,[4,6,10]), t=выбор(rnd,[1,2]);
-        return {вопрос:`Тело брошено вверх со скоростью ${v} м/с (ось вверх, g = 9,8 м/с²). Какова проекция скорости через ${t} с?`,ответ:v-9.8*t,единица:'м/с',пояснение:'vᵧ = v₀ − gt; отрицательное значение — тело уже летит вниз.'};
+        if(k===0){ const v=choice(rnd,[2,3,5,8]); return {вопрос:`Тело движется влево со скоростью ${v} м/с. Ось x направлена вправо. Чему равна проекция скорости vₓ?`,ответ:-v,unitOf:'м/с',explanation:'Против оси — минус.'}; }
+        if(k===1) return {вопрос:'Камень брошен вертикально вверх, ось y направлена вверх. Чему равна проекция ускорения на подъёме (g = 9,8 м/с²)?',ответ:-9.8,unitOf:'м/с²',explanation:'Ускорение свободного падения смотрит вниз всегда — и на подъёме тоже.'};
+        const v=choice(rnd,[4,6,10]), t=choice(rnd,[1,2]);
+        return {вопрос:`Тело брошено вверх со скоростью ${v} м/с (ось вверх, g = 9,8 м/с²). Какова проекция скорости через ${t} с?`,ответ:v-9.8*t,unitOf:'м/с',explanation:'vᵧ = v₀ − gt; отрицательное значение — тело уже летит вниз.'};
       }},
-    'формула':{имя:'Числовые множители в формулах',приём:'подстановка',
-      суть:`Самые частые потери — ½ в mv²/2 и at²/2, 2π между ω и ν, двойка в 2v₀sin α/g. Множитель не видно в размерности,
+    'formula':{name_:'Числовые множители в формулах',technique:'подстановка',
+      gist:`Самые частые потери — ½ в mv²/2 и at²/2, 2π между ω и ν, двойка в 2v₀sin α/g. Множитель не видно в размерности,
             поэтому проверка единиц его не ловит.`,
-      правило:'Проверьте формулу на предельном случае или знакомом числе: у маятника длиной 1 м период около 2 с.',
-      упр(rnd){
+      ruleOf:'Проверьте формулу на предельном случае или знакомом числе: у маятника длиной 1 м период около 2 с.',
+      exercise_(rnd){
         const k=Math.floor(rnd()*3);
-        if(k===0){ const m=выбор(rnd,[2,3,5,10]), v=выбор(rnd,[2,4,6,10]); return {вопрос:`Тело массой ${m} кг движется со скоростью ${v} м/с. Найдите кинетическую энергию.`,ответ:m*v*v/2,единица:'Дж',пояснение:'E = mv²/2 — половинка обязательна.'}; }
-        if(k===1){ const f=выбор(rnd,[0.5,2,5,50]); return {вопрос:`Частота колебаний ${число(f)} Гц. Найдите циклическую частоту ω.`,ответ:2*Math.PI*f,единица:'рад/с',пояснение:'ω = 2πν.'}; }
-        const a=выбор(rnd,[2,3,4]), t=выбор(rnd,[2,3,5]); return {вопрос:`Тело трогается с места с ускорением ${a} м/с². Какой путь оно пройдёт за ${t} с?`,ответ:a*t*t/2,единица:'м',пояснение:'s = at²/2.'};
+        if(k===0){ const m=choice(rnd,[2,3,5,10]), v=choice(rnd,[2,4,6,10]); return {вопрос:`Тело массой ${m} кг движется со скоростью ${v} м/с. Найдите кинетическую энергию.`,ответ:m*v*v/2,unitOf:'Дж',explanation:'E = mv²/2 — половинка обязательна.'}; }
+        if(k===1){ const f=choice(rnd,[0.5,2,5,50]); return {вопрос:`Частота колебаний ${num(f)} Гц. Найдите циклическую частоту ω.`,ответ:2*Math.PI*f,unitOf:'рад/с',explanation:'ω = 2πν.'}; }
+        const a=choice(rnd,[2,3,4]), t=choice(rnd,[2,3,5]); return {вопрос:`Тело трогается с места с ускорением ${a} м/с². Какой путь оно пройдёт за ${t} с?`,ответ:a*t*t/2,unitOf:'м',explanation:'s = at²/2.'};
       }},
-    'степени':{имя:'Степени и корни',приём:'степени',
-      суть:`Сила тяготения и кулоновская сила убывают как 1/r²; энергия растёт как v²; период маятника — как √L.
+    'степени':{name_:'Степени и корни',technique:'степени',
+      gist:`Сила тяготения и кулоновская сила убывают как 1/r²; энергия растёт как v²; период маятника — как √L.
             Потерянная или лишняя степень меняет не только число, но и размерность.`,
-      правило:'Спросите себя: во сколько раз изменится ответ, если удвоить эту величину? 2, 4 или √2?',
-      упр(rnd){
-        const k=выбор(rnd,[2,3,4]);
-        if(rnd()<0.5) return {вопрос:`Расстояние между зарядами увеличили в ${k} раза. Во сколько раз уменьшилась сила Кулона?`,ответ:k*k,единица:'',пояснение:'F ∝ 1/r² — в k² раз.'};
-        return {вопрос:`Длину нити маятника увеличили в ${k*k} раз. Во сколько раз вырос период?`,ответ:k,единица:'',пояснение:'T ∝ √L.'};
+      ruleOf:'Спросите себя: во сколько раз изменится ответ, если удвоить эту величину? 2, 4 или √2?',
+      exercise_(rnd){
+        const k=choice(rnd,[2,3,4]);
+        if(rnd()<0.5) return {вопрос:`Расстояние между зарядами увеличили в ${k} раза. Во сколько раз уменьшилась сила Кулона?`,ответ:k*k,unitOf:'',explanation:'F ∝ 1/r² — в k² раз.'};
+        return {вопрос:`Длину нити маятника увеличили в ${k*k} раз. Во сколько раз вырос период?`,ответ:k,unitOf:'',explanation:'T ∝ √L.'};
       }},
-    'константы':{имя:'Постоянные: g и другие',приём:'оценка',
-      суть:'В задачах курса g = 9,8 м/с². Округление до 10 даёт ошибку 2 % — больше допуска проверки в 1,5 %.',
-      правило:'Берите постоянные из справочника курса (Настройки → Справочник → Постоянные).',
-      упр(rnd){ const h=выбор(rnd,[5,10,20,45]); return {вопрос:`С какой скоростью упадёт тело, брошенное без начальной скорости с высоты ${h} м (g = 9,8 м/с²)?`,ответ:Math.sqrt(2*9.8*h),единица:'м/с',пояснение:'v = √(2gh) — с g = 9,8, не 10.'}; }},
-    'обозначения':{имя:'Кто есть кто в условии',приём:'обозначение',
-      суть:'Перепутать m₁ и m₂ или x₀ и x — не ошибка физики, а чтения. Её не видно ни в размерности, ни в порядке ответа.',
-      правило:'Выпишите «дано» столбиком с индексами из условия — и только потом подставляйте.',
-      упр:null},
-    'модель':{имя:'Что входит в модель',приём:'пренебречь',
-      суть:'Флажки симуляции — это части модели: трение, сопротивление воздуха, упругость удара. Ответ зависит от того, включены ли они.',
-      правило:'Перед решением проверьте, что учтено: посмотрите на флажки в параметрах симуляции.',
-      упр:null},
-    'силы':{имя:'Все силы на чертеже',приём:'физика',
-      суть:'Забытая сила — чаще всего трение или реакция опоры. Ответ «без трения» подозрительно красив: это повод перепроверить чертёж.',
-      правило:'Обойдите тело по кругу: что его касается (опора, нить, поверхность — трение), и что действует на расстоянии (тяжесть, поле).',
-      упр:null}
+    'константы':{name_:'Постоянные: g и другие',technique:'оценка',
+      gist:'В задачах курса g = 9,8 м/с². Округление до 10 даёт ошибку 2 % — больше допуска проверки в 1,5 %.',
+      ruleOf:'Берите постоянные из справочника курса (Настройки → Справочник → Постоянные).',
+      exercise_(rnd){ const h=choice(rnd,[5,10,20,45]); return {вопрос:`С какой скоростью упадёт тело, брошенное без начальной скорости с высоты ${h} м (g = 9,8 м/с²)?`,ответ:Math.sqrt(2*9.8*h),unitOf:'м/с',explanation:'v = √(2gh) — с g = 9,8, не 10.'}; }},
+    'обозначения':{name_:'Кто есть кто в условии',technique:'обозначение',
+      gist:'Перепутать m₁ и m₂ или x₀ и x — не ошибка физики, а чтения. Её не видно ни в размерности, ни в порядке ответа.',
+      ruleOf:'Выпишите «дано» столбиком с индексами из условия — и только потом подставляйте.',
+      exercise_:null},
+    'модель':{name_:'Что входит в модель',technique:'пренебречь',
+      gist:'Флажки симуляции — это части модели: трение, сопротивление воздуха, упругость удара. Ответ зависит от того, включены ли они.',
+      ruleOf:'Перед решением проверьте, что учтено: посмотрите на флажки в параметрах симуляции.',
+      exercise_:null},
+    'силы':{name_:'Все силы на чертеже',technique:'физика',
+      gist:'Забытая сила — чаще всего трение или реакция опоры. Ответ «без трения» подозрительно красив: это повод перепроверить чертёж.',
+      ruleOf:'Обойдите тело по кругу: что его касается (опора, нить, поверхность — трение), и что действует на расстоянии (тяжесть, поле).',
+      exercise_:null}
   };
 
   /* ---------------- от вопроса ----------------
      Вход для тех, кто пришёл не по программе, а с вопросом. Каждая
      строка ведёт в тему и симуляцию, где ответ можно увидеть руками. */
-  const ВОПРОСЫ=[
+  const QUESTIONS=[
     ['Движение','Почему пуля, пущенная горизонтально, и упавшая рядом падают одновременно?','mech.2d','proj2d'],
     ['Движение','Под каким углом бросать, чтобы улетело дальше всего?','mech.2d','proj2d'],
     ['Движение','Как переплыть реку, чтобы не снесло течением?','mech.2d','river'],
@@ -473,10 +473,10 @@ const УЧ=(function(){
     ['Ядро','Почему Солнце светит миллиарды лет?','q.nuclear','binding'],
     ['Ядро','Как по углероду узнают возраст находки?','q.nuclear','decay'],
     ['Ядро','Что будет, если вещество встретит антивещество?','q.particles','antimatter']
-  ].map(([раздел,вопрос,тема,sim])=>({раздел,вопрос,тема,sim}));
+  ].map(([sectionOf,question,topic_,sim])=>({sectionOf,вопрос: question,тема: topic_,sim}));
 
-  return {ДЕНЬ,ИНТЕРВАЛЫ,ПОРОГ,НАВЫКИ,ВОПРОСЫ,ТЕМЫ_ДИАГНОСТИКИ,
-    новыйЖурнал,починить,записатьПопытку,записатьВопрос,записатьТренажёр,
-    освоениеТемы,состояние,блокеры,навыкиКРемонту,
-    выбратьДиагностику,советДиагностики,веерОшибок,близко};
+  return {DAY,INTERVALS,THRESHOLD,SKILLS,QUESTIONS,DIAG_TOPICS,
+    newJournal,repair,recordAttempt,recordQuestion,recordDrill,
+    topicMastery,состояние: state_,blockers,skillsToFix,
+    chooseDiagnostic,diagnosticAdvice,slipFan,near};
 })();

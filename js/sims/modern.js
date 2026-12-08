@@ -17,10 +17,10 @@
        источника Ḣ = Γ·A/r²·e^(−μd).
    tracks — камера Вильсона в магнитном поле: радиус трека r = p/(qB),
        густота капель растёт к концу пробега как 1/β². */
-const МОД7={
+const MOD7={
   c:299792458, e:1.602176634e-19,
   /* генератор с зерном: опыт повторяется, а проверки воспроизводимы */
-  гсч(зерно){ let s=(зерно>>>0)||1; return ()=>{ s^=s<<13; s>>>=0; s^=s>>17; s^=s<<5; s>>>=0; return s/4294967296; }; }
+  rng(seedOf){ let s=(seedOf>>>0)||1; return ()=>{ s^=s<<13; s>>>=0; s^=s>>17; s^=s<<5; s>>>=0; return s/4294967296; }; }
 };
 
 Object.assign(SIMS,{
@@ -34,12 +34,12 @@ relforce:{
     {key:'E',label:'Напряжённость поля E',unit:'МВ/м',min:0.1,max:20,step:0.1,default:1},
     {key:'cls',label:'Показать классическую частицу (v = Ft/m)',type:'check',default:true}
   ],
-  M:{e:{m:9.1093837015e-31,mc2:0.51099895,имя:'электрон'},p:{m:1.67262192e-27,mc2:938.27208816,имя:'протон'}},
+  M:{e:{m:9.1093837015e-31,mc2:0.51099895,name_:'электрон'},p:{m:1.67262192e-27,mc2:938.27208816,name_:'протон'}},
   ч(p){ return this.M[p.part]||this.M.e; },
-  F(p){ return МОД7.e*p.E*1e6; },
-  τ(p){ return this.ч(p).m*МОД7.c/this.F(p); },                       // с: время, за которое Ft = mc
-  L0(p){ return this.ч(p).m*МОД7.c*МОД7.c/this.F(p); },                // м: путь, на котором работа = mc²
-  u(p,tn){ return this.F(p)*tn*1e-9/(this.ч(p).m*МОД7.c); },         // Ft/mc
+  F(p){ return MOD7.e*p.E*1e6; },
+  τ(p){ return this.ч(p).m*MOD7.c/this.F(p); },                       // с: время, за которое Ft = mc
+  L0(p){ return this.ч(p).m*MOD7.c*MOD7.c/this.F(p); },                // м: путь, на котором работа = mc²
+  u(p,tn){ return this.F(p)*tn*1e-9/(this.ч(p).m*MOD7.c); },         // Ft/mc
   γ(p,tn){ const u=this.u(p,tn); return Math.sqrt(1+u*u); },
   β(p,tn){ const u=this.u(p,tn); return u/Math.sqrt(1+u*u); },
   x(p,tn){ return this.L0(p)*(this.γ(p,tn)-1); },
@@ -47,9 +47,9 @@ relforce:{
   step(s,dt,p){ s.t+=dt*this.τ(p)*1e9/2;                              // две секунды сцены — одно τ
     if(this.x(p,s.t)>6*this.L0(p)&&!s.event){ s.event={type:'far',t:s.t}; s.__stop='Частица ушла за край: скорость почти c, а энергия всё растёт'; } },
   readouts(s,p){
-    const ч=this.ч(p), u=this.u(p,s.t), γ=this.γ(p,s.t);
-    return [['t',s.t,'нс'],['импульс p = Ft',u*ч.mc2,'МэВ/c'],['скорость v/c',this.β(p,s.t),''],['классическая оценка Ft/(mc)',u,''],
-      ['лоренц-фактор γ',γ,''],['кинетическая энергия K = (γ − 1)mc²',(γ-1)*ч.mc2,'МэВ'],['работа поля F·x',this.F(p)*this.x(p,s.t)/МОД7.e/1e6,'МэВ'],
+    const h=this.ч(p), u=this.u(p,s.t), γ=this.γ(p,s.t);
+    return [['t',s.t,'нс'],['импульс p = Ft',u*h.mc2,'МэВ/c'],['скорость v/c',this.β(p,s.t),''],['классическая оценка Ft/(mc)',u,''],
+      ['лоренц-фактор γ',γ,''],['кинетическая энергия K = (γ − 1)mc²',(γ-1)*h.mc2,'МэВ'],['работа поля F·x',this.F(p)*this.x(p,s.t)/MOD7.e/1e6,'МэВ'],
       ['пройденный путь x',this.x(p,s.t),'м']];
   },
   graphs:[
@@ -62,37 +62,37 @@ relforce:{
     {name:'Протон в том же поле: в 1836 раз медленнее разгон',values:{part:'p',E:1,cls:true}},
     {name:'Сильное поле ускорителя: 20 МВ/м',values:{part:'e',E:20,cls:true}}
   ],
-  пояснения(p,s){ const β=this.β(p,s?s.t:0);
-    return [[`импульс p = Ft растёт без предела, а скорость — нет: v = ${числоНаСцене(β,4)}c`,css('--ink-2'),true]]; },
-  fit(p,vp){ return fitСПояснением(vp,12,5.4,4.7,0.75,this.пояснения(p),32); },
+  explanations(p,s){ const β=this.β(p,s?s.t:0);
+    return [[`импульс p = Ft растёт без предела, а скорость — нет: v = ${numberOnScene(β,4)}c`,css('--ink-2'),true]]; },
+  fit(p,vp){ return fitWithCaption(vp,12,5.4,4.7,0.75,this.explanations(p),32); },
   /* Модель: три дорожки. По верхней бежит свет, по средней — частица, по
      нижней — «классическая» частица с v = Ft/m. Частица гонится за светом
      всё быстрее, но отстаёт от него навсегда — ровно на L₀ = mc²/F; классика
      обгоняет свет, чего не бывает. Внизу — спидометр до c. */
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger');
-    const строки=this.пояснения(p,s); v.занятьНиз(строки);
+    const linesOf=this.explanations(p,s); v.takeBottom(linesOf);
     const X0=-0.2, Wd=9.8, Lm=6, k=Wd/Lm, u=this.u(p,s.t), β=this.β(p,s.t);
-    const дорожка=(y,подп)=>{ ctx.strokeStyle=ink3; ctx.globalAlpha=.3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X0,y); ctx.lineTo(X0+Wd,y); ctx.stroke(); ctx.globalAlpha=1;
-      v.text(ctx,подп,X0,y+0.32,ink3,10,'left'); };
-    const бегун=(y,x,цв,хвост,полый)=>{ const xx=X0+Math.min(x,Lm*1.04)*k;
-      if(хвост>0){ ctx.strokeStyle=цв; ctx.globalAlpha=.3; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(Math.max(X0,xx-хвост),y); ctx.lineTo(xx,y); ctx.stroke(); ctx.globalAlpha=1; }
-      if(полый){ ctx.strokeStyle=цв; ctx.lineWidth=v.lw(1.8); ctx.setLineDash([v.lw(3),v.lw(2)]); ctx.beginPath(); ctx.arc(xx,y,v.lw(6),0,7); ctx.stroke(); ctx.setLineDash([]); }
-      else ВОЛНЫ7.искра(ctx,v,xx,y,4.5,цв); };
-    дорожка(2.9,'свет'); дорожка(1.9,'частица'); if(p.cls) дорожка(0.9,'классика');
-    бегун(2.9,u,meas,1.2,false);
-    бегун(1.9,this.x(p,s.t)/this.L0(p),acc,1.2*β,false);
-    if(p.cls) бегун(0.9,u*u/2,u>1?dang:ink2,Math.min(1.6,0.8*u),true);
+    const trackOf=(y,subOf)=>{ ctx.strokeStyle=ink3; ctx.globalAlpha=.3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X0,y); ctx.lineTo(X0+Wd,y); ctx.stroke(); ctx.globalAlpha=1;
+      v.text(ctx,subOf,X0,y+0.32,ink3,10,'left'); };
+    const runner=(y,x,colOf,tail,hollow)=>{ const xx=X0+Math.min(x,Lm*1.04)*k;
+      if(tail>0){ ctx.strokeStyle=colOf; ctx.globalAlpha=.3; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(Math.max(X0,xx-tail),y); ctx.lineTo(xx,y); ctx.stroke(); ctx.globalAlpha=1; }
+      if(hollow){ ctx.strokeStyle=colOf; ctx.lineWidth=v.lw(1.8); ctx.setLineDash([v.lw(3),v.lw(2)]); ctx.beginPath(); ctx.arc(xx,y,v.lw(6),0,7); ctx.stroke(); ctx.setLineDash([]); }
+      else WAVES7.spark(ctx,v,xx,y,4.5,colOf); };
+    trackOf(2.9,'свет'); trackOf(1.9,'частица'); if(p.cls) trackOf(0.9,'классика');
+    runner(2.9,u,meas,1.2,false);
+    runner(1.9,this.x(p,s.t)/this.L0(p),acc,1.2*β,false);
+    if(p.cls) runner(0.9,u*u/2,u>1?dang:ink2,Math.min(1.6,0.8*u),true);
     // спидометр 0…c; классика проскакивает за c
-    const yb=-0.35, xc=X0+Wd*0.8, ш=xc-X0;
+    const yb=-0.35, xc=X0+Wd*0.8, w=xc-X0;
     ctx.fillStyle=ink3; ctx.globalAlpha=.18; ctx.fillRect(X0,yb-0.16,Wd,0.32); ctx.globalAlpha=1;
-    ctx.fillStyle=acc; ctx.fillRect(X0,yb-0.16,ш*β,0.32);
+    ctx.fillStyle=acc; ctx.fillRect(X0,yb-0.16,w*β,0.32);
     ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(xc,yb-0.42); ctx.lineTo(xc,yb+0.42); ctx.stroke();
     v.text(ctx,'c',xc,yb+0.66,ink2,12,'center');
-    v.text(ctx,`v = ${числоНаСцене(β,4)}c`,X0+ш*β,yb-0.5,acc,11,'center');
-    if(p.cls){ const xu=X0+ш*Math.min(u,1.24); ctx.strokeStyle=u>1?dang:ink2; ctx.lineWidth=v.lw(2); ctx.setLineDash([v.lw(3),v.lw(2)]);
+    v.text(ctx,`v = ${numberOnScene(β,4)}c`,X0+w*β,yb-0.5,acc,11,'center');
+    if(p.cls){ const xu=X0+w*Math.min(u,1.24); ctx.strokeStyle=u>1?dang:ink2; ctx.lineWidth=v.lw(2); ctx.setLineDash([v.lw(3),v.lw(2)]);
       ctx.beginPath(); ctx.moveTo(xu,yb-0.25); ctx.lineTo(xu,yb+0.25); ctx.stroke(); ctx.setLineDash([]); }
-    v.пояснение(ctx,строки);
+    v.explanation(ctx,linesOf);
   }
 },
 
@@ -113,42 +113,42 @@ rutherford:{
   d(p){ return 2*(+p.Z)*this.ke2/p.K; },                               // фм
   b90(p){ return this.d(p)/2; },
   θ(p,b){ return 2*Math.atan(this.d(p)/(2*Math.abs(b))); },
-  ОКНО:900,                                                            // фм от ядра до края
-  init(p){ return {t:0,event:null,__stop:null,ч:[],бины:new Array(18).fill(0),всего:0,назад:0,след:0,г:МОД7.гсч(20240917),удары:[]}; },
+  WINDOW_:900,                                                            // фм от ядра до края
+  init(p){ return {t:0,event:null,__stop:null,ч:[],binsOf:new Array(18).fill(0),всего:0,backward:0,traceOf:0,г:MOD7.rng(20240917),hits_:[]}; },
   step(s,dt,p){
     s.t+=dt;
-    const V=520, d=this.d(p), W=this.ОКНО;
+    const V=520, d=this.d(p), W=this.WINDOW_;
     // новые частицы: прицельный параметр равномерно по площади круга b ≤ b_max
-    s.след+=dt*p.rate;
+    s.traceOf+=dt*p.rate;
     // на краю окна частица уже чуть заторможена полем: полная энергия — K, как у прилетевшей из бесконечности
     // и момент импульса тот же, что на бесконечности: y₀·v₀ = b·V — прицельный параметр задан «издалека»
-    while(s.след>=1){ s.след-=1; const b=p.bmax*Math.sqrt(s.г())*(s.г()<0.5?-1:1); s.ч.push(this.старт(b,V,d,W)); }
+    while(s.traceOf>=1){ s.traceOf-=1; const b=p.bmax*Math.sqrt(s.г())*(s.г()<0.5?-1:1); s.ч.push(this.старт(b,V,d,W)); }
     // ускорение a = V²·d/(2r²) от ядра (отталкивание); шаг — скоростной Верле с шагом по расстоянию
     const ax=(x,y)=>{ const r2=x*x+y*y, r=Math.sqrt(r2), a=V*V*d/(2*r2); return [a*x/r,a*y/r]; };
-    const шаг=(q,h)=>{ const [a1,b1]=ax(q.x,q.y); q.vx+=a1*h/2; q.vy+=b1*h/2; q.x+=q.vx*h; q.y+=q.vy*h;
+    const step_=(q,h)=>{ const [a1,b1]=ax(q.x,q.y); q.vx+=a1*h/2; q.vy+=b1*h/2; q.x+=q.vx*h; q.y+=q.vy*h;
       const [a2,b2]=ax(q.x,q.y); q.vx+=a2*h/2; q.vy+=b2*h/2; };
-    for(const q of s.ч){ if(!q.жив) continue;
-      let ост=dt;
-      while(ост>0){ const r=Math.hypot(q.x,q.y), h=Math.min(ост,0.04*Math.max(r,d*0.3)/V); шаг(q,h); ост-=h; }
+    for(const q of s.ч){ if(!q.isLive) continue;
+      let rest=dt;
+      while(rest>0){ const r=Math.hypot(q.x,q.y), h=Math.min(rest,0.04*Math.max(r,d*0.3)/V); step_(q,h); rest-=h; }
       const last=q.путь[q.путь.length-1]; if(Math.hypot(q.x-last[0],q.y-last[1])>8) q.путь.push([q.x,q.y]);
-      if(Math.hypot(q.x,q.y)>W*1.02&&q.x*q.vx+q.y*q.vy>0){ q.жив=false;            // вылетела из круга наружу
+      if(Math.hypot(q.x,q.y)>W*1.02&&q.x*q.vx+q.y*q.vy>0){ q.isLive=false;            // вылетела из круга наружу
         // счётчик стоит «на бесконечности»: невидимо доводим копию траектории до 60 окон
-        const к={x:q.x,y:q.y,vx:q.vx,vy:q.vy}; for(let i=0;i<4000&&Math.hypot(к.x,к.y)<60*W;i++) шаг(к,0.1*Math.hypot(к.x,к.y)/V);
-        const θ=Math.atan2(Math.abs(к.vy),к.vx); q.θ=θ; const i=Math.min(17,Math.floor(θ*180/Math.PI/10));
-        s.бины[i]++; s.всего++; if(θ>Math.PI/2) s.назад++; q.t=s.t;
-        if(s.удары){ s.удары.push({ψ:Math.atan2(к.vy,к.vx),t:s.t}); if(s.удары.length>500) s.удары.shift(); } } }
-    s.ч=s.ч.filter(q=>q.жив||s.t-q.t<1.2);
+        const k={x:q.x,y:q.y,vx:q.vx,vy:q.vy}; for(let i=0;i<4000&&Math.hypot(k.x,k.y)<60*W;i++) step_(k,0.1*Math.hypot(k.x,k.y)/V);
+        const θ=Math.atan2(Math.abs(k.vy),k.vx); q.θ=θ; const i=Math.min(17,Math.floor(θ*180/Math.PI/10));
+        s.binsOf[i]++; s.всего++; if(θ>Math.PI/2) s.backward++; q.t=s.t;
+        if(s.hits_){ s.hits_.push({ψ:Math.atan2(k.vy,k.vx),t:s.t}); if(s.hits_.length>500) s.hits_.shift(); } } }
+    s.ч=s.ч.filter(q=>q.isLive||s.t-q.t<1.2);
     if(s.ч.length>240) s.ч.splice(0,s.ч.length-240);
   },
   /* доля частиц с углом больше θ₀: (b(θ₀)/b_max)², b(θ₀) = (d/2)·ctg(θ₀/2) */
   старт(b,V,d,W){ let y=b, v0=V;
     for(let i=0;i<4;i++){ v0=V*Math.sqrt(Math.max(0,1-d/Math.hypot(W,y))); y=b*V/Math.max(v0,1e-9); }
-    return {x:-W,y,vx:v0,vy:0,путь:[[-W,y]],жив:true}; },
-  доля(p,θ0){ const b=this.d(p)/2/Math.tan(θ0/2); return Math.min(1,b*b/(p.bmax*p.bmax)); },
+    return {x:-W,y,vx:v0,vy:0,путь:[[-W,y]],isLive:true}; },
+  shareOf(p,θ0){ const b=this.d(p)/2/Math.tan(θ0/2); return Math.min(1,b*b/(p.bmax*p.bmax)); },
   readouts(s,p){
     return [['t',s.t,'с'],['наименьшее расстояние при лобовом ударе d',this.d(p),'фм'],['прицельный параметр для θ = 90°',this.b90(p),'фм'],
-      ['ожидаемая доля отражённых назад',100*this.доля(p,Math.PI/2),'%'],['сосчитано частиц',s.всего,''],
-      ['отражено назад (θ > 90°)',s.всего?100*s.назад/s.всего:0,'%']];
+      ['ожидаемая доля отражённых назад',100*this.shareOf(p,Math.PI/2),'%'],['сосчитано частиц',s.всего,''],
+      ['отражено назад (θ > 90°)',s.всего?100*s.backward/s.всего:0,'%']];
   },
   graphs:[],
   presets:[
@@ -158,9 +158,9 @@ rutherford:{
     {name:'Быстрые частицы: отражений меньше',values:{K:10,Z:'79',bmax:250}}
   ],
   /* на телефоне счётчик по углам стоит под кругом, а не справа */
-  узко(W,H){ return (W||460)<1.05*(H||320); },
+  narrowly(W,H){ return (W||460)<1.05*(H||320); },
   fit(p,vp){ const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    if(this.узко(W,H)) return {x:0,y:p.hist?-650:0,scale:clamp(Math.min((W-16)/(1900*PX_PER_M),(H-20)/((p.hist?3200:1850)*PX_PER_M)),1e-6,30)};
+    if(this.narrowly(W,H)) return {x:0,y:p.hist?-650:0,scale:clamp(Math.min((W-16)/(1900*PX_PER_M),(H-20)/((p.hist?3200:1850)*PX_PER_M)),1e-6,30)};
     return {x:p.hist?260:0,y:0,scale:clamp(Math.min((W-20)/((p.hist?2500:1850)*PX_PER_M),(H-20)/(1850*PX_PER_M)),1e-6,30)}; },
   /* Модель: экран-кольцо вокруг ядра, как у Гейгера и Марсдена. Частицы
      пролетают, оставляя короткие хвосты, и вспыхивают на кольце там, куда
@@ -168,33 +168,33 @@ rutherford:{
      сзади — частица подлетела к ядру почти в лоб и отскочила. */
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), dang=v.c('--danger');
-    const W=this.ОКНО, d=this.d(p);
+    const W=this.WINDOW_, d=this.d(p);
     // кольцо-экран и вспышки на нём
     ctx.strokeStyle=ink3; ctx.globalAlpha=.3; ctx.lineWidth=v.lw(6); ctx.beginPath(); ctx.arc(0,0,W,0,7); ctx.stroke(); ctx.globalAlpha=1;
-    for(const у of s.удары||[]){ const а=Math.max(0,1-(s.t-у.t)/8), назад=Math.abs(у.ψ)>Math.PI/2;
-      ВОЛНЫ7.искра(ctx,v,W*Math.cos(у.ψ),W*Math.sin(у.ψ),назад?3.6:2.2,назад?dang:acc,а*(назад?1:0.7)); }
+    for(const u of s.hits_||[]){ const a2=Math.max(0,1-(s.t-u.t)/8), backward=Math.abs(u.ψ)>Math.PI/2;
+      WAVES7.spark(ctx,v,W*Math.cos(u.ψ),W*Math.sin(u.ψ),backward?3.6:2.2,backward?dang:acc,a2*(backward?1:0.7)); }
     // пучок слева
     ctx.fillStyle=acc; ctx.globalAlpha=.06; ctx.fillRect(-W,-Math.min(p.bmax,W),W*0.35,2*Math.min(p.bmax,W)); ctx.globalAlpha=1;
     // ядро: зона, куда частице с энергией K не подойти ближе d
     ctx.fillStyle=dang; ctx.globalAlpha=.12; ctx.beginPath(); ctx.arc(0,0,Math.max(d,30),0,7); ctx.fill(); ctx.globalAlpha=1;
     ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(0,0,Math.max(v.lw(4),7),0,7); ctx.fill();
     // траектории: короткие хвосты
-    for(const q of s.ч){ if(!q.жив&&s.t-q.t>0.4) continue; const п=q.путь, n=п.length, от=Math.max(0,n-14), а=q.жив?1:1-(s.t-q.t)/0.4;
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.3); ctx.globalAlpha=0.55*а; ctx.beginPath();
-      for(let i=от;i<n;i++) i>от?ctx.lineTo(п[i][0],п[i][1]):ctx.moveTo(п[i][0],п[i][1]); ctx.lineTo(q.x,q.y); ctx.stroke();
-      if(q.жив){ ctx.globalAlpha=1; ctx.fillStyle=acc; ctx.beginPath(); ctx.arc(q.x,q.y,v.lw(2.4),0,7); ctx.fill(); } }
+    for(const q of s.ч){ if(!q.isLive&&s.t-q.t>0.4) continue; const p2=q.путь, n=p2.length, from_=Math.max(0,n-14), a2=q.isLive?1:1-(s.t-q.t)/0.4;
+      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.3); ctx.globalAlpha=0.55*a2; ctx.beginPath();
+      for(let i=from_;i<n;i++) i>from_?ctx.lineTo(p2[i][0],p2[i][1]):ctx.moveTo(p2[i][0],p2[i][1]); ctx.lineTo(q.x,q.y); ctx.stroke();
+      if(q.isLive){ ctx.globalAlpha=1; ctx.fillStyle=acc; ctx.beginPath(); ctx.arc(q.x,q.y,v.lw(2.4),0,7); ctx.fill(); } }
     ctx.globalAlpha=1;
     v.text(ctx,'α →',-W,Math.min(p.bmax,W)+60,ink3,10.5,'left');
     if(!p.hist) return;
     // счётчик по углам: столбики — опыт, точки — формула Резерфорда
-    const уз=typeof CW!=='undefined'&&this.узко(CW,CH);
-    const gx=уз?-W*0.95:W*1.18, gy=уз?-W*2.35:-W*0.7, gw=уз?W*1.9:W*0.9, gh=уз?W*1.05:W*1.4, N=Math.max(1,s.всего);
-    const ожид=i=>{ const a=this.доля(p,Math.max(1e-6,i*Math.PI/18)), b=i===17?0:this.доля(p,(i+1)*Math.PI/18); return N*(a-b); };
-    const мах=Math.max(5,...s.бины.map(x=>x),...[1,2,3].map(ожид)), лог=x=>Math.log10(1+x)/Math.log10(1+мах);
+    const nd=typeof CW!=='undefined'&&this.narrowly(CW,CH);
+    const gx=nd?-W*0.95:W*1.18, gy=nd?-W*2.35:-W*0.7, gw=nd?W*1.9:W*0.9, gh=nd?W*1.05:W*1.4, N=Math.max(1,s.всего);
+    const expect=i=>{ const a=this.shareOf(p,Math.max(1e-6,i*Math.PI/18)), b=i===17?0:this.shareOf(p,(i+1)*Math.PI/18); return N*(a-b); };
+    const swing=Math.max(5,...s.binsOf.map(x=>x),...[1,2,3].map(expect)), logged=x=>Math.log10(1+x)/Math.log10(1+swing);
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke();
     for(let i=0;i<18;i++){ const x=gx+gw*i/18, w=gw/18*0.78;
-      ctx.fillStyle=i>=9?dang:acc; ctx.globalAlpha=.7; ctx.fillRect(x,gy,w,gh*лог(s.бины[i])); ctx.globalAlpha=1;
-      if(i>0){ ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(x+w/2,gy+gh*лог(ожид(i)),v.lw(2.2),0,7); ctx.fill(); } }
+      ctx.fillStyle=i>=9?dang:acc; ctx.globalAlpha=.7; ctx.fillRect(x,gy,w,gh*logged(s.binsOf[i])); ctx.globalAlpha=1;
+      if(i>0){ ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(x+w/2,gy+gh*logged(expect(i)),v.lw(2.2),0,7); ctx.fill(); } }
     v.text(ctx,'0°',gx,gy-W*0.08,ink3,9.5,'left'); v.text(ctx,'180°',gx+gw,gy-W*0.08,ink3,9.5,'right');
     v.text(ctx,'• формула Резерфорда',gx+gw,gy+gh+W*0.06,ink2,9.5,'right');
   }

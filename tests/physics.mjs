@@ -510,12 +510,12 @@ const EX = {
      и рисует ученик. Провод между ними тока не несёт, значит падения на нём
      нет и оба его конца — один узел. Пока это не учитывалось, каждая висячая
      точка решалась сама по себе и оба конденсатора получали ровно 0 В. */
-  const мостС = [
+  const bridgeS = [
     { x1:-6, y1:0, x2:-5, y2:0, type:'wire' }, { x1:-5, y1:0, x2:-3, y2:0, type:'C' },
     { x1:-3, y1:0, x2:-2, y2:0, type:'wire' }, { x1:-2, y1:0, x2:1,  y2:0, type:'C' },
     { x1:1,  y1:0, x2:3,  y2:0, type:'wire' },
   ];
-  add('resistors', { demo:'blank', C1, C2, U:Uc, _net:{ segs:мостС, B:{x:3,y:0}, demo:'blank' } }, 10, [
+  add('resistors', { demo:'blank', C1, C2, U:Uc, _net:{ segs:bridgeS, B:{x:3,y:0}, demo:'blank' } }, 10, [
     ['C₁ = 47 мкФ · напряжение', Qc / C1, 1e-9, 'провод между конденсаторами не разрывает делитель'],
     ['C₂ = 100 мкФ · напряжение', Qc / C2, 1e-9, 'на втором — остаток напряжения'],
     ['      заряд Q₁',        Qc,         1e-9, 'заряд тот же, что и при соединении встык'],
@@ -770,7 +770,7 @@ const EX = {
     ['температура T',  T0,                                  1e-9, 'изотерма: T не меняется'],
     ['давление P',     n * R * T0 / (Vend / 1000) / 1000,   1e-4, 'P = νRT/V, в кПа'],
     ['работа газа W',  n * R * T0 * Math.log(Vend / V0),    1e-4, 'W = νRT·ln(V/V₀)'],
-    ['ΔU',             0,                                   1e-9, 'ΔU = 0 при T = const'],
+    ['ΔU',             0,                                   1e-9, 'ΔU = 0 at_ T = const'],
     ['теплота Q',      n * R * T0 * Math.log(Vend / V0),    1e-4, 'вся теплота идёт в работу'],
     ['P·V',            n * R * T0,                          1e-4, 'PV = νRT'],
     ['νRT',            n * R * T0,                          1e-4, 'та же величина'],
@@ -1194,25 +1194,25 @@ const EX = {
   /* Водородные состояния: наиболее вероятный радиус и ⟨r⟩ — числа, которые
      легко перепутать. 1s: rмакс = a₀, ⟨r⟩ = 1,5a₀. 2p: rмакс = 4a₀, ⟨r⟩ = 5a₀.
      2s: ⟨r⟩ = 6a₀. Максимум ищется по сетке, отсюда допуск 1e-2. */
-  const орб = (n, l, m) => ({ n, l, m, kind:'real', pts:1000, slice:false });
-  add('orbital', орб(1, 0, 0), 0, [
+  const orb = (n, l, m) => ({ n, l, m, kind:'real', pts:1000, slice:false });
+  add('orbital', orb(1, 0, 0), 0, [
     ['наиболее вероятный r', 1,   1e-2, '1s: наиболее вероятный радиус равен a₀'],
     ['среднее ⟨r⟩',          1.5, 1e-4, '⟨r⟩ = 3a₀/2 — больше самого вероятного'],
     ['момент |L|',           0,   1e-9, 'l = 0 — момента нет'],
     ['нормировка ∫P(r)dr',   1,   1e-9, 'полная вероятность равна 1'],
   ], 'орбиталь 1s: rмакс = a₀, ⟨r⟩ = 1,5a₀');
-  add('orbital', орб(2, 1, 0), 0, [
+  add('orbital', orb(2, 1, 0), 0, [
     ['наиболее вероятный r', 4,           1e-2, '2p: максимум при 4a₀'],
     ['среднее ⟨r⟩',          5,           1e-4, '⟨r⟩ = 5a₀'],
     ['момент |L|',           Math.SQRT2,  1e-9, '√(l(l+1)) = √2 при l = 1'],
   ], 'орбиталь 2p: rмакс = 4a₀, ⟨r⟩ = 5a₀');
-  add('orbital', орб(2, 0, 0), 0, [
+  add('orbital', orb(2, 0, 0), 0, [
     ['среднее ⟨r⟩', 6, 1e-4, '2s: ⟨r⟩ = 6a₀ — дальше, чем у 2p'],
   ], 'орбиталь 2s: ⟨r⟩ = 6a₀');
   /* ⟨r⟩ = (3n² − l(l+1))a₀/2 для всех состояний; у «круговых» (l = n − 1)
      максимум P(r) ровно при n²a₀ — как радиус боровской орбиты */
   for (const [n, l] of [[3, 0], [3, 2], [4, 1], [4, 3], [5, 2], [6, 5]])
-    add('orbital', орб(n, l, 0), 0, [
+    add('orbital', orb(n, l, 0), 0, [
       ['среднее ⟨r⟩', (3*n*n - l*(l + 1))/2, 1e-4, '⟨r⟩ = (3n² − l(l+1))a₀/2'],
       ['радиальных узлов', n - l - 1, 0, 'радиальных узлов n − l − 1'],
       ...(l === n - 1 ? [['наиболее вероятный r', n*n, 1e-2, 'при l = n − 1 максимум при n²a₀']] : []),
@@ -1704,7 +1704,7 @@ const EX = {
     ['скорость мяча',        -e * v0, 1e-9, 'отскок со скоростью e·v₀'],
     ['пик силы о стенку',    v0 * Math.sqrt(m * k1 * 1000), 2e-3, 'Fmax = v₀√(mk)'],
   ], 'удар о стенку и мат: равные импульсы силы, разные пики',
-     `{let F=0; for(const h of hist){ const t=h.t/1000; for(let i=-20;i<=20;i++){ F=Math.max(F,SIMS.impact.дорожка(p,p.k1,t+i*1e-5).F); } }
+     `{let F=0; for(const h of hist){ const t=h.t/1000; for(let i=-20;i<=20;i++){ F=Math.max(F,SIMS.impact.trackOf(p,p.k1,t+i*1e-5).F); } }
        out.push(['пик силы о стенку',F]);}`);
 }
 {
@@ -1995,8 +1995,8 @@ const EX = {
     ['ожидаемая доля', 100 * (d / 2 / 220) ** 2, 1e-9, '(b(90°)/b_max)²'],
     ['угол: опыт / формула', 1, 2e-3, 'tg(θ/2) = d/2b'],
   ], 'Резерфорд: сближение и угол рассеяния', `{ const R=SIMS.rutherford, q=Object.assign({},p,{rate:0}), b=31;
-    const s={t:0,event:null,ч:[R.старт(b,520,R.d(p),900)],бины:new Array(18).fill(0),всего:0,назад:0,след:0,г:()=>0.5};
-    for(let i=0;i<2000&&s.ч[0].жив;i++) R.step(s,1/120,q);
+    const s={t:0,event:null,ч:[R.старт(b,520,R.d(p),900)],binsOf:new Array(18).fill(0),всего:0,backward:0,traceOf:0,г:()=>0.5};
+    for(let i=0;i<2000&&s.ч[0].isLive;i++) R.step(s,1/120,q);
     const z=s.ч[0]; out.push(['угол: опыт / формула', z.θ/(2*Math.atan(R.d(p)/(2*b)))]); }`);
 }
 /* ================= 9.2.0: модели под задачи Иродова =================
@@ -2037,10 +2037,10 @@ const EX = {
 {
   // наклонная плоскость: подъём и спуск при толчке вверх
   const v0 = 7, th = 25, mu = 0.25, s = Math.sin(th * Math.PI / 180), cc = Math.cos(th * Math.PI / 180);
-  const up = C.g * (s + mu * cc), dn = C.g * (s - mu * cc), путь = v0 * v0 / (2 * up);
+  const up = C.g * (s + mu * cc), dn = C.g * (s - mu * cc), path_ = v0 * v0 / (2 * up);
   add('incline', { m:2, th, mus:0.3, mud:mu, g:C.g, L:30, baseFix:false, start:'bottom', v0, m2:0, auto:false, stopSlip:false, stopBottom:true, stopTurn:false, tStop:0 }, 120 * 20, [
     ['время до остановки', v0 / up, 2e-3, 't↑ = v₀/(g(sinθ + μcosθ))'],
-    ['время обратного спуска', Math.sqrt(2 * путь / dn), 2e-3, 't↓ = √(2s/(g(sinθ − μcosθ)))'],
+    ['время обратного спуска', Math.sqrt(2 * path_ / dn), 2e-3, 't↓ = √(2s/(g(sinθ − μcosθ)))'],
   ], 'наклонная плоскость: толчок вверх');
 }
 {
@@ -2191,17 +2191,17 @@ const res = await page.evaluate(async (T) => {
 await browser.close();
 server.close();
 
-let плохо = 0, всего = 0;
+let badly = 0, total = 0;
 for (const r of res) {
-  всего += r.ok || 0;
+  total += r.ok || 0;
   if (r.fail && r.fail.length) {
-    плохо += r.fail.length;
+    badly += r.fail.length;
     console.log(`  ОШИБ  ${r.sim} — ${r.note}`);
     for (const f of r.fail) console.log(`         · ${f}`);
   } else {
     console.log(`  ok    ${r.sim} — ${r.note} (${r.ok})`);
   }
 }
-if (errs.length) { console.log('\nОшибки страницы:', errs.slice(0, 3)); плохо += errs.length; }
-console.log(`\nсходится ${всего}, расхождений ${плохо}`);
-process.exit(плохо ? 1 : 0);
+if (errs.length) { console.log('\nОшибки страницы:', errs.slice(0, 3)); badly += errs.length; }
+console.log(`\nсходится ${total}, расхождений ${badly}`);
+process.exit(badly ? 1 : 0);

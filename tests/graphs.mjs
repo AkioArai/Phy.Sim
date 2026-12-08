@@ -22,48 +22,48 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const читать = p => readFileSync(join(ROOT, p), 'utf8');
+const readIt = p => readFileSync(join(ROOT, p), 'utf8');
 globalThis.document = { querySelector: () => null };
-const { SIMS, DT } = new Function(читать('js/core.js') + ';return {SIMS, DT: typeof DT!=="undefined"?DT:1/240};')();
+const { SIMS, DT } = new Function(readIt('js/core.js') + ';return {SIMS, DT: typeof DT!=="undefined"?DT:1/240};')();
 globalThis.SIMS = SIMS;
 for (const f of readdirSync(join(ROOT, 'js/sims')).filter(f => f.endsWith('.js')).sort())
-  new Function(читать('js/sims/' + f))();
-const В = new Function(читать('js/calc.js') + ';return ВЫЧ;')();
+  new Function(readIt('js/sims/' + f))();
+const B_ = new Function(readIt('js/calc.js') + ';return CALC;')();
 
-const беды = [];
-const ok = (имя, усл, инфо) => {
-  console.log((усл ? '  ok   ' : '  FAIL ') + имя + (инфо === undefined ? '' : '  ' + JSON.stringify(инфо)));
-  if (!усл) беды.push(имя);
+const problemsOf = [];
+const ok = (name_, cond_, info) => {
+  console.log((cond_ ? '  ok   ' : '  FAIL ') + name_ + (info === undefined ? '' : '  ' + JSON.stringify(info)));
+  if (!cond_) problemsOf.push(name_);
 };
-const ед = u => (u ? В.считать('1 ' + u) : { siv: 1, d: [0, 0, 0, 0, 0, 0] });
+const unitOf_ = u => (u ? B_.countUp('1 ' + u) : { siv: 1, d: [0, 0, 0, 0, 0, 0] });
 
-const связи = [];
+const links = [];
 for (const [id, d] of Object.entries(SIMS)) (d.graphs || []).forEach((g, j) => {
-  if (g.наклон !== undefined) связи.push({ id, d, j, i: g.наклон, знак: g.знак || 1 });
+  if (g.slope_ !== undefined) links.push({ id, d, j, i: g.slope_, signOf: g.signOf || 1 });
 });
-ok(`пометок «наклон» найдено: ${связи.length}`, связи.length >= 14, связи.map(с => с.id + ':' + с.j + '←' + с.i));
+ok(`пометок «наклон» найдено: ${links.length}`, links.length >= 14, links.map(s => s.id + ':' + s.j + '←' + s.i));
 
 /* ---------------- 1. пометки корректны ---------------- */
 {
-  const плохо = [];
-  for (const { id, d, i, j, знак } of связи) {
+  const badly = [];
+  for (const { id, d, i, j, signOf } of links) {
     const gi = d.graphs[i], gj = d.graphs[j];
-    if (!gi || i === j) { плохо.push(`${id}: наклон ${i} — нет такого графика`); continue; }
-    if (знак !== 1 && знак !== -1) плохо.push(`${id}: знак ${знак}`);
+    if (!gi || i === j) { badly.push(`${id}: наклон ${i} — нет такого графика`); continue; }
+    if (signOf !== 1 && signOf !== -1) badly.push(`${id}: знак ${signOf}`);
     const ni = (gi.series || [1]).length, nj = (gj.series || [1]).length;
-    if (ni !== nj) плохо.push(`${id}: рядов ${nj} против ${ni}`);
+    if (ni !== nj) badly.push(`${id}: рядов ${nj} против ${ni}`);
     let ui, uj;
-    try { ui = ед(gi.unit); uj = ед(gj.unit); } catch (e) { плохо.push(`${id}: единица не разбирается — ${e.message}`); continue; }
-    const нужно = ui.d.slice(); нужно[2] -= 1;                // [i]/с
-    if (!В.dРавны(нужно, uj.d)) плохо.push(`${id}: «${gi.unit}»/с ≠ «${gj.unit}»`);
+    try { ui = unitOf_(gi.unit); uj = unitOf_(gj.unit); } catch (e) { badly.push(`${id}: единица не разбирается — ${e.message}`); continue; }
+    const needed = ui.d.slice(); needed[2] -= 1;                // [i]/с
+    if (!B_.dEqual(needed, uj.d)) badly.push(`${id}: «${gi.unit}»/с ≠ «${gj.unit}»`);
   }
-  ok('пометки: график существует, ряды и размерности сходятся', плохо.length === 0, плохо);
+  ok('пометки: график существует, ряды и размерности сходятся', badly.length === 0, badly);
 }
 
 /* ---------------- 2. связь выполняется численно ---------------- */
 {
-  const плохо = [], итог = [];
-  for (const { id, d, i, j, знак } of связи) {
+  const badly = [], totalOf = [];
+  for (const { id, d, i, j, signOf } of links) {
     const p = {};
     for (const q of d.params || []) if (q.key) p[q.key] = q.default;
     const s = d.init(p), H = [];
@@ -72,20 +72,20 @@ ok(`пометок «наклон» найдено: ${связи.length}`, св�
       if ((k + 1) % 6 === 0) H.push({ t: s.t, v: d.graphs.map(g => g.get(s, p)) });
       if (s.__stop) break;
     }
-    const fi = ед(d.graphs[i].unit).siv, fj = ед(d.graphs[j].unit).siv;
-    let ошибка = 0, масштаб = 0, n = 0;
-    for (let k = 1; k < H.length - 1; k++) for (const ряд of [0, 1]) {
-      const a = H[k - 1].v[i][ряд], b = H[k + 1].v[i][ряд], y = H[k].v[j][ряд];
+    const fi = unitOf_(d.graphs[i].unit).siv, fj = unitOf_(d.graphs[j].unit).siv;
+    let error = 0, scaleOf = 0, n = 0;
+    for (let k = 1; k < H.length - 1; k++) for (const row of [0, 1]) {
+      const a = H[k - 1].v[i][row], b = H[k + 1].v[i][row], y = H[k].v[j][row];
       if (a == null || b == null || y == null || !isFinite(a + b + y)) continue;
-      const наклон = (b - a) / (H[k + 1].t - H[k - 1].t) * fi * знак;
-      ошибка += Math.abs(наклон - y * fj); масштаб += Math.abs(y * fj); n++;
+      const slope_ = (b - a) / (H[k + 1].t - H[k - 1].t) * fi * signOf;
+      error += Math.abs(slope_ - y * fj); scaleOf += Math.abs(y * fj); n++;
     }
-    const отн = масштаб > 0 ? ошибка / масштаб : NaN;
-    итог.push(`${id}:${j}←${i} ${(отн * 100).toFixed(2)}%`);
-    if (!(n >= 50 && отн < 0.05)) плохо.push(`${id}: «${d.graphs[j].label}» ≠ d/dt «${d.graphs[i].label}» — ${n} точек, ошибка ${(отн * 100).toFixed(1)} %`);
+    const relOf = scaleOf > 0 ? error / scaleOf : NaN;
+    totalOf.push(`${id}:${j}←${i} ${(relOf * 100).toFixed(2)}%`);
+    if (!(n >= 50 && relOf < 0.05)) badly.push(`${id}: «${d.graphs[j].label}» ≠ d/dt «${d.graphs[i].label}» — ${n} точек, ошибка ${(relOf * 100).toFixed(1)} %`);
   }
-  ok('наклон графика i совпадает с графиком j (средняя ошибка < 5 %)', плохо.length === 0, плохо.length ? плохо : итог);
+  ok('наклон графика i совпадает с графиком j (средняя ошибка < 5 %)', badly.length === 0, badly.length ? badly : totalOf);
 }
 
-console.log(беды.length ? `\nграфики: провалов ${беды.length}` : '\nсвязи графиков сходятся');
-process.exit(беды.length ? 1 : 0);
+console.log(problemsOf.length ? `\nграфики: провалов ${problemsOf.length}` : '\nсвязи графиков сходятся');
+process.exit(problemsOf.length ? 1 : 0);

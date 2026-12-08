@@ -25,59 +25,59 @@
    РАЗМЕРНОСТЬ — вектор степеней шести основных единиц СИ
    [м, кг, с, А, К, моль]. Угол безразмерен: радиан — это отношение длин.
    ============================================================================= */
-const ВЫЧ = (function () {
+const CALC = (function () {
   'use strict';
 
   /* ---------------- размерности ---------------- */
-  const ОСНОВА = ['м', 'кг', 'с', 'А', 'К', 'моль'];
-  const Р = (m, kg, s, A, K, mol) => [m || 0, kg || 0, s || 0, A || 0, K || 0, mol || 0];
-  const ноль = () => [0, 0, 0, 0, 0, 0];
-  const dСлож = (a, b) => a.map((x, i) => x + b[i]);
-  const dВыч = (a, b) => a.map((x, i) => x - b[i]);
-  const dУмн = (a, k) => a.map(x => x * k);
-  const dРавны = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
-  const dБезр = a => a.every(x => Math.abs(x) < 1e-9);
+  const BASE = ['м', 'кг', 'с', 'А', 'К', 'моль'];
+  const R_ = (m, kg, s, A, K, mol) => [m || 0, kg || 0, s || 0, A || 0, K || 0, mol || 0];
+  const zero = () => [0, 0, 0, 0, 0, 0];
+  const dAdd = (a, b) => a.map((x, i) => x + b[i]);
+  const dSub = (a, b) => a.map((x, i) => x - b[i]);
+  const dMul = (a, k) => a.map(x => x * k);
+  const dEqual = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
+  const dDimensionless = a => a.every(x => Math.abs(x) < 1e-9);
 
   /* ---------------- единицы ----------------
      [множитель к СИ, размерность, можно ли с приставкой] */
-  const ПИ = Math.PI;
-  const ЕД = {
-    'м': [1, Р(1), 1], 'г': [1e-3, Р(0, 1), 1], 'кг': [1, Р(0, 1), 0], 'т': [1000, Р(0, 1), 0],
-    'с': [1, Р(0, 0, 1), 1], 'мин': [60, Р(0, 0, 1), 0], 'ч': [3600, Р(0, 0, 1), 0],
-    'сут': [86400, Р(0, 0, 1), 0], 'год': [31557600, Р(0, 0, 1), 0],
-    'А': [1, Р(0, 0, 0, 1), 1], 'К': [1, Р(0, 0, 0, 0, 1), 1], 'моль': [1, Р(0, 0, 0, 0, 0, 1), 1],
-    'Н': [1, Р(1, 1, -2), 1], 'Дж': [1, Р(2, 1, -2), 1], 'Вт': [1, Р(2, 1, -3), 1],
-    'Па': [1, Р(-1, 1, -2), 1], 'Кл': [1, Р(0, 0, 1, 1), 1], 'В': [1, Р(2, 1, -3, -1), 1],
-    'Ом': [1, Р(2, 1, -3, -2), 1], 'Ф': [1, Р(-2, -1, 4, 2), 1], 'Тл': [1, Р(0, 1, -2, -1), 1],
-    'Гн': [1, Р(2, 1, -2, -2), 1], 'Вб': [1, Р(2, 1, -2, -1), 1], 'Гц': [1, Р(0, 0, -1), 1],
-    'эВ': [1.602176634e-19, Р(2, 1, -2), 1], 'л': [1e-3, Р(3), 1],
-    'атм': [101325, Р(-1, 1, -2), 0], 'бар': [1e5, Р(-1, 1, -2), 0],
-    'а.е.м.': [1.66053906660e-27, Р(0, 1), 0], 'а.е.': [1.495978707e11, Р(1), 0],
-    'св.год': [9.4607304725808e15, Р(1), 0],        // световой год: путь света за юлианский год
-    'Å': [1e-10, Р(1), 0], 'рад': [1, ноль(), 1], '°': [ПИ / 180, ноль(), 0],
-    'об': [2 * ПИ, ноль(), 0], '%': [0.01, ноль(), 0], 'раз': [1, ноль(), 0],
+  const PI_ = Math.PI;
+  const UNITS_TABLE = {
+    'м': [1, R_(1), 1], 'г': [1e-3, R_(0, 1), 1], 'кг': [1, R_(0, 1), 0], 'tt_': [1000, R_(0, 1), 0],
+    'с': [1, R_(0, 0, 1), 1], 'мин': [60, R_(0, 0, 1), 0], 'ч': [3600, R_(0, 0, 1), 0],
+    'сут': [86400, R_(0, 0, 1), 0], 'год': [31557600, R_(0, 0, 1), 0],
+    'А': [1, R_(0, 0, 0, 1), 1], 'К': [1, R_(0, 0, 0, 0, 1), 1], 'моль': [1, R_(0, 0, 0, 0, 0, 1), 1],
+    'Н': [1, R_(1, 1, -2), 1], 'Дж': [1, R_(2, 1, -2), 1], 'Вт': [1, R_(2, 1, -3), 1],
+    'Па': [1, R_(-1, 1, -2), 1], 'Кл': [1, R_(0, 0, 1, 1), 1], 'В': [1, R_(2, 1, -3, -1), 1],
+    'Ом': [1, R_(2, 1, -3, -2), 1], 'Ф': [1, R_(-2, -1, 4, 2), 1], 'Тл': [1, R_(0, 1, -2, -1), 1],
+    'Гн': [1, R_(2, 1, -2, -2), 1], 'Вб': [1, R_(2, 1, -2, -1), 1], 'Гц': [1, R_(0, 0, -1), 1],
+    'эВ': [1.602176634e-19, R_(2, 1, -2), 1], 'л': [1e-3, R_(3), 1],
+    'атм': [101325, R_(-1, 1, -2), 0], 'бар': [1e5, R_(-1, 1, -2), 0],
+    'а.е.м.': [1.66053906660e-27, R_(0, 1), 0], 'а.е.': [1.495978707e11, R_(1), 0],
+    'св.год': [9.4607304725808e15, R_(1), 0],        // световой год: путь света за юлианский год
+    'Å': [1e-10, R_(1), 0], 'рад': [1, zero(), 1], '°': [PI_ / 180, zero(), 0],
+    'об': [2 * PI_, zero(), 0], '%': [0.01, zero(), 0], 'раз': [1, zero(), 0],
     /* фотометрия и дозиметрия. Канделу в основу не вводим — в задачах
        пособия свет меряют только в канделах, люменах и люксах, и согласовать
        их между собой достаточно: лм = кд·ср, лк = лм/м². */
-    'кд': [1, ноль(), 0], 'лм': [1, ноль(), 0], 'лк': [1, Р(-2), 0],
-    'Зв': [1, Р(2, 0, -2), 1], 'Гр': [1, Р(2, 0, -2), 1], 'Бк': [1, Р(0, 0, -1), 1],
+    'кд': [1, zero(), 0], 'лм': [1, zero(), 0], 'лк': [1, R_(-2), 0],
+    'Зв': [1, R_(2, 0, -2), 1], 'Гр': [1, R_(2, 0, -2), 1], 'Бк': [1, R_(0, 0, -1), 1],
   };
-  const ПРИСТАВКИ = [['мк', 1e-6], ['Т', 1e12], ['Г', 1e9], ['М', 1e6], ['к', 1e3],
+  const PREFIXES = [['мк', 1e-6], ['Т', 1e12], ['Г', 1e9], ['М', 1e6], ['к', 1e3],
     ['д', 1e-1], ['с', 1e-2], ['м', 1e-3], ['н', 1e-9], ['п', 1e-12], ['ф', 1e-15]];
 
-  function единицыСтрокой(t) {
-    try { const d = разобрать(t); let только = true;
-      обойтиДерево(d, n => { if (n.k !== 'unit' && n.k !== '/' && n.k !== '*' && n.k !== 'jux' && n.k !== '^' && n.k !== 'num') только = false;
-        if (n.k === 'unit' && !единица(n.w)) только = false; });
-      return только; } catch (e) { return false; }
+  function unitsAsString(t) {
+    try { const d = parseText(t); let only = true;
+      walkTree(d, n => { if (n.k !== 'unit' && n.k !== '/' && n.k !== '*' && n.k !== 'jux' && n.k !== '^' && n.k !== 'num') only = false;
+        if (n.k === 'unit' && !unitOf(n.w)) only = false; });
+      return only; } catch (e) { return false; }
   }
-  function обойтиДерево(n, f) { if (!n) return; f(n); if (n.a) обойтиДерево(n.a, f); if (n.b) обойтиДерево(n.b, f); if (n.items) n.items.forEach(x => обойтиДерево(x, f)); }
-  function единица(слово) {
-    if (ЕД[слово]) return { f: ЕД[слово][0], d: ЕД[слово][1] };
-    for (const [п, k] of ПРИСТАВКИ) {
-      if (слово.length > п.length && слово.indexOf(п) === 0) {
-        const о = ЕД[слово.slice(п.length)];
-        if (о && о[2]) return { f: k * о[0], d: о[1] };
+  function walkTree(n, f) { if (!n) return; f(n); if (n.a) walkTree(n.a, f); if (n.b) walkTree(n.b, f); if (n.items) n.items.forEach(x => walkTree(x, f)); }
+  function unitOf(word) {
+    if (UNITS_TABLE[word]) return { f: UNITS_TABLE[word][0], d: UNITS_TABLE[word][1] };
+    for (const [p, k] of PREFIXES) {
+      if (word.length > p.length && word.indexOf(p) === 0) {
+        const o = UNITS_TABLE[word.slice(p.length)];
+        if (o && o[2]) return { f: k * o[0], d: o[1] };
       }
     }
     return null;
@@ -85,85 +85,85 @@ const ВЫЧ = (function () {
 
   /* ---------------- постоянные (латиница и греческие) ----------------
      Значения CODATA 2018; g — 9,8, как в задачах курса. */
-  const ПОСТ = {};
-  const пост = (имена, v, d, что) => имена.forEach(n => { ПОСТ[n] = { v, d, что }; });
-  пост(['g'], 9.8, Р(1, 0, -2), 'ускорение свободного падения');
-  пост(['G'], 6.67430e-11, Р(3, -1, -2), 'гравитационная постоянная');
-  пост(['c'], 299792458, Р(1, 0, -1), 'скорость света');
-  пост(['h'], 6.62607015e-34, Р(2, 1, -1), 'постоянная Планка');
-  пост(['hbar', 'ħ'], 1.054571817e-34, Р(2, 1, -1), 'приведённая постоянная Планка');
-  пост(['e'], 1.602176634e-19, Р(0, 0, 1, 1), 'элементарный заряд');
-  пост(['me', 'm_e'], 9.1093837015e-31, Р(0, 1), 'масса электрона');
-  пост(['mp', 'm_p'], 1.67262192369e-27, Р(0, 1), 'масса протона');
-  пост(['kB', 'k_B', 'kБ'], 1.380649e-23, Р(2, 1, -2, 0, -1), 'постоянная Больцмана');
-  пост(['NA', 'N_A'], 6.02214076e23, Р(0, 0, 0, 0, 0, -1), 'постоянная Авогадро');
-  пост(['R'], 8.314462618, Р(2, 1, -2, 0, -1, -1), 'газовая постоянная');
-  пост(['eps0', 'ε0', 'ε_0'], 8.8541878128e-12, Р(-3, -1, 4, 2), 'электрическая постоянная');
-  пост(['mu0', 'μ0', 'μ_0'], 1.25663706212e-6, Р(1, 1, -2, -2), 'магнитная постоянная');
-  пост(['k'], 8.9875517923e9, Р(3, 1, -4, -2), 'постоянная Кулона');
-  пост(['a0', 'a_0'], 5.29177210903e-11, Р(1), 'боровский радиус');
-  пост(['pi', 'π'], ПИ, ноль(), 'число π');
+  const CONSTS = {};
+  const post = (names, v, d, whatIs) => names.forEach(n => { CONSTS[n] = { v, d, whatIs }; });
+  post(['g'], 9.8, R_(1, 0, -2), 'ускорение свободного падения');
+  post(['G'], 6.67430e-11, R_(3, -1, -2), 'гравитационная постоянная');
+  post(['c'], 299792458, R_(1, 0, -1), 'скорость света');
+  post(['h'], 6.62607015e-34, R_(2, 1, -1), 'постоянная Планка');
+  post(['hbar', 'ħ'], 1.054571817e-34, R_(2, 1, -1), 'приведённая постоянная Планка');
+  post(['e'], 1.602176634e-19, R_(0, 0, 1, 1), 'элементарный заряд');
+  post(['me', 'm_e'], 9.1093837015e-31, R_(0, 1), 'масса электрона');
+  post(['mp', 'm_p'], 1.67262192369e-27, R_(0, 1), 'масса протона');
+  post(['kB', 'k_B', 'kБ'], 1.380649e-23, R_(2, 1, -2, 0, -1), 'постоянная Больцмана');
+  post(['NA', 'N_A'], 6.02214076e23, R_(0, 0, 0, 0, 0, -1), 'постоянная Авогадро');
+  post(['R'], 8.314462618, R_(2, 1, -2, 0, -1, -1), 'газовая постоянная');
+  post(['eps0', 'ε0', 'ε_0'], 8.8541878128e-12, R_(-3, -1, 4, 2), 'электрическая постоянная');
+  post(['mu0', 'μ0', 'μ_0'], 1.25663706212e-6, R_(1, 1, -2, -2), 'магнитная постоянная');
+  post(['k'], 8.9875517923e9, R_(3, 1, -4, -2), 'постоянная Кулона');
+  post(['a0', 'a_0'], 5.29177210903e-11, R_(1), 'боровский радиус');
+  post(['pi', 'π'], PI_, zero(), 'число π');
 
-  const ФУНКЦИИ = {
+  const FUNCTIONS = {
     sin: 'sin', cos: 'cos', tg: 'tan', tan: 'tan', ctg: 'cot', cot: 'cot',
     arcsin: 'asin', asin: 'asin', arccos: 'acos', acos: 'acos', arctg: 'atan', atan: 'atan',
     sqrt: 'sqrt', ln: 'ln', lg: 'lg', exp: 'exp', abs: 'abs',
   };
 
   /* ---------------- ошибки ---------------- */
-  function Ошибка(текст, поз) { const e = new Error(текст); e.поз = поз; e.вычислитель = true; return e; }
+  function Failure(text_, position_) { const e = new Error(text_); e.position_ = position_; e.calculator = true; return e; }
 
   /* ---------------- разбор строки ---------------- */
-  const ВЕРХ = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+' };
-  const КИР = /[А-Яа-яЁё]/;
-  const ЛАТ = /[A-Za-zαβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩħ]/;
+  const TOP = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+' };
+  const CYRILLIC = /[А-Яа-яЁё]/;
+  const LATIN = /[A-Za-zαβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩħ]/;
 
-  function лексемы(строка) {
-    const s = String(строка).replace(/[−–]/g, '-').replace(/ | | /g, ' ');
+  function tokens(line__) {
+    const s = String(line__).replace(/[−–]/g, '-').replace(/ | | /g, ' ');
     const out = [];
     let i = 0;
     while (i < s.length) {
       const ch = s[i];
       if (ch === ' ' || ch === '\t') { i++; continue; }
       // число: 2,5 · 2.5 · 1e-3 · 101 325
-      const числ = /^(\d{1,3}(?: \d{3})+(?![\d.,])|\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
-      if (числ && /[\d.,]/.test(ch)) {
-        const текст = числ[0];
+      const numer = /^(\d{1,3}(?: \d{3})+(?![\d.,])|\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+      if (numer && /[\d.,]/.test(ch)) {
+        const text_ = numer[0];
         // «,» как разделитель дробной части — только между цифрами
-        out.push({ t: 'num', v: parseFloat(текст.replace(/ /g, '').replace(',', '.')), поз: i });
-        i += текст.length; continue;
+        out.push({ t: 'num', v: parseFloat(text_.replace(/ /g, '').replace(',', '.')), position_: i });
+        i += text_.length; continue;
       }
-      if (ch === '½') { out.push({ t: 'num', v: 0.5, поз: i }); i++; continue; }
-      if (ВЕРХ[ch] !== undefined) {
+      if (ch === '½') { out.push({ t: 'num', v: 0.5, position_: i }); i++; continue; }
+      if (TOP[ch] !== undefined) {
         let j = i, t = '';
-        while (j < s.length && ВЕРХ[s[j]] !== undefined) { t += ВЕРХ[s[j]]; j++; }
-        if (!/^[+-]?\d+$/.test(t)) throw Ошибка('непонятная степень «' + s.slice(i, j) + '»', i);
-        out.push({ t: 'sup', v: parseInt(t, 10), поз: i }); i = j; continue;
+        while (j < s.length && TOP[s[j]] !== undefined) { t += TOP[s[j]]; j++; }
+        if (!/^[+-]?\d+$/.test(t)) throw Failure('непонятная степень «' + s.slice(i, j) + '»', i);
+        out.push({ t: 'sup', v: parseInt(t, 10), position_: i }); i = j; continue;
       }
-      { const м = /^св\.\s?год/.exec(s.slice(i, i + 7));
-        if (м) { out.push({ t: 'word', w: 'св.год', поз: i }); i += м[0].length; continue; } }
-      if (s.slice(i, i + 6) === 'а.е.м.') { out.push({ t: 'word', w: 'а.е.м.', поз: i }); i += 6; continue; }
-      if (s.slice(i, i + 4) === 'а.е.') { out.push({ t: 'word', w: 'а.е.', поз: i }); i += 4; continue; }
-      if (ch === '°' || ch === '%' || ch === 'Å') { out.push({ t: 'word', w: ch, поз: i }); i++; continue; }
-      if (КИР.test(ch)) {
-        let j = i; while (j < s.length && КИР.test(s[j])) j++;
+      { const m = /^св\.\s?год/.exec(s.slice(i, i + 7));
+        if (m) { out.push({ t: 'word', w: 'св.год', position_: i }); i += m[0].length; continue; } }
+      if (s.slice(i, i + 6) === 'а.е.м.') { out.push({ t: 'word', w: 'а.е.м.', position_: i }); i += 6; continue; }
+      if (s.slice(i, i + 4) === 'а.е.') { out.push({ t: 'word', w: 'а.е.', position_: i }); i += 4; continue; }
+      if (ch === '°' || ch === '%' || ch === 'Å') { out.push({ t: 'word', w: ch, position_: i }); i++; continue; }
+      if (CYRILLIC.test(ch)) {
+        let j = i; while (j < s.length && CYRILLIC.test(s[j])) j++;
         const w = s.slice(i, j);
         if (/\d/.test(s[j] || '') && w !== 'в')
-          throw Ошибка('после единицы сразу цифра: степень пишется так — ' + w + '² или ' + w + '^2', j);
-        out.push(w === 'в' ? { t: 'conv', поз: i } : { t: 'word', w, поз: i });
+          throw Failure('после единицы сразу цифра: степень пишется так — ' + w + '² или ' + w + '^2', j);
+        out.push(w === 'в' ? { t: 'conv', position_: i } : { t: 'word', w, position_: i });
         i = j; continue;
       }
-      if (ЛАТ.test(ch)) {
-        let j = i; while (j < s.length && (ЛАТ.test(s[j]) || /[\d_]/.test(s[j]) || (s[j] === 'Б' && j > i))) j++;
-        out.push({ t: 'id', w: s.slice(i, j), поз: i }); i = j; continue;
+      if (LATIN.test(ch)) {
+        let j = i; while (j < s.length && (LATIN.test(s[j]) || /[\d_]/.test(s[j]) || (s[j] === 'Б' && j > i))) j++;
+        out.push({ t: 'id', w: s.slice(i, j), position_: i }); i = j; continue;
       }
-      if (s.slice(i, i + 2) === '->') { out.push({ t: 'conv', поз: i }); i += 2; continue; }
-      if (s.slice(i, i + 2) === '**') { out.push({ t: 'op', v: '^', поз: i }); i += 2; continue; }
-      const знак = { '+': '+', '-': '-', '*': '*', '·': '*', '×': '*', '⋅': '*', '/': '/', '÷': '/', '^': '^',
+      if (s.slice(i, i + 2) === '->') { out.push({ t: 'conv', position_: i }); i += 2; continue; }
+      if (s.slice(i, i + 2) === '**') { out.push({ t: 'op', v: '^', position_: i }); i += 2; continue; }
+      const signOf = { '+': '+', '-': '-', '*': '*', '·': '*', '×': '*', '⋅': '*', '/': '/', '÷': '/', '^': '^',
         '(': '(', ')': ')', '[': '(', ']': ')', '±': '±', '=': '=', '√': '√', '→': '→' }[ch];
-      if (знак === '→') { out.push({ t: 'conv', поз: i }); i++; continue; }
-      if (знак) { out.push({ t: 'op', v: знак, поз: i }); i++; continue; }
-      throw Ошибка('непонятный знак «' + ch + '»', i);
+      if (signOf === '→') { out.push({ t: 'conv', position_: i }); i++; continue; }
+      if (signOf) { out.push({ t: 'op', v: signOf, position_: i }); i++; continue; }
+      throw Failure('непонятный знак «' + ch + '»', i);
     }
     return out;
   }
@@ -171,198 +171,198 @@ const ВЫЧ = (function () {
   /* Дерево: {k:'num',v} {k:'unit',w} {k:'id',w} {k:'var',имя} {k:'neg',a}
      {k:'+'|'-'|'*'|'/',a,b} {k:'jux',items} {k:'^',a,b} {k:'fn',f,a}
      {k:'pm',a,b,отн} {k:'eq',a,b} {k:'conv',a,to} */
-  function разобрать(строка) {
-    try { return разобратьБез(строка); }
-    catch (e) { e.разбор = true; throw e; }       // у ошибок записи есть место — его покажем
+  function parseText(line__) {
+    try { return parseWithout(line__); }
+    catch (e) { e.parse_ = true; throw e; }       // у ошибок записи есть место — его покажем
   }
-  function разобратьБез(строка) {
-    const т = лексемы(строка);
+  function parseWithout(line__) {
+    const t2 = tokens(line__);
     let i = 0;
-    const смотр = () => т[i];
-    const это = (t, v) => т[i] && т[i].t === t && (v === undefined || т[i].v === v);
-    const ждать = (t, v, что) => { if (!это(t, v)) throw Ошибка('ожидалось ' + что, т[i] ? т[i].поз : String(строка).length); return т[i++]; };
+    const look_ = () => t2[i];
+    const isIt = (t, v) => t2[i] && t2[i].t === t && (v === undefined || t2[i].v === v);
+    const wait = (t, v, whatIs) => { if (!isIt(t, v)) throw Failure('ожидалось ' + whatIs, t2[i] ? t2[i].position_ : String(line__).length); return t2[i++]; };
 
-    function вход() {
-      if (!т.length) throw Ошибка('пустое выражение', 0);
-      let a = сравнение();
-      if (это('conv')) {
-        const t0 = т[i++];
-        const to = сумма();
-        const от = t0.поз + (String(строка).slice(t0.поз, t0.поз + 2) === '->' ? 2 : 1);
-        a = { k: 'conv', a, to, текст: String(строка).slice(от).trim() };
+    function input() {
+      if (!t2.length) throw Failure('пустое выражение', 0);
+      let a = comparison();
+      if (isIt('conv')) {
+        const t0 = t2[i++];
+        const to = sum();
+        const from_ = t0.position_ + (String(line__).slice(t0.position_, t0.position_ + 2) === '->' ? 2 : 1);
+        a = { k: 'conv', a, to, текст: String(line__).slice(from_).trim() };
       }
-      if (i < т.length) throw Ошибка('лишнее в конце: «' + String(строка).slice(т[i].поз) + '»', т[i].поз);
+      if (i < t2.length) throw Failure('лишнее в конце: «' + String(line__).slice(t2[i].position_) + '»', t2[i].position_);
       return a;
     }
-    function сравнение() {
-      const a = сумма();
-      if (это('op', '=')) { i++; return { k: 'eq', a, b: сумма() }; }
+    function comparison() {
+      const a = sum();
+      if (isIt('op', '=')) { i++; return { k: 'eq', a, b: sum() }; }
       return a;
     }
-    function сумма() {
-      let a = произв();
-      while (это('op', '+') || это('op', '-')) { const o = т[i++].v; a = { k: o, a, b: произв() }; }
+    function sum() {
+      let a = deriv();
+      while (isIt('op', '+') || isIt('op', '-')) { const o = t2[i++].v; a = { k: o, a, b: deriv() }; }
       return a;
     }
-    function произв() {
-      let a = унарный();
-      while (это('op', '*') || это('op', '/')) { const o = т[i++].v; a = { k: o, a, b: унарный() }; }
+    function deriv() {
+      let a = unary();
+      while (isIt('op', '*') || isIt('op', '/')) { const o = t2[i++].v; a = { k: o, a, b: unary() }; }
       return a;
     }
-    function унарный() {
-      if (это('op', '-')) { i++; return { k: 'neg', a: унарный() }; }
-      if (это('op', '+')) { i++; return унарный(); }
-      return погр();
+    function unary() {
+      if (isIt('op', '-')) { i++; return { k: 'neg', a: unary() }; }
+      if (isIt('op', '+')) { i++; return unary(); }
+      return err_();
     }
-    function погр() {
-      const a = сопост();
-      if (!это('op', '±')) return a;
+    function err_() {
+      const a = compare_();
+      if (!isIt('op', '±')) return a;
       i++;
-      const b = сопост();
+      const b = compare_();
       if (b.k === 'jux' && b.items.length === 2 && b.items[1].k === 'unit' && b.items[1].w === '%')
-        return { k: 'pm', a, b: b.items[0], отн: true };
-      if (b.k === 'unit' && b.w === '%') throw Ошибка('после ± нужно число: 2 %', т[i - 1].поз);
+        return { k: 'pm', a, b: b.items[0], relOf: true };
+      if (b.k === 'unit' && b.w === '%') throw Failure('после ± нужно число: 2 %', t2[i - 1].position_);
       /* «2,5 ± 0,1 м» — физик имеет в виду (2,5 ± 0,1) м: единица стоит
          после погрешности, но относится к обоим числам. */
-      if (голоеЧисло(a) && b.k === 'jux' && голоеЧисло(b.items[0]) && b.items.length > 1)
+      if (bareNumber(a) && b.k === 'jux' && bareNumber(b.items[0]) && b.items.length > 1)
         return { k: 'jux', items: [{ k: 'pm', a, b: b.items[0] }].concat(b.items.slice(1)) };
       return { k: 'pm', a, b };
     }
-    function голоеЧисло(n) { return n.k === 'num' || (n.k === 'neg' && n.a.k === 'num'); }
-    function начинаетАтом() {
-      const x = смотр(); if (!x) return false;
+    function bareNumber(n) { return n.k === 'num' || (n.k === 'neg' && n.a.k === 'num'); }
+    function atomStarts() {
+      const x = look_(); if (!x) return false;
       return x.t === 'num' || x.t === 'word' || x.t === 'id' || (x.t === 'op' && (x.v === '(' || x.v === '√'));
     }
-    function сопост() {
-      const items = [степень()];
-      while (начинаетАтом()) items.push(степень());
+    function compare_() {
+      const items = [power()];
+      while (atomStarts()) items.push(power());
       return items.length === 1 ? items[0] : { k: 'jux', items };
     }
-    function степень() {
-      let a = атом();
+    function power() {
+      let a = atom();
       for (;;) {
-        if (это('sup')) { a = { k: '^', a, b: { k: 'num', v: т[i++].v } }; continue; }
-        if (это('op', '^')) {
+        if (isIt('sup')) { a = { k: '^', a, b: { k: 'num', v: t2[i++].v } }; continue; }
+        if (isIt('op', '^')) {
           i++;
-          let минус = false;
-          if (это('op', '-')) { минус = true; i++; } else if (это('op', '+')) i++;
-          let b = атом();
-          if (минус) b = { k: 'neg', a: b };
+          let minus = false;
+          if (isIt('op', '-')) { minus = true; i++; } else if (isIt('op', '+')) i++;
+          let b = atom();
+          if (minus) b = { k: 'neg', a: b };
           a = { k: '^', a, b }; continue;
         }
         return a;
       }
     }
-    function атом() {
-      const x = смотр();
-      if (!x) throw Ошибка('выражение оборвалось', String(строка).length);
+    function atom() {
+      const x = look_();
+      if (!x) throw Failure('выражение оборвалось', String(line__).length);
       if (x.t === 'num') { i++; return { k: 'num', v: x.v }; }
-      if (x.t === 'word') { i++; return { k: 'unit', w: x.w, поз: x.поз }; }
-      if (x.t === 'op' && x.v === '(') { i++; const a = сумма(); ждать('op', ')', 'закрывающая скобка'); return a; }
-      if (x.t === 'op' && x.v === '√') { i++; return { k: 'fn', f: 'sqrt', a: степень() }; }
+      if (x.t === 'word') { i++; return { k: 'unit', w: x.w, position_: x.position_ }; }
+      if (x.t === 'op' && x.v === '(') { i++; const a = sum(); wait('op', ')', 'закрывающая скобка'); return a; }
+      if (x.t === 'op' && x.v === '√') { i++; return { k: 'fn', f: 'sqrt', a: power() }; }
       if (x.t === 'id') {
         i++;
-        if (ФУНКЦИИ[x.w]) {
+        if (FUNCTIONS[x.w]) {
           // sin(30°) или sin 30°
-          if (это('op', '(')) { i++; const a = сумма(); ждать('op', ')', 'закрывающая скобка'); return { k: 'fn', f: ФУНКЦИИ[x.w], a, поз: x.поз }; }
-          return { k: 'fn', f: ФУНКЦИИ[x.w], a: степень(), поз: x.поз };
+          if (isIt('op', '(')) { i++; const a = sum(); wait('op', ')', 'закрывающая скобка'); return { k: 'fn', f: FUNCTIONS[x.w], a, position_: x.position_ }; }
+          return { k: 'fn', f: FUNCTIONS[x.w], a: power(), position_: x.position_ };
         }
-        if (x.w === 'log') throw Ошибка('«log» неоднозначен: напишите ln (натуральный) или lg (десятичный)', x.поз);
-        return { k: 'id', w: x.w, поз: x.поз };
+        if (x.w === 'log') throw Failure('«log» неоднозначен: напишите ln (натуральный) или lg (десятичный)', x.position_);
+        return { k: 'id', w: x.w, position_: x.position_ };
       }
-      if (x.t === 'conv') throw Ошибка('«в» — перевод в единицы, он пишется в конце: 72 км/ч в м/с', x.поз);
-      throw Ошибка('здесь ожидалось число, единица или скобка', x.поз);
+      if (x.t === 'conv') throw Failure('«в» — перевод в единицы, он пишется в конце: 72 км/ч в м/с', x.position_);
+      throw Failure('здесь ожидалось число, единица или скобка', x.position_);
     }
-    return вход();
+    return input();
   }
 
   /* ---------------- величина с погрешностью ----------------
      {v, d, g:{источник: производная}} */
-  function Q(v, d, g) { return { v, d: d || ноль(), g: g || {} }; }
-  function gСлож(a, ka, b, kb) {
+  function Q(v, d, g) { return { v, d: d || zero(), g: g || {} }; }
+  function gAdd(a, ka, b, kb) {
     const g = {};
     for (const k in a) g[k] = (g[k] || 0) + ka * a[k];
     for (const k in b) g[k] = (g[k] || 0) + kb * b[k];
     return g;
   }
-  function gУмн(a, k) { const g = {}; for (const x in a) g[x] = a[x] * k; return g; }
-  function сигма(q, σ) { let s = 0; for (const k in q.g) s += Math.pow(q.g[k] * (σ[k] || 0), 2); return Math.sqrt(s); }
+  function gMul(a, k) { const g = {}; for (const x in a) g[x] = a[x] * k; return g; }
+  function sigmaOf(q, σ) { let s = 0; for (const k in q.g) s += Math.pow(q.g[k] * (σ[k] || 0), 2); return Math.sqrt(s); }
 
-  function размерностьТекст(d) {
-    if (dБезр(d)) return 'безразмерная';
-    const имя = подобратьЕдиницу(d);
-    return имя.текст;
+  function dimensionText(d) {
+    if (dDimensionless(d)) return 'безразмерная';
+    const name_ = pickUnit(d);
+    return name_.текст;
   }
 
   /* Окружение вычисления: источники погрешности, заметки, переменные. */
-  function окружение(переменные) {
-    return { σ: {}, n: 0, заметки: [], пер: переменные || {}, понято: [] };
+  function environment(variables2) {
+    return { σ: {}, n: 0, notesList: [], perUnit: variables2 || {}, understood: [] };
   }
 
-  function вычислитьУзел(n, env) {
+  function evalNode(n, env) {
     switch (n.k) {
       case 'num': return Q(n.v);
       case 'unit': {
-        const е = единица(n.w);
-        if (!е) {
-          const подсказка = /^[еЕ]$/.test(n.w) ? ' — заряд электрона пишется латинской e'
+        const e = unitOf(n.w);
+        if (!e) {
+          const hintText = /^[еЕ]$/.test(n.w) ? ' — заряд электрона пишется латинской e'
             : /^[сС]$/.test(n.w) ? '' : '';
-          throw Ошибка('неизвестная единица «' + n.w + '»' + подсказка, n.поз);
+          throw Failure('неизвестная единица «' + n.w + '»' + hintText, n.position_);
         }
-        return Q(е.f, е.d);
+        return Q(e.f, e.d);
       }
       case 'id': {
-        if (env.пер[n.w]) return env.пер[n.w];
-        const п = ПОСТ[n.w];
-        if (!п) {
-          const кир = /^[a-z]+$/.test(n.w) && единица(n.w.replace(/m/g, 'м').replace(/s/g, 'с'));
-          throw Ошибка('неизвестное обозначение «' + n.w + '»' +
-            (кир ? ' — единицы пишутся по-русски: м, с, кг' : ''), n.поз);
+        if (env.perUnit[n.w]) return env.perUnit[n.w];
+        const p2 = CONSTS[n.w];
+        if (!p2) {
+          const cyr = /^[a-z]+$/.test(n.w) && unitOf(n.w.replace(/m/g, 'м').replace(/s/g, 'с'));
+          throw Failure('неизвестное обозначение «' + n.w + '»' +
+            (cyr ? ' — единицы пишутся по-русски: м, с, кг' : ''), n.position_);
         }
-        if (env.понято.indexOf(n.w) < 0) env.понято.push(n.w);
-        return Q(п.v, п.d);
+        if (env.understood.indexOf(n.w) < 0) env.understood.push(n.w);
+        return Q(p2.v, p2.d);
       }
-      case 'units': return вычислитьУзел(разобрать(n.w), env);
-      case 'const': throw Ошибка('у «const» нет значения', 0);
+      case 'units': return evalNode(parseText(n.w), env);
+      case 'const': throw Failure('у «const» нет значения', 0);
       case 'var': {
-        const q = env.пер[n.имя];
-        if (!q) throw Ошибка('не задано значение ' + n.имя, 0);
+        const q = env.perUnit[n.name_];
+        if (!q) throw Failure('не задано значение ' + n.name_, 0);
         return q;
       }
-      case 'neg': { const a = вычислитьУзел(n.a, env); return Q(-a.v, a.d, gУмн(a.g, -1)); }
+      case 'neg': { const a = evalNode(n.a, env); return Q(-a.v, a.d, gMul(a.g, -1)); }
       case '+': case '-': {
-        const a = вычислитьУзел(n.a, env), b = вычислитьУзел(n.b, env);
-        if (!dРавны(a.d, b.d))
-          throw Ошибка('складывать можно только одинаковое: ' + размерностьТекст(a.d) +
-            (n.k === '+' ? ' + ' : ' − ') + размерностьТекст(b.d), 0);
+        const a = evalNode(n.a, env), b = evalNode(n.b, env);
+        if (!dEqual(a.d, b.d))
+          throw Failure('складывать можно только одинаковое: ' + dimensionText(a.d) +
+            (n.k === '+' ? ' + ' : ' − ') + dimensionText(b.d), 0);
         const k = n.k === '+' ? 1 : -1;
-        return Q(a.v + k * b.v, a.d, gСлож(a.g, 1, b.g, k));
+        return Q(a.v + k * b.v, a.d, gAdd(a.g, 1, b.g, k));
       }
-      case '*': return умн(вычислитьУзел(n.a, env), вычислитьУзел(n.b, env));
-      case 'jux': return n.items.map(x => вычислитьУзел(x, env)).reduce(умн);
+      case '*': return mul(evalNode(n.a, env), evalNode(n.b, env));
+      case 'jux': return n.items.map(x => evalNode(x, env)).reduce(mul);
       case '/': {
-        const a = вычислитьУзел(n.a, env), b = вычислитьУзел(n.b, env);
-        if (b.v === 0) throw Ошибка('деление на ноль', 0);
-        return Q(a.v / b.v, dВыч(a.d, b.d), gСлож(a.g, 1 / b.v, b.g, -a.v / (b.v * b.v)));
+        const a = evalNode(n.a, env), b = evalNode(n.b, env);
+        if (b.v === 0) throw Failure('деление на ноль', 0);
+        return Q(a.v / b.v, dSub(a.d, b.d), gAdd(a.g, 1 / b.v, b.g, -a.v / (b.v * b.v)));
       }
       case '^': {
-        const a = вычислитьУзел(n.a, env), b = вычислитьУзел(n.b, env);
-        if (!dБезр(b.d)) throw Ошибка('показатель степени должен быть безразмерным', 0);
+        const a = evalNode(n.a, env), b = evalNode(n.b, env);
+        if (!dDimensionless(b.d)) throw Failure('показатель степени должен быть безразмерным', 0);
         const p = b.v;
-        if (!dБезр(a.d) && Object.keys(b.g).some(k => b.g[k])) throw Ошибка('у показателя при размерном основании не может быть погрешности', 0);
+        if (!dDimensionless(a.d) && Object.keys(b.g).some(k => b.g[k])) throw Failure('у показателя при размерном основании не может быть погрешности', 0);
         const v = Math.pow(a.v, p);
-        if (!isFinite(v) || isNaN(v)) throw Ошибка(a.v < 0 ? 'дробная степень отрицательного числа' : 'степень вышла за пределы', 0);
-        let g = gУмн(a.g, a.v === 0 ? 0 : p * Math.pow(a.v, p - 1));
-        if (Object.keys(b.g).length && a.v > 0) g = gСлож(g, 1, b.g, v * Math.log(a.v));
-        return Q(v, dУмн(a.d, p), g);
+        if (!isFinite(v) || isNaN(v)) throw Failure(a.v < 0 ? 'дробная степень отрицательного числа' : 'степень вышла за пределы', 0);
+        let g = gMul(a.g, a.v === 0 ? 0 : p * Math.pow(a.v, p - 1));
+        if (Object.keys(b.g).length && a.v > 0) g = gAdd(g, 1, b.g, v * Math.log(a.v));
+        return Q(v, dMul(a.d, p), g);
       }
-      case 'fn': return функция(n, вычислитьУзел(n.a, env), env);
+      case 'fn': return fn(n, evalNode(n.a, env), env);
       case 'pm': {
-        const a = вычислитьУзел(n.a, env), b = вычислитьУзел(n.b, env);
+        const a = evalNode(n.a, env), b = evalNode(n.b, env);
         let σ;
-        if (n.отн) σ = Math.abs(a.v) * b.v * 0.01;
+        if (n.relOf) σ = Math.abs(a.v) * b.v * 0.01;
         else {
-          if (!dРавны(a.d, b.d)) throw Ошибка('у погрешности другая размерность: ' + размерностьТекст(a.d) + ' ± ' + размерностьТекст(b.d) +
+          if (!dEqual(a.d, b.d)) throw Failure('у погрешности другая размерность: ' + dimensionText(a.d) + ' ± ' + dimensionText(b.d) +
             '. Напишите (2,5 ± 0,1) м или 2,5 м ± 0,1 м', 0);
           σ = Math.abs(b.v);
         }
@@ -371,23 +371,23 @@ const ВЫЧ = (function () {
         const g = Object.assign({}, a.g); g[id] = (g[id] || 0) + 1;
         return Q(a.v, a.d, g);
       }
-      case 'eq': throw Ошибка('знак = здесь не к месту', 0);
-      default: throw Ошибка('не умею: ' + n.k, 0);
+      case 'eq': throw Failure('знак = здесь не к месту', 0);
+      default: throw Failure('не умею: ' + n.k, 0);
     }
   }
-  function умн(a, b) { return Q(a.v * b.v, dСлож(a.d, b.d), gСлож(a.g, b.v, b.g, a.v)); }
+  function mul(a, b) { return Q(a.v * b.v, dAdd(a.d, b.d), gAdd(a.g, b.v, b.g, a.v)); }
 
-  function функция(n, a, env) {
+  function fn(n, a, env) {
     const f = n.f;
-    const безр = что => { if (!dБезр(a.d)) throw Ошибка(что + ' берут только от безразмерного, а здесь ' + размерностьТекст(a.d) +
-      ' — нужно отношение величин', n.поз || 0); };
-    const res = (v, dv, d) => Q(v, d || ноль(), gУмн(a.g, dv));
+    const dimless = whatIs => { if (!dDimensionless(a.d)) throw Failure(whatIs + ' берут только от безразмерного, а здесь ' + dimensionText(a.d) +
+      ' — нужно отношение величин', n.position_ || 0); };
+    const res = (v, dv, d) => Q(v, d || zero(), gMul(a.g, dv));
     switch (f) {
       case 'sin': case 'cos': case 'tan': case 'cot': {
-        безр(f === 'tan' ? 'Тангенс' : f === 'cot' ? 'Котангенс' : f === 'sin' ? 'Синус' : 'Косинус');
+        dimless(f === 'tan' ? 'Тангенс' : f === 'cot' ? 'Котангенс' : f === 'sin' ? 'Синус' : 'Косинус');
         // sin(30) без знака градуса — почти всегда ошибка
-        if (n.a.k === 'num' && Math.abs(n.a.v) > 2 * ПИ)
-          env.заметки.push(f + '(' + String(n.a.v).replace('.', ',') + ') считается в радианах; для градусов напишите ' + String(n.a.v).replace('.', ',') + '°');
+        if (n.a.k === 'num' && Math.abs(n.a.v) > 2 * PI_)
+          env.notesList.push(f + '(' + String(n.a.v).replace('.', ',') + ') считается в радианах; для градусов напишите ' + String(n.a.v).replace('.', ',') + '°');
         const x = a.v;
         if (f === 'sin') return res(Math.sin(x), Math.cos(x));
         if (f === 'cos') return res(Math.cos(x), -Math.sin(x));
@@ -395,80 +395,80 @@ const ВЫЧ = (function () {
         return res(1 / Math.tan(x), -1 / Math.pow(Math.sin(x), 2));
       }
       case 'asin': case 'acos': case 'atan': {
-        безр('Арксинус и арккосинус');
-        if (f !== 'atan' && Math.abs(a.v) > 1) throw Ошибка(f === 'asin' ? 'арксинус от числа больше 1: такого угла нет' : 'арккосинус от числа больше 1: такого угла нет', n.поз || 0);
+        dimless('Арксинус и арккосинус');
+        if (f !== 'atan' && Math.abs(a.v) > 1) throw Failure(f === 'asin' ? 'арксинус от числа больше 1: такого угла нет' : 'арккосинус от числа больше 1: такого угла нет', n.position_ || 0);
         const q = f === 'asin' ? res(Math.asin(a.v), 1 / Math.sqrt(1 - a.v * a.v))
           : f === 'acos' ? res(Math.acos(a.v), -1 / Math.sqrt(1 - a.v * a.v))
             : res(Math.atan(a.v), 1 / (1 + a.v * a.v));
         q.угол = true; return q;
       }
       case 'sqrt': {
-        if (a.v < 0) throw Ошибка('корень из отрицательного', n.поз || 0);
-        return Q(Math.sqrt(a.v), dУмн(a.d, 0.5), gУмн(a.g, a.v === 0 ? 0 : 0.5 / Math.sqrt(a.v)));
+        if (a.v < 0) throw Failure('корень из отрицательного', n.position_ || 0);
+        return Q(Math.sqrt(a.v), dMul(a.d, 0.5), gMul(a.g, a.v === 0 ? 0 : 0.5 / Math.sqrt(a.v)));
       }
       case 'ln': case 'lg': {
-        безр('Логарифм');
-        if (a.v <= 0) throw Ошибка('логарифм берут только от положительного', n.поз || 0);
+        dimless('Логарифм');
+        if (a.v <= 0) throw Failure('логарифм берут только от положительного', n.position_ || 0);
         const k = f === 'ln' ? 1 : 1 / Math.LN10;
         return res(Math.log(a.v) * k, k / a.v);
       }
-      case 'exp': { безр('Экспоненту'); const v = Math.exp(a.v); return res(v, v); }
-      case 'abs': return Q(Math.abs(a.v), a.d, gУмн(a.g, a.v < 0 ? -1 : 1));
+      case 'exp': { dimless('Экспоненту'); const v = Math.exp(a.v); return res(v, v); }
+      case 'abs': return Q(Math.abs(a.v), a.d, gMul(a.g, a.v < 0 ? -1 : 1));
     }
-    throw Ошибка('неизвестная функция ' + f, 0);
+    throw Failure('неизвестная функция ' + f, 0);
   }
 
   /* ---------------- подбор единицы для ответа ---------------- */
-  const ПРОИЗВОДНЫЕ = [
-    ['Н', Р(1, 1, -2)], ['Дж', Р(2, 1, -2)], ['Вт', Р(2, 1, -3)], ['Па', Р(-1, 1, -2)],
-    ['Кл', Р(0, 0, 1, 1)], ['В', Р(2, 1, -3, -1)], ['Ом', Р(2, 1, -3, -2)], ['Ф', Р(-2, -1, 4, 2)],
-    ['Тл', Р(0, 1, -2, -1)], ['Гн', Р(2, 1, -2, -2)], ['Вб', Р(2, 1, -2, -1)],
-    ['м/с', Р(1, 0, -1)], ['м/с²', Р(1, 0, -2)], ['кг·м/с', Р(1, 1, -1)], ['кг/м³', Р(-3, 1)],
-    ['Н/м', Р(0, 1, -2)], ['В/м', Р(1, 1, -3, -1)], ['Дж/К', Р(2, 1, -2, 0, -1)], ['Вт/м²', Р(0, 1, -3)],
-    ['Ом·м', Р(3, 1, -3, -2)], ['Дж·с', Р(2, 1, -1)], ['кг·м²', Р(2, 1)], ['м²/с', Р(2, 0, -1)],
-    ['Н·м²/Кл²', Р(3, 1, -4, -2)], ['Ф/м', Р(-3, -1, 4, 2)], ['Гн/м', Р(1, 1, -2, -2)],
-    ['Дж/(моль·К)', Р(2, 1, -2, 0, -1, -1)], ['Дж/(кг·К)', Р(2, 0, -2, 0, -1)], ['Дж/кг', Р(2, 0, -2)],
-    ['А/м²', Р(-2, 0, 0, 1)], ['Кл/м²', Р(-2, 0, 1, 1)], ['1/моль', Р(0, 0, 0, 0, 0, -1)],
+  const DERIVED = [
+    ['Н', R_(1, 1, -2)], ['Дж', R_(2, 1, -2)], ['Вт', R_(2, 1, -3)], ['Па', R_(-1, 1, -2)],
+    ['Кл', R_(0, 0, 1, 1)], ['В', R_(2, 1, -3, -1)], ['Ом', R_(2, 1, -3, -2)], ['Ф', R_(-2, -1, 4, 2)],
+    ['Тл', R_(0, 1, -2, -1)], ['Гн', R_(2, 1, -2, -2)], ['Вб', R_(2, 1, -2, -1)],
+    ['м/с', R_(1, 0, -1)], ['м/с²', R_(1, 0, -2)], ['кг·м/с', R_(1, 1, -1)], ['кг/м³', R_(-3, 1)],
+    ['Н/м', R_(0, 1, -2)], ['В/м', R_(1, 1, -3, -1)], ['Дж/К', R_(2, 1, -2, 0, -1)], ['Вт/м²', R_(0, 1, -3)],
+    ['Ом·м', R_(3, 1, -3, -2)], ['Дж·с', R_(2, 1, -1)], ['кг·м²', R_(2, 1)], ['м²/с', R_(2, 0, -1)],
+    ['Н·м²/Кл²', R_(3, 1, -4, -2)], ['Ф/м', R_(-3, -1, 4, 2)], ['Гн/м', R_(1, 1, -2, -2)],
+    ['Дж/(моль·К)', R_(2, 1, -2, 0, -1, -1)], ['Дж/(кг·К)', R_(2, 0, -2, 0, -1)], ['Дж/кг', R_(2, 0, -2)],
+    ['А/м²', R_(-2, 0, 0, 1)], ['Кл/м²', R_(-2, 0, 1, 1)], ['1/моль', R_(0, 0, 0, 0, 0, -1)],
   ];
-  const ПРИСТАВЛЯЕМЫЕ = { 'м': 1, 'с': 1, 'Н': 1, 'Дж': 1, 'Вт': 1, 'Па': 1, 'Кл': 1, 'В': 1, 'Ом': 1, 'Ф': 1, 'Тл': 1, 'Гн': 1, 'Вб': 1, 'А': 1, 'Гц': 1 };
-  const СТЕПЕНИ = n => String(n).split('').map(c => ({ '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '.': '·' }[c] || c)).join('');
+  const PREFIXABLE = { 'м': 1, 'с': 1, 'Н': 1, 'Дж': 1, 'Вт': 1, 'Па': 1, 'Кл': 1, 'В': 1, 'Ом': 1, 'Ф': 1, 'Тл': 1, 'Гн': 1, 'Вб': 1, 'А': 1, 'Гц': 1 };
+  const POWERS = n => String(n).split('').map(c => ({ '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '.': '·' }[c] || c)).join('');
 
-  function подобратьЕдиницу(d) {
-    if (dБезр(d)) return { текст: '', f: 1, простая: false };
-    for (const [имя, dd] of ПРОИЗВОДНЫЕ) if (dРавны(d, dd)) return { текст: имя, f: 1, простая: !!ПРИСТАВЛЯЕМЫЕ[имя] };
+  function pickUnit(d) {
+    if (dDimensionless(d)) return { текст: '', f: 1, simpleOne: false };
+    for (const [name_, dd] of DERIVED) if (dEqual(d, dd)) return { текст: name_, f: 1, simpleOne: !!PREFIXABLE[name_] };
     // из основных: кг·м²/(с³·А)
-    const числ = [], знам = [];
+    const numer = [], denom = [];
     d.forEach((p, i) => {
       if (Math.abs(p) < 1e-9) return;
       const r = Math.round(p * 1000) / 1000;
-      const t = ОСНОВА[i] + (Math.abs(r) === 1 ? '' : СТЕПЕНИ(Math.abs(r)));
-      (r > 0 ? числ : знам).push(t);
+      const t = BASE[i] + (Math.abs(r) === 1 ? '' : POWERS(Math.abs(r)));
+      (r > 0 ? numer : denom).push(t);
     });
     // чтобы кг шёл первым, как принято
-    const порядок = x => x.indexOf('кг') === 0 ? 0 : x.indexOf('м') === 0 ? 1 : 2;
-    числ.sort((a, b) => порядок(a) - порядок(b));
-    let текст = числ.length ? числ.join('·') : '1';
-    if (знам.length) текст += '/' + (знам.length > 1 ? '(' + знам.join('·') + ')' : знам[0]);
-    const простая = числ.length === 1 && !знам.length && ПРИСТАВЛЯЕМЫЕ[числ[0]];
-    return { текст, f: 1, простая: !!простая };
+    const order = x => x.indexOf('кг') === 0 ? 0 : x.indexOf('м') === 0 ? 1 : 2;
+    numer.sort((a, b) => order(a) - order(b));
+    let text_ = numer.length ? numer.join('·') : '1';
+    if (denom.length) text_ += '/' + (denom.length > 1 ? '(' + denom.join('·') + ')' : denom[0]);
+    const simpleOne = numer.length === 1 && !denom.length && PREFIXABLE[numer[0]];
+    return { текст: text_, f: 1, simpleOne: !!simpleOne };
   }
 
   /* ---------------- запись числа ---------------- */
-  function степеньДесяти(n) { return '10' + СТЕПЕНИ(n); }
-  function число(v, знаков) {
+  function powerOfTen(n) { return '10' + POWERS(n); }
+  function num(v, signs) {
     if (v === 0) return '0';
     if (!isFinite(v)) return v > 0 ? '∞' : '−∞';
     const a = Math.abs(v);
     if (a >= 1e5 || a < 1e-3) {
       const e = Math.floor(Math.log10(a));
       let m = v / Math.pow(10, e);
-      let t = m.toPrecision(знаков || 4);
-      if (Math.abs(parseFloat(t)) >= 10) { m /= 10; t = m.toPrecision(знаков || 4); return чистить(t) + '·' + степеньДесяти(e + 1); }
-      return чистить(t) + '·' + степеньДесяти(e);
+      let t = m.toPrecision(signs || 4);
+      if (Math.abs(parseFloat(t)) >= 10) { m /= 10; t = m.toPrecision(signs || 4); return cleanUp(t) + '·' + powerOfTen(e + 1); }
+      return cleanUp(t) + '·' + powerOfTen(e);
     }
-    return чистить(v.toPrecision(знаков || 4));
+    return cleanUp(v.toPrecision(signs || 4));
   }
-  function чистить(t) {
+  function cleanUp(t) {
     if (t.indexOf('e') >= 0) t = String(parseFloat(t));
     if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, '');
     return t.replace('-', '−').replace('.', ',');
@@ -476,93 +476,93 @@ const ВЫЧ = (function () {
   /* Значение ± погрешность по правилам записи результата измерения:
      погрешность — одна значащая цифра (две, если первая 1 или 2), значение
      округлено до того же разряда. Общий множитель 10ⁿ выносится за скобку. */
-  function сПогрешностью(v, σ) {
-    if (!(σ > 0)) return { текст: число(v), σтекст: '' };
-    const разрσ = Math.floor(Math.log10(σ));
-    const перв = Math.floor(σ / Math.pow(10, разрσ));
-    const цифр = перв <= 2 ? 2 : 1;
-    const шаг = разрσ - (цифр - 1);                 // разряд последней значащей цифры
-    const общ = Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && Math.abs(v) > 0) || σ >= 1e5 || σ < 1e-3
+  function withError(v, σ) {
+    if (!(σ > 0)) return { текст: num(v), sigmaText: '' };
+    const resSigma = Math.floor(Math.log10(σ));
+    const firstOne = Math.floor(σ / Math.pow(10, resSigma));
+    const digits = firstOne <= 2 ? 2 : 1;
+    const step_ = resSigma - (digits - 1);                 // разряд последней значащей цифры
+    const common = Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && Math.abs(v) > 0) || σ >= 1e5 || σ < 1e-3
       ? Math.floor(Math.log10(Math.max(Math.abs(v), σ))) : 0;
-    const окр = x => Math.round(x / Math.pow(10, шаг)) * Math.pow(10, шаг);
-    const знаков = Math.max(0, общ - шаг);
+    const rounded = x => Math.round(x / Math.pow(10, step_)) * Math.pow(10, step_);
+    const signs = Math.max(0, common - step_);
     // нули в конце здесь значащие: 3,00 ± 0,06, а не 3 ± 0,06
-    const фмт = x => (окр(x) / Math.pow(10, общ)).toFixed(знаков).replace('-', '−').replace('.', ',');
-    const t = фмт(v) + ' ± ' + фмт(σ);
-    return { текст: общ ? '(' + t + ')·' + степеньДесяти(общ) : t, σтекст: фмт(σ) };
+    const fmt = x => (rounded(x) / Math.pow(10, common)).toFixed(signs).replace('-', '−').replace('.', ',');
+    const t = fmt(v) + ' ± ' + fmt(σ);
+    return { текст: common ? '(' + t + ')·' + powerOfTen(common) : t, sigmaText: fmt(σ) };
   }
 
-  const ПРИСТ_ВЫВОД = [[1e9, 'Г'], [1e6, 'М'], [1e3, 'к'], [1, ''], [1e-3, 'м'], [1e-6, 'мк'], [1e-9, 'н'], [1e-12, 'п']];
+  const PREFIX_OUT = [[1e9, 'Г'], [1e6, 'М'], [1e3, 'к'], [1, ''], [1e-3, 'м'], [1e-6, 'мк'], [1e-9, 'н'], [1e-12, 'п']];
 
   /* Итог: текст ответа, погрешность, запасная запись с приставкой. */
-  function оформить(q, env, цель) {
-    const σ = сигма(q, env.σ);
-    let единицаТекст, f;
-    if (цель) { единицаТекст = цель.текст; f = цель.f; }
-    else { const e = подобратьЕдиницу(q.d); единицаТекст = e.текст; f = 1; }
+  function formatOut(q, env, target) {
+    const σ = sigmaOf(q, env.σ);
+    let unitText, f;
+    if (target) { unitText = target.текст; f = target.f; }
+    else { const e = pickUnit(q.d); unitText = e.текст; f = 1; }
     const v = q.v / f, s = σ / f;
-    const гл = сПогрешностью(v, s);
-    const итог = {
-      v, σ: s, единица: единицаТекст, текст: гл.текст + (единицаТекст ? ' ' + единицаТекст : ''),
-      относительная: s > 0 && v !== 0 ? Math.abs(s / v) : 0, d: q.d, siv: q.v, siσ: σ,
-      заметки: env.заметки.slice(), понято: env.понято.map(n => ({ имя: n, что: ПОСТ[n].что, v: ПОСТ[n].v, d: ПОСТ[n].d })),
+    const gl = withError(v, s);
+    const totalOf = {
+      v, σ: s, unitOf: unitText, текст: gl.текст + (unitText ? ' ' + unitText : ''),
+      relativeOne: s > 0 && v !== 0 ? Math.abs(s / v) : 0, d: q.d, siv: q.v, siσ: σ,
+      notesList: env.notesList.slice(), understood: env.understood.map(n => ({ name_: n, whatIs: CONSTS[n].whatIs, v: CONSTS[n].v, d: CONSTS[n].d })),
     };
     // та же величина с приставкой: 3,2·10⁻⁶ Ф = 3,2 мкФ
-    if (!цель) {
-      const e = подобратьЕдиницу(q.d);
-      if (e.простая && v !== 0) {
+    if (!target) {
+      const e = pickUnit(q.d);
+      if (e.simpleOne && v !== 0) {
         const a = Math.abs(v);
-        const н = ПРИСТ_ВЫВОД.find(([k]) => a >= k * 0.99995 && a / k < 999.95);
-        if (н && н[0] !== 1) итог.иначе = сПогрешностью(v / н[0], s / н[0]).текст + ' ' + н[1] + e.текст;
+        const n2 = PREFIX_OUT.find(([k]) => a >= k * 0.99995 && a / k < 999.95);
+        if (n2 && n2[0] !== 1) totalOf.otherwise = withError(v / n2[0], s / n2[0]).текст + ' ' + n2[1] + e.текст;
       }
     }
-    if (q.угол) итог.иначе = сПогрешностью(q.v * 180 / ПИ, σ * 180 / ПИ).текст + '°';
-    return итог;
+    if (q.угол) totalOf.otherwise = withError(q.v * 180 / PI_, σ * 180 / PI_).текст + '°';
+    return totalOf;
   }
 
   /* ---------------- вход «как есть»: строка → ответ ---------------- */
-  function считать(строка, переменные) {
-    const дерево = разобрать(строка);
-    const env = окружение(переменные);
-    if (дерево.k === 'eq') return сравнить(дерево, env);
-    if (дерево.k === 'conv') {
-      const q = вычислитьУзел(дерево.a, env);
-      const env2 = окружение();
-      const ц = вычислитьУзел(дерево.to, env2);
-      if (Object.keys(ц.g).length) throw Ошибка('в единице перевода не может быть погрешности', 0);
-      if (!dРавны(q.d, ц.d))
-        throw Ошибка('перевести ' + (размерностьТекст(q.d) || 'число') + ' в ' + (размерностьТекст(ц.d) || 'число') +
+  function countUp(line__, variables2) {
+    const tree = parseText(line__);
+    const env = environment(variables2);
+    if (tree.k === 'eq') return compare(tree, env);
+    if (tree.k === 'conv') {
+      const q = evalNode(tree.a, env);
+      const env2 = environment();
+      const c = evalNode(tree.to, env2);
+      if (Object.keys(c.g).length) throw Failure('в единице перевода не может быть погрешности', 0);
+      if (!dEqual(q.d, c.d))
+        throw Failure('перевести ' + (dimensionText(q.d) || 'число') + ' в ' + (dimensionText(c.d) || 'число') +
           ' нельзя: у них разная размерность', 0);
-      return Object.assign(оформить(q, env, { текст: дерево.текст, f: ц.v }), { вид: 'число' });
+      return Object.assign(formatOut(q, env, { текст: tree.текст, f: c.v }), { viewKind: 'число' });
     }
-    return Object.assign(оформить(вычислитьУзел(дерево, env), env), { вид: 'число' });
+    return Object.assign(formatOut(evalNode(tree, env), env), { viewKind: 'число' });
   }
 
   /* «Н = кг·м/с²» — проверка размерности. Если стоят числа, сверяются и они. */
-  function сравнить(дерево, env) {
-    const a = вычислитьУзел(дерево.a, env), b = вычислитьУзел(дерево.b, env);
-    const сходится = dРавны(a.d, b.d);
-    const res = { вид: 'равенство', сходится, слева: размерностьТекст(a.d), справа: размерностьТекст(b.d), заметки: env.заметки.slice() };
-    if (!сходится) {
-      const разн = dВыч(a.d, b.d);
-      res.разница = размерностьТекст(разн);
+  function compare(tree, env) {
+    const a = evalNode(tree.a, env), b = evalNode(tree.b, env);
+    const converges = dEqual(a.d, b.d);
+    const res = { viewKind: 'равенство', converges, слева: dimensionText(a.d), справа: dimensionText(b.d), notesList: env.notesList.slice() };
+    if (!converges) {
+      const diffs = dSub(a.d, b.d);
+      res.diffOf = dimensionText(diffs);
       res.текст = 'Размерности не сходятся: слева ' + (res.слева) + ', справа ' + (res.справа) +
-        '. Левая часть больше правой в «' + res.разница + '».';
+        '. Левая часть больше правой в «' + res.diffOf + '».';
     } else {
-      const числаРавны = Math.abs(a.v - b.v) <= 1e-9 * Math.max(Math.abs(a.v), Math.abs(b.v), 1e-300);
-      res.числаРавны = числаРавны;
+      const numbersEqual = Math.abs(a.v - b.v) <= 1e-9 * Math.max(Math.abs(a.v), Math.abs(b.v), 1e-300);
+      res.numbersEqual = numbersEqual;
       res.текст = 'Размерности сходятся: обе части — ' + (res.слева === 'безразмерная' ? 'безразмерные' : res.слева) + '.' +
-        (числаРавны ? '' : ' Числа при этом разные: ' + число(a.v) + ' и ' + число(b.v) + '.');
+        (numbersEqual ? '' : ' Числа при этом разные: ' + num(a.v) + ' и ' + num(b.v) + '.');
     }
     return res;
   }
 
   /* Разобрать запись величины из поля ввода: «9,8 м/с²», «2 ± 0,1 кг».
      Возвращает величину с погрешностью в окружении env. */
-  function величина(строка, env) {
-    const д = разобрать(строка);
-    if (д.k === 'eq' || д.k === 'conv') throw Ошибка('здесь нужна одна величина', 0);
-    return вычислитьУзел(д, env);
+  function quantity(line__, env) {
+    const d = parseText(line__);
+    if (d.k === 'eq' || d.k === 'conv') throw Failure('здесь нужна одна величина', 0);
+    return evalNode(d, env);
   }
 
   /* ===================== ФОРМУЛЫ КУРСА: TeX → дерево =====================
@@ -572,21 +572,21 @@ const ВЫЧ = (function () {
      единицы в \text{эВ}. Буквы подряд — это произведение (mgh = m·g·h), как
      в самом TeX. Не разбираем и честно говорим «нельзя»: векторы, интегралы,
      суммы, неравенства, пропорциональность. */
-  const ГРЕЧ = {
+  const GREEK = {
     alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ',
     vartheta: 'θ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ',
     tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
     Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
     hbar: 'ħ', ell: 'ℓ',
   };
-  const TEX_ФУНК = { sin: 'sin', cos: 'cos', tan: 'tan', tg: 'tan', ln: 'ln', lg: 'lg', exp: 'exp', arcsin: 'asin', arccos: 'acos', arctan: 'atan', arctg: 'atan' };
-  const НЕЛЬЗЯ = { vec: 'вектор', int: 'интеграл', oint: 'интеграл', iint: 'интеграл', sum: 'сумма', propto: 'пропорциональность',
+  const TEX_FUNCS = { sin: 'sin', cos: 'cos', tan: 'tan', tg: 'tan', ln: 'ln', lg: 'lg', exp: 'exp', arcsin: 'asin', arccos: 'acos', arctan: 'atan', arctg: 'atan' };
+  const FORBIDDEN = { vec: 'вектор', int: 'интеграл', oint: 'интеграл', iint: 'интеграл', sum: 'сумма', propto: 'пропорциональность',
     sim: 'пропорциональность', ge: 'неравенство', le: 'неравенство', geq: 'неравенство', leq: 'неравенство', ne: 'неравенство',
     neq: 'неравенство', gg: 'неравенство', ll: 'неравенство', infty: 'бесконечность', to: 'предел', lim: 'предел',
     partial: 'частная производная', nabla: 'векторный оператор', dots: 'многоточие', cdots: 'многоточие', ldots: 'многоточие',
     Leftrightarrow: 'равносильность', leftrightarrow: 'равносильность', times: 'векторное произведение' };
 
-  function texЛексемы(s) {
+  function texTokens(s) {
     const out = []; let i = 0;
     while (i < s.length) {
       const ch = s[i];
@@ -609,330 +609,330 @@ const ВЫЧ = (function () {
      или формулу с пояснением «\quad(\text{покой})». Режем на верхнем уровне
      и разбираем части по отдельности: вектор в первой не должен лишать
      решения вторую. */
-  function части(tex) {
-    const out = []; let глуб = 0, cur = '';
+  function parts(tex) {
+    const out = []; let depth = 0, cur = '';
     for (let i = 0; i < tex.length; i++) {
       const ch = tex[i];
-      if (ch === '{') глуб++; else if (ch === '}') глуб--;
-      if (глуб === 0 && ch === '\\') {
+      if (ch === '{') depth++; else if (ch === '}') depth--;
+      if (depth === 0 && ch === '\\') {
         const m = /^\\(qquad|quad)(?![A-Za-z])/.exec(tex.slice(i));
         if (m) { out.push(cur); cur = ''; i += m[0].length - 1; continue; }
       }
       cur += ch;
     }
     out.push(cur);
-    const чистые = out.map(x => x.replace(/^[\s,;]+|[\s,;]+$/g, '').replace(/(\\[,;! ])+$/g, '').trim())
+    const cleanOnes = out.map(x => x.replace(/^[\s,;]+|[\s,;]+$/g, '').replace(/(\\[,;! ])+$/g, '').trim())
       .filter(x => x && !/^\(\s*\\text/.test(x))
       /* условие в скобках в конце: «\ (r>R)», «\ (T=\text{const})». Только
          после пробела и только со сравнением или словом внутри — иначе
          срезалась бы скобка самой формулы: R\left(…\right), \ (1+\rho). */
       .map(x => x.replace(/(\\ |\s)\s*\(((?:[^()]*(?:[<>]|\\[lg]e(?![A-Za-z])|=\s*\\text\{const\})[^()]*)|\s*\\text[^()]*)\)\s*$/, '').trim());
     // эффект Доплера: v ± u над v ∓ u — это две формулы
-    const итог = [];
-    for (const x of чистые) {
+    const totalOf = [];
+    for (const x of cleanOnes) {
       if (/\\(pm|mp)(?![A-Za-z])/.test(x)) {
-        итог.push(x.replace(/\\pm(?![A-Za-z])/g, '+').replace(/\\mp(?![A-Za-z])/g, '-'));
-        итог.push(x.replace(/\\pm(?![A-Za-z])/g, '-').replace(/\\mp(?![A-Za-z])/g, '+'));
-      } else итог.push(x);
+        totalOf.push(x.replace(/\\pm(?![A-Za-z])/g, '+').replace(/\\mp(?![A-Za-z])/g, '-'));
+        totalOf.push(x.replace(/\\pm(?![A-Za-z])/g, '-').replace(/\\mp(?![A-Za-z])/g, '+'));
+      } else totalOf.push(x);
     }
-    return итог;
+    return totalOf;
   }
-  function изTeX(tex) {
-    const куски = части(tex);
-    const все = []; let перв = null;
-    for (const кусок of куски) {
-      try { все.push.apply(все, изTeXодна(кусок)); }
-      catch (e) { if (!перв) перв = e; }
+  function fromTeX(tex) {
+    const pieces = parts(tex);
+    const all = []; let firstOne = null;
+    for (const chunk of pieces) {
+      try { all.push.apply(all, fromTeXSingle(chunk)); }
+      catch (e) { if (!firstOne) firstOne = e; }
     }
     /* «a₀ = 0,0529 нм», «Z = 2» — это значения, а не формулы: решать в них
        нечего. Оставляем равенства, где величин хотя бы две. */
-    const формулы = все.filter(eq => переменные(eq).length >= 2);
-    if (!формулы.length) {
-      if (перв) throw перв;
-      const e = Ошибка('это значение, а не формула'); e.нельзя = 'значение'; throw e;
+    const formulas = all.filter(eq => variables(eq).length >= 2);
+    if (!formulas.length) {
+      if (firstOne) throw firstOne;
+      const e = Failure('это значение, а не формула'); e.notAllowed = 'значение'; throw e;
     }
-    return формулы;
+    return formulas;
   }
-  function изTeXодна(tex) {
+  function fromTeXSingle(tex) {
     /* Производные и дифференциалы: dx/dt, dW = P dV. Буквы здесь не
        множители — d·x/(d·t) «сократилось» бы в x/t, а это другая физика.
        Такие формулы не решаем. Одиночное dF (расстояние на фокус в формуле
        линзы) — обычное произведение, его не трогаем. */
-    const дробьD = /\\[dt]?frac\{d(\^\{?\d\}?)?(\\[A-Za-z]+|[A-Za-z])[^{}]*\}\{d(\\[A-Za-z]+|[A-Za-z])/;
-    const дифф = (tex.match(/(^|[^A-Za-z\\'])d(?:[A-Z]|\\(?!sin|cos|tan|ln|lg|exp|cdot|dfrac|frac|tfrac|text|mathrm|left|right|quad|qquad)[A-Za-z]+)/g) || []).length;
-    if (дробьD.test(tex) || дифф >= 2) { const e = Ошибка('в формуле производная — её так не решить'); e.нельзя = 'производная'; throw e; }
-    const т = texЛексемы(tex);
+    const fractionD = /\\[dt]?frac\{d(\^\{?\d\}?)?(\\[A-Za-z]+|[A-Za-z])[^{}]*\}\{d(\\[A-Za-z]+|[A-Za-z])/;
+    const diff = (tex.match(/(^|[^A-Za-z\\'])d(?:[A-Z]|\\(?!sin|cos|tan|ln|lg|exp|cdot|dfrac|frac|tfrac|text|mathrm|left|right|quad|qquad)[A-Za-z]+)/g) || []).length;
+    if (fractionD.test(tex) || diff >= 2) { const e = Failure('в формуле производная — её так не решить'); e.notAllowed = 'производная'; throw e; }
+    const t2 = texTokens(tex);
     let i = 0;
-    const нельзя = что => { const e = Ошибка('в формуле ' + что + ' — её так не решить'); e.нельзя = что; throw e; };
-    const это = (t, v) => т[i] && т[i].t === t && (v === undefined || т[i].v === v);
-    const пропуск = () => {
+    const notAllowed = whatIs => { const e = Failure('в формуле ' + whatIs + ' — её так не решить'); e.notAllowed = whatIs; throw e; };
+    const isIt = (t, v) => t2[i] && t2[i].t === t && (v === undefined || t2[i].v === v);
+    const skip = () => {
       for (;;) {
-        if (это('cmd') && /^(,|;|!|:|quad|qquad|left|right|bigl|bigr|Bigl|Bigr|big|Big|displaystyle| )$/.test(т[i].v)) {
+        if (isIt('cmd') && /^(,|;|!|:|quad|qquad|left|right|bigl|bigr|Bigl|Bigr|big|Big|displaystyle| )$/.test(t2[i].v)) {
           // \left и \right съедают следующий разделитель как обычную скобку
-          if (/^(left|right|bigl|bigr|Bigl|Bigr|big|Big)$/.test(т[i].v)) { i++; if (это('ch', '.')) i++; continue; }
-          if (т[i].v === 'quad' || т[i].v === 'qquad') return;
+          if (/^(left|right|bigl|bigr|Bigl|Bigr|big|Big)$/.test(t2[i].v)) { i++; if (isIt('ch', '.')) i++; continue; }
+          if (t2[i].v === 'quad' || t2[i].v === 'qquad') return;
           i++; continue;
         }
         return;
       }
     };
-    function группа() {
+    function groupOf() {
       // {…} или одна лексема (\tfrac12, \sqrt2)
-      пропуск();
-      if (это('ch', '{')) {
+      skip();
+      if (isIt('ch', '{')) {
         i++;
-        const a = сумма();
-        пропуск();
-        if (!это('ch', '}')) нельзя('непонятная запись');
+        const a = sum();
+        skip();
+        if (!isIt('ch', '}')) notAllowed('непонятная запись');
         i++; return a;
       }
       // \tfrac12, \sqrt2: без скобок аргумент — одна цифра
-      if (это('num') && /^\d\d+$/.test(т[i].s)) {
-        const x = т[i];
-        т[i] = { t: 'num', v: parseFloat(x.s.slice(1)), s: x.s.slice(1) };
+      if (isIt('num') && /^\d\d+$/.test(t2[i].s)) {
+        const x = t2[i];
+        t2[i] = { t: 'num', v: parseFloat(x.s.slice(1)), s: x.s.slice(1) };
         return { k: 'num', v: parseFloat(x.s[0]) };
       }
-      return атомОдин();
+      return atomSingle();
     }
-    function сырьё() {
+    function rawData() {
       // содержимое {…} как текст — для индексов и \text
-      if (!это('ch', '{')) { const x = т[i++]; return x.t === 'cmd' ? '\\' + x.v : String(x.v); }
-      let глуб = 0, t = '';
+      if (!isIt('ch', '{')) { const x = t2[i++]; return x.t === 'cmd' ? '\\' + x.v : String(x.v); }
+      let depth = 0, t = '';
       do {
-        const x = т[i++];
-        if (x.t === 'ch' && x.v === '{') { глуб++; if (глуб > 1) t += '{'; continue; }
-        if (x.t === 'ch' && x.v === '}') { глуб--; if (глуб > 0) t += '}'; continue; }
+        const x = t2[i++];
+        if (x.t === 'ch' && x.v === '{') { depth++; if (depth > 1) t += '{'; continue; }
+        if (x.t === 'ch' && x.v === '}') { depth--; if (depth > 0) t += '}'; continue; }
         t += x.t === 'cmd' ? '\\' + x.v + (/^[A-Za-z]/.test(x.v) ? ' ' : '') : String(x.v);
-      } while (глуб > 0 && i < т.length);
+      } while (depth > 0 && i < t2.length);
       return t.trim();
     }
-    function равенства() {
-      const части = [сумма()];
+    function equalities() {
+      const parts2 = [sum()];
       for (;;) {
-        пропуск();
-        if (это('ch', '=') || (это('cmd', 'approx'))) { i++; части.push(сумма()); continue; }
-        if (это('cmd', 'Rightarrow')) { i++; return равенства(); }       // берём вывод, а не посылку
+        skip();
+        if (isIt('ch', '=') || (isIt('cmd', 'approx'))) { i++; parts2.push(sum()); continue; }
+        if (isIt('cmd', 'Rightarrow')) { i++; return equalities(); }       // берём вывод, а не посылку
         // «d = … ≤ w/2»: равенство до знака неравенства годится, хвост — нет
-        if (это('cmd') && /^(le|ge|leq|geq)$/.test(т[i].v) || это('ch', '<') || это('ch', '>')) { i = т.length; break; }
-        if (это('cmd', 'quad') || это('cmd', 'qquad') || это('ch', ',')) { i = т.length; break; }
+        if (isIt('cmd') && /^(le|ge|leq|geq)$/.test(t2[i].v) || isIt('ch', '<') || isIt('ch', '>')) { i = t2.length; break; }
+        if (isIt('cmd', 'quad') || isIt('cmd', 'qquad') || isIt('ch', ',')) { i = t2.length; break; }
         break;
       }
-      if (i < т.length) нельзя('непонятная запись «' + (т[i].t === 'cmd' ? '\\' + т[i].v : т[i].v) + '»');
-      if (части.length < 2) нельзя('нет знака равенства');
+      if (i < t2.length) notAllowed('непонятная запись «' + (t2[i].t === 'cmd' ? '\\' + t2[i].v : t2[i].v) + '»');
+      if (parts2.length < 2) notAllowed('нет знака равенства');
       // цепочка A = B = C → A = B, A = C; «= const» значения не несёт
-      const естьConst = n => { let да = false; обойти(n, m => { if (m.k === 'const') да = true; }); return да; };
-      const годные = части.filter(ч => !естьConst(ч));
+      const hasConst = n => { let yes = false; walk(n, m => { if (m.k === 'const') yes = true; }); return yes; };
+      const valid = parts2.filter(h => !hasConst(h));
       const out = [];
-      for (let k = 1; k < годные.length; k++) out.push({ k: 'eq', a: годные[0], b: годные[k] });
-      if (!out.length) нельзя('равенство постоянной без значения');
+      for (let k = 1; k < valid.length; k++) out.push({ k: 'eq', a: valid[0], b: valid[k] });
+      if (!out.length) notAllowed('равенство постоянной без значения');
       return out;
     }
-    function сумма() {
-      пропуск();
+    function sum() {
+      skip();
       let a;
-      if (это('ch', '-')) { i++; a = { k: 'neg', a: произв() }; }
-      else { if (это('ch', '+')) i++; a = произв(); }
+      if (isIt('ch', '-')) { i++; a = { k: 'neg', a: deriv() }; }
+      else { if (isIt('ch', '+')) i++; a = deriv(); }
       for (;;) {
-        пропуск();
-        if (это('ch', '+')) { i++; a = { k: '+', a, b: произв() }; continue; }
-        if (это('ch', '-')) { i++; a = { k: '-', a, b: произв() }; continue; }
-        if (это('cmd', 'pm')) нельзя('знак ±');
+        skip();
+        if (isIt('ch', '+')) { i++; a = { k: '+', a, b: deriv() }; continue; }
+        if (isIt('ch', '-')) { i++; a = { k: '-', a, b: deriv() }; continue; }
+        if (isIt('cmd', 'pm')) notAllowed('знак ±');
         return a;
       }
     }
-    function произв() {
-      let a = сопост();
+    function deriv() {
+      let a = compare_();
       for (;;) {
-        пропуск();
-        if (это('cmd', 'cdot')) { i++; a = { k: '*', a, b: сопост() }; continue; }
-        if (это('ch', '/')) { i++; a = { k: '/', a, b: сопост() }; continue; }
+        skip();
+        if (isIt('cmd', 'cdot')) { i++; a = { k: '*', a, b: compare_() }; continue; }
+        if (isIt('ch', '/')) { i++; a = { k: '/', a, b: compare_() }; continue; }
         return a;
       }
     }
-    function начало() {
-      пропуск();
-      const x = т[i]; if (!x) return false;
+    function begin() {
+      skip();
+      const x = t2[i]; if (!x) return false;
       if (x.t === 'num') return true;
       if (x.t === 'ch') return /[A-Za-z(|[]/.test(x.v) || x.v === '{';
       if (x.t === 'cmd') return !/^(cdot|approx|Rightarrow|quad|qquad|right|pm)$/.test(x.v);
       return false;
     }
-    function сопост() {
-      const items = [степень()];
-      while (начало() && !(это('ch', '|') && items.length && открытыйМодуль)) items.push(степень());
+    function compare_() {
+      const items = [power()];
+      while (begin() && !(isIt('ch', '|') && items.length && openModule)) items.push(power());
       return items.length === 1 ? items[0] : { k: 'jux', items };
     }
-    let открытыйМодуль = false;
-    function степень(безСтепени) {
-      let a = атомОдин();
+    let openModule = false;
+    function power(noPower) {
+      let a = atomSingle();
       for (;;) {
-        if (это('ch', '^') && !безСтепени) {
+        if (isIt('ch', '^') && !noPower) {
           i++;
-          const b = группа();
+          const b = groupOf();
           a = { k: '^', a, b };
           continue;
         }
         return a;
       }
     }
-    function аргументФункции() {
+    function funcArgument() {
       // \sin\theta, \sin 2\theta, \cos^2\theta, \sin(90^\circ-\theta)
-      пропуск();
-      if (это('ch', '(')) { return степень(); }
+      skip();
+      if (isIt('ch', '(')) { return power(); }
       const items = [];
-      const функцияДальше = () => (это('cmd') && TEX_ФУНК[т[i].v]) ||
-        (это('cmd', 'mathrm') && т[i + 2] && /^(t|c)$/.test(т[i + 2].v) && т[i + 3] && /^(g|t)$/.test(т[i + 3].v));
-      while (начало() && !функцияДальше() && !(items.length && это('ch', '('))) items.push(степень());
-      if (!items.length) нельзя('функция без аргумента');
+      const fnNext = () => (isIt('cmd') && TEX_FUNCS[t2[i].v]) ||
+        (isIt('cmd', 'mathrm') && t2[i + 2] && /^(t|c)$/.test(t2[i + 2].v) && t2[i + 3] && /^(g|t)$/.test(t2[i + 3].v));
+      while (begin() && !fnNext() && !(items.length && isIt('ch', '('))) items.push(power());
+      if (!items.length) notAllowed('функция без аргумента');
       return items.length === 1 ? items[0] : { k: 'jux', items };
     }
-    function переменная(имя) {
+    function variable(name_) {
       // индекс и штрихи
-      let полное = имя;
+      let complete = name_;
       for (;;) {
-        if (это('ch', '_')) { i++; полное += '_{' + сырьё() + '}'; continue; }
-        if (это('ch', "'")) { i++; полное += "'"; continue; }
+        if (isIt('ch', '_')) { i++; complete += '_{' + rawData() + '}'; continue; }
+        if (isIt('ch', "'")) { i++; complete += "'"; continue; }
         break;
       }
       // U(x), A(\omega), \psi_n(x) — обозначение функции, а не U·x
-      const аргОдин = т[i + 1] && ((т[i + 1].t === 'ch' && /^[A-Za-z]$/.test(т[i + 1].v)) || (т[i + 1].t === 'cmd' && ГРЕЧ[т[i + 1].v]));
-      if (это('ch', '(') && аргОдин && т[i + 2] && т[i + 2].t === 'ch' && т[i + 2].v === ')') {
-        полное += '(' + (т[i + 1].t === 'cmd' ? '\\' + т[i + 1].v : т[i + 1].v) + ')'; i += 3;
+      const argSingle = t2[i + 1] && ((t2[i + 1].t === 'ch' && /^[A-Za-z]$/.test(t2[i + 1].v)) || (t2[i + 1].t === 'cmd' && GREEK[t2[i + 1].v]));
+      if (isIt('ch', '(') && argSingle && t2[i + 2] && t2[i + 2].t === 'ch' && t2[i + 2].v === ')') {
+        complete += '(' + (t2[i + 1].t === 'cmd' ? '\\' + t2[i + 1].v : t2[i + 1].v) + ')'; i += 3;
       }
-      return { k: 'var', имя: полное };
+      return { k: 'var', name_: complete };
     }
-    function атомОдин() {
-      пропуск();
-      const x = т[i];
-      if (!x) нельзя('формула оборвалась');
+    function atomSingle() {
+      skip();
+      const x = t2[i];
+      if (!x) notAllowed('формула оборвалась');
       if (x.t === 'num') { i++; return { k: 'num', v: x.v }; }
       if (x.t === 'ch') {
         if (x.v === '(' || x.v === '[') {
-          i++; const a = сумма(); пропуск();
-          if (!(это('ch', ')') || это('ch', ']'))) нельзя('непарная скобка');
+          i++; const a = sum(); skip();
+          if (!(isIt('ch', ')') || isIt('ch', ']'))) notAllowed('непарная скобка');
           i++; return a;
         }
-        if (x.v === '{') { return группа(); }
+        if (x.v === '{') { return groupOf(); }
         if (x.v === '|') {
-          i++; const был = открытыйМодуль; открытыйМодуль = true;
-          const a = сумма(); открытыйМодуль = был; пропуск();
-          if (!это('ch', '|')) нельзя('непарный модуль');
+          i++; const was = openModule; openModule = true;
+          const a = sum(); openModule = was; skip();
+          if (!isIt('ch', '|')) notAllowed('непарный модуль');
           i++; return { k: 'fn', f: 'abs', a };
         }
         if (/[A-Za-z]/.test(x.v)) {
           i++;
           // e^{…} с буквами в показателе — экспонента; e^2 — заряд в квадрате
-          if (x.v === 'e' && это('ch', '^')) {
-            const сохр = i; i++;
-            const показ = группа();
-            if (естьПеременные(показ)) return { k: 'fn', f: 'exp', a: показ };
-            i = сохр;
+          if (x.v === 'e' && isIt('ch', '^')) {
+            const saved = i; i++;
+            const display_ = groupOf();
+            if (hasVariables(display_)) return { k: 'fn', f: 'exp', a: display_ };
+            i = saved;
           }
-          return переменная(x.v);
+          return variable(x.v);
         }
-        if (x.v === '<' || x.v === '>') нельзя('неравенство');
-        нельзя('непонятный знак «' + x.v + '»');
+        if (x.v === '<' || x.v === '>') notAllowed('неравенство');
+        notAllowed('непонятный знак «' + x.v + '»');
       }
       // команды
       const c = x.v; i++;
       if (/^(dots|cdots|ldots)$/.test(c)) return { k: 'const' };   // «+…» — часть без значения
-      if (НЕЛЬЗЯ[c]) нельзя(НЕЛЬЗЯ[c]);
-      if (c === 'frac' || c === 'dfrac' || c === 'tfrac') { const a = группа(), b = группа(); return { k: '/', a, b }; }
+      if (FORBIDDEN[c]) notAllowed(FORBIDDEN[c]);
+      if (c === 'frac' || c === 'dfrac' || c === 'tfrac') { const a = groupOf(), b = groupOf(); return { k: '/', a, b }; }
       if (c === 'sqrt') {
         let n = 2;
-        if (это('ch', '[')) { i++; const x2 = т[i++]; n = x2.v; if (!это('ch', ']')) нельзя('корень'); i++; }
-        return { k: '^', a: группа(), b: { k: 'num', v: 1 / n } };
+        if (isIt('ch', '[')) { i++; const x2 = t2[i++]; n = x2.v; if (!isIt('ch', ']')) notAllowed('корень'); i++; }
+        return { k: '^', a: groupOf(), b: { k: 'num', v: 1 / n } };
       }
-      if (TEX_ФУНК[c]) {
+      if (TEX_FUNCS[c]) {
         // \cos^2\theta — степень стоит до аргумента, а относится к значению
-        let ст = null;
-        if (это('ch', '^')) { i++; ст = группа(); }
-        const f = { k: 'fn', f: TEX_ФУНК[c], a: аргументФункции() };
-        return ст ? { k: '^', a: f, b: ст } : f;
+        let stt = null;
+        if (isIt('ch', '^')) { i++; stt = groupOf(); }
+        const f = { k: 'fn', f: TEX_FUNCS[c], a: funcArgument() };
+        return stt ? { k: '^', a: f, b: stt } : f;
       }
       if (c === 'mathrm' || c === 'text' || c === 'mathcal' || c === 'operatorname') {
-        const t = сырьё();
-        const рм = { tg: 'tan', ctg: 'cot', arctg: 'atan', arcctg: null, sh: null }[t];
-        if (c === 'mathrm' && рм) { const f = { k: 'fn', f: рм }; f.a = аргументФункции(); return f; }
-        if (c === 'text' && единица(t)) return { k: 'unit', w: t };
+        const t = rawData();
+        const rm = { tg: 'tan', ctg: 'cot', arctg: 'atan', arcctg: null, sh: null }[t];
+        if (c === 'mathrm' && rm) { const f = { k: 'fn', f: rm }; f.a = funcArgument(); return f; }
+        if (c === 'text' && unitOf(t)) return { k: 'unit', w: t };
         if (c === 'text' && t === 'const') return { k: 'const' };
-        if (c === 'text' && единицыСтрокой(t)) return { k: 'units', w: t };
-        if (c === 'text') нельзя('слово «' + t + '»');
-        if (c === 'mathcal') return переменная(t === 'E' ? 'ℰ' : t);
-        return переменная(t);
+        if (c === 'text' && unitsAsString(t)) return { k: 'units', w: t };
+        if (c === 'text') notAllowed('слово «' + t + '»');
+        if (c === 'mathcal') return variable(t === 'E' ? 'ℰ' : t);
+        return variable(t);
       }
       if (c === 'circ') return { k: 'unit', w: '°' };
-      if (c === 'bar' || c === 'overline') { const t = сырьё(); return переменная('\\bar{' + t + '}'); }
-      if (c === 'dot' || c === 'ddot') { const t = сырьё(); return переменная('\\' + c + '{' + t + '}'); }
-      if (c === 'Delta' && (это('ch') && /[A-Za-z]/.test(т[i].v) || это('cmd') && ГРЕЧ[т[i].v])) {
-        const t = т[i].t === 'cmd' ? '\\' + т[i].v : т[i].v; i++;
-        return переменная('\\Delta ' + t);
+      if (c === 'bar' || c === 'overline') { const t = rawData(); return variable('\\bar{' + t + '}'); }
+      if (c === 'dot' || c === 'ddot') { const t = rawData(); return variable('\\' + c + '{' + t + '}'); }
+      if (c === 'Delta' && (isIt('ch') && /[A-Za-z]/.test(t2[i].v) || isIt('cmd') && GREEK[t2[i].v])) {
+        const t = t2[i].t === 'cmd' ? '\\' + t2[i].v : t2[i].v; i++;
+        return variable('\\Delta ' + t);
       }
       if (c === 'langle') {
-        let t = ''; while (i < т.length && !это('cmd', 'rangle')) { const y = т[i++]; t += y.t === 'cmd' ? '\\' + y.v + ' ' : String(y.v); }
-        if (!это('cmd', 'rangle')) нельзя('непарная скобка ⟨');
-        i++; return переменная('\\langle ' + t.trim() + '\\rangle');
+        let t = ''; while (i < t2.length && !isIt('cmd', 'rangle')) { const y = t2[i++]; t += y.t === 'cmd' ? '\\' + y.v + ' ' : String(y.v); }
+        if (!isIt('cmd', 'rangle')) notAllowed('непарная скобка ⟨');
+        i++; return variable('\\langle ' + t.trim() + '\\rangle');
       }
-      if (c === 'pi') return { k: 'num', v: ПИ, pi: true };
-      if (ГРЕЧ[c]) return переменная('\\' + c);
-      нельзя('команда \\' + c);
+      if (c === 'pi') return { k: 'num', v: PI_, pi: true };
+      if (GREEK[c]) return variable('\\' + c);
+      notAllowed('команда \\' + c);
     }
-    function естьПеременные(n) { let да = false; обойти(n, m => { if (m.k === 'var') да = true; }); return да; }
-    return равенства();
+    function hasVariables(n) { let yes = false; walk(n, m => { if (m.k === 'var') yes = true; }); return yes; }
+    return equalities();
   }
 
-  function обойти(n, f) {
+  function walk(n, f) {
     if (!n || typeof n !== 'object') return;
     f(n);
-    if (n.a) обойти(n.a, f);
-    if (n.b) обойти(n.b, f);
-    if (n.items) n.items.forEach(x => обойти(x, f));
+    if (n.a) walk(n.a, f);
+    if (n.b) walk(n.b, f);
+    if (n.items) n.items.forEach(x => walk(x, f));
   }
-  function переменные(n) {
+  function variables(n) {
     const out = [];
-    обойти(n, m => { if (m.k === 'var' && out.indexOf(m.имя) < 0) out.push(m.имя); });
+    walk(n, m => { if (m.k === 'var' && out.indexOf(m.name_) < 0) out.push(m.name_); });
     return out;
   }
-  function сколько(n, имя) { let k = 0; обойти(n, m => { if (m.k === 'var' && m.имя === имя) k++; }); return k; }
+  function howMany(n, name_) { let k = 0; walk(n, m => { if (m.k === 'var' && m.name_ === name_) k++; }); return k; }
 
   /* ---------------- дерево → TeX (для показа выраженной формулы) ---------------- */
-  const СТАРШ = { '+': 1, '-': 1, 'neg': 2, '*': 3, 'jux': 3, '/': 3, '^': 5, 'fn': 6 };
-  function вTeX(n, род) {
-    const с = n.k === 'num' || n.k === 'var' || n.k === 'unit' ? 9 : (СТАРШ[n.k] || 9);
-    const скоб = t => (род !== undefined && с < род) ? '\\left(' + t + '\\right)' : t;
+  const HIGHER = { '+': 1, '-': 1, 'neg': 2, '*': 3, 'jux': 3, '/': 3, '^': 5, 'fn': 6 };
+  function toTeX(n, kin) {
+    const s = n.k === 'num' || n.k === 'var' || n.k === 'unit' ? 9 : (HIGHER[n.k] || 9);
+    const paren = t => (kin !== undefined && s < kin) ? '\\left(' + t + '\\right)' : t;
     switch (n.k) {
-      case 'num': return n.pi ? '\\pi' : texЧисло(n.v);
-      case 'var': return n.имя;
+      case 'num': return n.pi ? '\\pi' : texNumber(n.v);
+      case 'var': return n.name_;
       case 'unit': case 'units': return '\\text{' + n.w + '}';
-      case 'neg': return скоб('-' + вTeX(n.a, 3));
-      case '+': return скоб(вTeX(n.a, 1) + '+' + вTeX(n.b, 2));
-      case '-': return скоб(вTeX(n.a, 1) + '-' + вTeX(n.b, 2));
-      case '*': return скоб(вTeX(n.a, 3) + '\\cdot ' + вTeX(n.b, 4));
-      case 'jux': return скоб(n.items.map((x, k) => {
+      case 'neg': return paren('-' + toTeX(n.a, 3));
+      case '+': return paren(toTeX(n.a, 1) + '+' + toTeX(n.b, 2));
+      case '-': return paren(toTeX(n.a, 1) + '-' + toTeX(n.b, 2));
+      case '*': return paren(toTeX(n.a, 3) + '\\cdot ' + toTeX(n.b, 4));
+      case 'jux': return paren(n.items.map((x, k) => {
         // \dfrac сама себе скобки: 2\pi\dfrac{m}{k} читается без (…)
-        const t = вTeX(x, x.k === '/' ? 3 : 4);
+        const t = toTeX(x, x.k === '/' ? 3 : 4);
         return k && /^[\d.]/.test(t) ? '\\cdot ' + t : (k ? ' ' : '') + t;
       }).join(''));
-      case '/': return скоб('\\dfrac{' + вTeX(n.a) + '}{' + вTeX(n.b) + '}');
+      case '/': return paren('\\dfrac{' + toTeX(n.a) + '}{' + toTeX(n.b) + '}');
       case '^': {
-        if (n.b.k === 'num' && Math.abs(n.b.v - 0.5) < 1e-12) return '\\sqrt{' + вTeX(n.a) + '}';
-        if (n.b.k === 'num' && Math.abs(n.b.v - 1 / 3) < 1e-12) return '\\sqrt[3]{' + вTeX(n.a) + '}';
-        if (n.b.k === '/' && n.b.a.k === 'num' && n.b.a.v === 1 && n.b.b.k === 'num' && n.b.b.v === 2) return '\\sqrt{' + вTeX(n.a) + '}';
-        return скоб(вTeX(n.a, 6) + '^{' + вTeX(n.b) + '}');
+        if (n.b.k === 'num' && Math.abs(n.b.v - 0.5) < 1e-12) return '\\sqrt{' + toTeX(n.a) + '}';
+        if (n.b.k === 'num' && Math.abs(n.b.v - 1 / 3) < 1e-12) return '\\sqrt[3]{' + toTeX(n.a) + '}';
+        if (n.b.k === '/' && n.b.a.k === 'num' && n.b.a.v === 1 && n.b.b.k === 'num' && n.b.b.v === 2) return '\\sqrt{' + toTeX(n.a) + '}';
+        return paren(toTeX(n.a, 6) + '^{' + toTeX(n.b) + '}');
       }
       case 'fn': {
-        const имя = { sin: '\\sin', cos: '\\cos', tan: '\\operatorname{tg}', cot: '\\operatorname{ctg}', asin: '\\arcsin', acos: '\\arccos',
+        const name_ = { sin: '\\sin', cos: '\\cos', tan: '\\operatorname{tg}', cot: '\\operatorname{ctg}', asin: '\\arcsin', acos: '\\arccos',
           atan: '\\operatorname{arctg}', ln: '\\ln', lg: '\\lg', exp: 'e', sqrt: '\\sqrt', abs: '' }[n.f];
-        if (n.f === 'exp') return 'e^{' + вTeX(n.a) + '}';
-        if (n.f === 'abs') return '\\left|' + вTeX(n.a) + '\\right|';
-        if (n.f === 'sqrt') return '\\sqrt{' + вTeX(n.a) + '}';
-        return скоб(имя + '\\left(' + вTeX(n.a) + '\\right)');
+        if (n.f === 'exp') return 'e^{' + toTeX(n.a) + '}';
+        if (n.f === 'abs') return '\\left|' + toTeX(n.a) + '\\right|';
+        if (n.f === 'sqrt') return '\\sqrt{' + toTeX(n.a) + '}';
+        return paren(name_ + '\\left(' + toTeX(n.a) + '\\right)');
       }
-      case 'eq': return вTeX(n.a) + '=' + вTeX(n.b);
+      case 'eq': return toTeX(n.a) + '=' + toTeX(n.b);
     }
     return '?';
   }
-  function texЧисло(v) {
+  function texNumber(v) {
     if (Math.abs(v - Math.round(v)) < 1e-12) return String(Math.round(v));
     for (const q of [2, 3, 4, 6, 8]) if (Math.abs(v * q - Math.round(v * q)) < 1e-12) return '\\tfrac{' + Math.round(v * q) + '}{' + q + '}';
     return String(+v.toPrecision(6)).replace('.', '{,}');
@@ -943,45 +943,45 @@ const ВЫЧ = (function () {
      действия по пути от корня к неизвестному. Два раза и больше — ищем
      корни численно; размерность неизвестного тогда выводим из самой формулы. */
   const N = v => ({ k: 'num', v });
-  function выразить(eq, x) {
-    const вЛевой = сколько(eq.a, x), вПравой = сколько(eq.b, x);
-    if (вЛевой + вПравой !== 1) return null;
-    let узел = вЛевой ? eq.a : eq.b, acc = вЛевой ? eq.b : eq.a;
-    const заметки = [];
-    for (let шаг = 0; шаг < 200; шаг++) {
-      if (узел.k === 'var' && узел.имя === x) return { k: 'eq', a: узел, b: acc, заметки };
-      const в = m => сколько(m, x) > 0;
-      switch (узел.k) {
-        case '+': if (в(узел.a)) { acc = { k: '-', a: acc, b: узел.b }; узел = узел.a; } else { acc = { k: '-', a: acc, b: узел.a }; узел = узел.b; } break;
-        case '-': if (в(узел.a)) { acc = { k: '+', a: acc, b: узел.b }; узел = узел.a; } else { acc = { k: '-', a: узел.a, b: acc }; узел = узел.b; } break;
-        case 'neg': acc = { k: 'neg', a: acc }; узел = узел.a; break;
-        case '*': if (в(узел.a)) { acc = { k: '/', a: acc, b: узел.b }; узел = узел.a; } else { acc = { k: '/', a: acc, b: узел.a }; узел = узел.b; } break;
+  function express(eq, x) {
+    const inLeft = howMany(eq.a, x), inRight = howMany(eq.b, x);
+    if (inLeft + inRight !== 1) return null;
+    let node = inLeft ? eq.a : eq.b, acc = inLeft ? eq.b : eq.a;
+    const notesList = [];
+    for (let step_ = 0; step_ < 200; step_++) {
+      if (node.k === 'var' && node.name_ === x) return { k: 'eq', a: node, b: acc, notesList };
+      const v2 = m => howMany(m, x) > 0;
+      switch (node.k) {
+        case '+': if (v2(node.a)) { acc = { k: '-', a: acc, b: node.b }; node = node.a; } else { acc = { k: '-', a: acc, b: node.a }; node = node.b; } break;
+        case '-': if (v2(node.a)) { acc = { k: '+', a: acc, b: node.b }; node = node.a; } else { acc = { k: '-', a: node.a, b: acc }; node = node.b; } break;
+        case 'neg': acc = { k: 'neg', a: acc }; node = node.a; break;
+        case '*': if (v2(node.a)) { acc = { k: '/', a: acc, b: node.b }; node = node.a; } else { acc = { k: '/', a: acc, b: node.a }; node = node.b; } break;
         case 'jux': {
-          const k = узел.items.findIndex(в);
-          const прочие = узел.items.filter((_, j) => j !== k);
-          acc = { k: '/', a: acc, b: прочие.length === 1 ? прочие[0] : { k: 'jux', items: прочие } };
-          узел = узел.items[k]; break;
+          const k = node.items.findIndex(v2);
+          const otherItems = node.items.filter((_, j) => j !== k);
+          acc = { k: '/', a: acc, b: otherItems.length === 1 ? otherItems[0] : { k: 'jux', items: otherItems } };
+          node = node.items[k]; break;
         }
-        case '/': if (в(узел.a)) { acc = { k: 'jux', items: [acc, узел.b] }; узел = узел.a; } else { acc = { k: '/', a: узел.a, b: acc }; узел = узел.b; } break;
+        case '/': if (v2(node.a)) { acc = { k: 'jux', items: [acc, node.b] }; node = node.a; } else { acc = { k: '/', a: node.a, b: acc }; node = node.b; } break;
         case '^':
-          if (в(узел.a)) {
-            if (узел.b.k === 'num' && Math.abs(узел.b.v % 2) === 0) заметки.push('из чётной степени взят положительный корень');
-            acc = { k: '^', a: acc, b: узел.b.k === 'num' ? N(1 / узел.b.v) : { k: '/', a: N(1), b: узел.b } };
-            узел = узел.a;
+          if (v2(node.a)) {
+            if (node.b.k === 'num' && Math.abs(node.b.v % 2) === 0) notesList.push('из чётной степени взят положительный корень');
+            acc = { k: '^', a: acc, b: node.b.k === 'num' ? N(1 / node.b.v) : { k: '/', a: N(1), b: node.b } };
+            node = node.a;
           } else {
-            acc = { k: '/', a: { k: 'fn', f: 'ln', a: acc }, b: { k: 'fn', f: 'ln', a: узел.a } };
-            узел = узел.b;
+            acc = { k: '/', a: { k: 'fn', f: 'ln', a: acc }, b: { k: 'fn', f: 'ln', a: node.a } };
+            node = node.b;
           }
           break;
         case 'fn': {
-          const обр = { sin: 'asin', cos: 'acos', tan: 'atan', asin: 'sin', acos: 'cos', atan: 'tan', exp: 'ln', ln: 'exp' }[узел.f];
-          if (узел.f === 'sin' || узел.f === 'cos') заметки.push('у ' + (узел.f === 'sin' ? 'арксинуса' : 'арккосинуса') + ' взято главное значение; второй угол — ' + (узел.f === 'sin' ? '180° минус этот' : 'тот же с минусом'));
-          if (узел.f === 'lg') acc = { k: '^', a: N(10), b: acc };
-          else if (узел.f === 'sqrt') acc = { k: '^', a: acc, b: N(2) };
-          else if (узел.f === 'abs') { заметки.push('модуль снят: взят положительный вариант'); }
-          else if (обр) acc = { k: 'fn', f: обр, a: acc };
+          const inverse = { sin: 'asin', cos: 'acos', tan: 'atan', asin: 'sin', acos: 'cos', atan: 'tan', exp: 'ln', ln: 'exp' }[node.f];
+          if (node.f === 'sin' || node.f === 'cos') notesList.push('у ' + (node.f === 'sin' ? 'арксинуса' : 'арккосинуса') + ' взято главное значение; второй угол — ' + (node.f === 'sin' ? '180° минус этот' : 'тот же с минусом'));
+          if (node.f === 'lg') acc = { k: '^', a: N(10), b: acc };
+          else if (node.f === 'sqrt') acc = { k: '^', a: acc, b: N(2) };
+          else if (node.f === 'abs') { notesList.push('модуль снят: взят положительный вариант'); }
+          else if (inverse) acc = { k: 'fn', f: inverse, a: acc };
           else return null;
-          узел = узел.a; break;
+          node = node.a; break;
         }
         default: return null;
       }
@@ -991,105 +991,105 @@ const ВЫЧ = (function () {
 
   /* Размерность с одним неизвестным показателем: d = a + b·x, где x —
      размерность искомой величины. Сложение требует равенства — отсюда x. */
-  function вывестиРазмерность(eq, x, значения) {
-    let найдено = null;
-    const ур = (p, q) => {           // p и q — {a, b}
+  function deriveDimension(eq, x, valuesOf) {
+    let found = null;
+    const lvl = (p, q) => {           // p и q — {a, b}
       const db = p.b - q.b;
       if (Math.abs(db) > 1e-12) {
-        const d = dУмн(dВыч(q.a, p.a), 1 / db);
-        if (найдено && !dРавны(найдено, d)) throw Ошибка('размерности в формуле не сходятся при этих единицах', 0);
-        найдено = d;
-      } else if (!dРавны(p.a, q.a) && (найдено === null || !dРавны(dСлож(p.a, dУмн(найдено, p.b)), dСлож(q.a, dУмн(найдено, q.b)))))
-        throw Ошибка('размерности в формуле не сходятся: складываются ' + размерностьТекст(p.a) + ' и ' + размерностьТекст(q.a), 0);
+        const d = dMul(dSub(q.a, p.a), 1 / db);
+        if (found && !dEqual(found, d)) throw Failure('размерности в формуле не сходятся при этих единицах', 0);
+        found = d;
+      } else if (!dEqual(p.a, q.a) && (found === null || !dEqual(dAdd(p.a, dMul(found, p.b)), dAdd(q.a, dMul(found, q.b)))))
+        throw Failure('размерности в формуле не сходятся: складываются ' + dimensionText(p.a) + ' и ' + dimensionText(q.a), 0);
     };
-    const р = n => {
+    const r = n => {
       switch (n.k) {
-        case 'num': return { a: ноль(), b: 0 };
-        case 'unit': { const е = единица(n.w); return { a: е.d, b: 0 }; }
-        case 'units': return { a: вычислитьУзел(разобрать(n.w), окружение()).d, b: 0 };
-        case 'var': return n.имя === x ? { a: ноль(), b: 1 } : { a: значения[n.имя].d, b: 0 };
-        case 'neg': return р(n.a);
-        case '+': case '-': { const a = р(n.a), b = р(n.b); ур(a, b); return a.b ? a : b; }
-        case '*': { const a = р(n.a), b = р(n.b); return { a: dСлож(a.a, b.a), b: a.b + b.b }; }
-        case 'jux': return n.items.map(р).reduce((a, b) => ({ a: dСлож(a.a, b.a), b: a.b + b.b }));
-        case '/': { const a = р(n.a), b = р(n.b); return { a: dВыч(a.a, b.a), b: a.b - b.b }; }
+        case 'num': return { a: zero(), b: 0 };
+        case 'unit': { const e = unitOf(n.w); return { a: e.d, b: 0 }; }
+        case 'units': return { a: evalNode(parseText(n.w), environment()).d, b: 0 };
+        case 'var': return n.name_ === x ? { a: zero(), b: 1 } : { a: valuesOf[n.name_].d, b: 0 };
+        case 'neg': return r(n.a);
+        case '+': case '-': { const a = r(n.a), b = r(n.b); lvl(a, b); return a.b ? a : b; }
+        case '*': { const a = r(n.a), b = r(n.b); return { a: dAdd(a.a, b.a), b: a.b + b.b }; }
+        case 'jux': return n.items.map(r).reduce((a, b) => ({ a: dAdd(a.a, b.a), b: a.b + b.b }));
+        case '/': { const a = r(n.a), b = r(n.b); return { a: dSub(a.a, b.a), b: a.b - b.b }; }
         case '^': {
           // неизвестное в показателе: показатель безразмерен, значит и само неизвестное
-          if (сколько(n.b, x) > 0) {
-            if (найдено && !dРавны(найдено, ноль())) throw Ошибка('размерности в формуле не сходятся при этих единицах', 0);
-            найдено = ноль(); р(n.a); return { a: ноль(), b: 0 };
+          if (howMany(n.b, x) > 0) {
+            if (found && !dEqual(found, zero())) throw Failure('размерности в формуле не сходятся при этих единицах', 0);
+            found = zero(); r(n.a); return { a: zero(), b: 0 };
           }
-          const a = р(n.a); const p = числом(n.b, значения); return { a: dУмн(a.a, p), b: a.b * p };
+          const a = r(n.a); const p = asNumber(n.b, valuesOf); return { a: dMul(a.a, p), b: a.b * p };
         }
-        case 'fn': if (n.f === 'sqrt') { const a = р(n.a); return { a: dУмн(a.a, 0.5), b: a.b * 0.5 }; }
-          if (n.f === 'abs') return р(n.a);
-          return { a: ноль(), b: 0 };
-        case 'eq': { const a = р(n.a), b = р(n.b); ур(a, b); return a; }
+        case 'fn': if (n.f === 'sqrt') { const a = r(n.a); return { a: dMul(a.a, 0.5), b: a.b * 0.5 }; }
+          if (n.f === 'abs') return r(n.a);
+          return { a: zero(), b: 0 };
+        case 'eq': { const a = r(n.a), b = r(n.b); lvl(a, b); return a; }
       }
-      return { a: ноль(), b: 0 };
+      return { a: zero(), b: 0 };
     };
-    р(eq);
-    return найдено || ноль();
+    r(eq);
+    return found || zero();
   }
-  function числом(n, значения) {
-    const env = окружение(значения);
-    try { return вычислитьУзел(n, env).v; } catch (e) { return NaN; }
+  function asNumber(n, valuesOf) {
+    const env = environment(valuesOf);
+    try { return evalNode(n, env).v; } catch (e) { return NaN; }
   }
 
   /* Масштаб слагаемых: чтобы «0 = 10⁻¹⁷» считалось равенством, невязку
      сравниваем с самыми крупными слагаемыми формулы, а не с нулём. */
-  function масштабУзлов(n, env) {
+  function nodeScale(n, env) {
     let m = 0;
-    обойти(n, x => { if (x.k === '+' || x.k === '-') { try { m = Math.max(m, Math.abs(вычислитьУзел(x.a, env).v), Math.abs(вычислитьУзел(x.b, env).v)); } catch (e) {} } });
+    walk(n, x => { if (x.k === '+' || x.k === '-') { try { m = Math.max(m, Math.abs(evalNode(x.a, env).v), Math.abs(evalNode(x.b, env).v)); } catch (e) {} } });
     return m;
   }
 
   /* Упрощение выраженной формулы для показа: g = L/(T/2π)² → 4π²L/T².
      Только перестановки, которые не меняют значения. */
-  function упростить(n) {
+  function simplify(n) {
     if (!n || typeof n !== 'object') return n;
     const u = Object.assign({}, n);
-    if (u.a) u.a = упростить(u.a);
-    if (u.b) u.b = упростить(u.b);
-    if (u.items) u.items = u.items.map(упростить);
-    const число = x => x && x.k === 'num' && !x.pi;
-    const множ = x => x.k === 'jux' ? x.items : x.k === '*' ? множ(x.a).concat(множ(x.b)) : [x];
-    const этоПи = x => (x.k === 'num' && x.pi) || (x.k === '^' && x.a.k === 'num' && x.a.pi);
-    const произв = список => {
+    if (u.a) u.a = simplify(u.a);
+    if (u.b) u.b = simplify(u.b);
+    if (u.items) u.items = u.items.map(simplify);
+    const num2 = x => x && x.k === 'num' && !x.pi;
+    const mult = x => x.k === 'jux' ? x.items : x.k === '*' ? mult(x.a).concat(mult(x.b)) : [x];
+    const isPi = x => (x.k === 'num' && x.pi) || (x.k === '^' && x.a.k === 'num' && x.a.pi);
+    const deriv = listOf => {
       // порядок как в учебнике: число, потом π, потом буквы
-      const числа = список.filter(число);
-      const прочие = список.filter(x => !число(x) && этоПи(x)).concat(список.filter(x => !число(x) && !этоПи(x)));
-      const k = числа.reduce((a, x) => a * x.v, 1);
-      const все = (Math.abs(k - 1) < 1e-15 && прочие.length ? [] : [N(k)]).concat(прочие);
-      return все.length === 1 ? все[0] : { k: 'jux', items: все };
+      const numbers = listOf.filter(num2);
+      const otherItems = listOf.filter(x => !num2(x) && isPi(x)).concat(listOf.filter(x => !num2(x) && !isPi(x)));
+      const k = numbers.reduce((a, x) => a * x.v, 1);
+      const all = (Math.abs(k - 1) < 1e-15 && otherItems.length ? [] : [N(k)]).concat(otherItems);
+      return all.length === 1 ? all[0] : { k: 'jux', items: all };
     };
     switch (u.k) {
       case 'jux': case '*': {
         // (a/b)·c → a·c/b: одна дробь читается лучше, чем дробь с хвостом
-        const м = множ(u), дроби = м.filter(x => x.k === '/');
-        if (!дроби.length) return произв(м);
-        const верх = м.filter(x => x.k !== '/').concat([].concat(...дроби.map(d => множ(d.a))));
-        const низ = [].concat(...дроби.map(d => множ(d.b)));
-        return упростить({ k: '/', a: произв(верх), b: произв(низ) });
+        const m = mult(u), fractions = m.filter(x => x.k === '/');
+        if (!fractions.length) return deriv(m);
+        const topOf = m.filter(x => x.k !== '/').concat([].concat(...fractions.map(d => mult(d.a))));
+        const bottomPart = [].concat(...fractions.map(d => mult(d.b)));
+        return simplify({ k: '/', a: deriv(topOf), b: deriv(bottomPart) });
       }
       case '^':
         if (u.b.k === 'num' && u.b.v === 1) return u.a;
-        if (число(u.a) && u.b.k === 'num') { const v = Math.pow(u.a.v, u.b.v); if (Math.abs(v - Math.round(v)) < 1e-12) return N(Math.round(v)); }
-        if (u.a.k === '^' && u.b.k === 'num' && u.a.b.k === 'num') return упростить({ k: '^', a: u.a.a, b: N(u.a.b.v * u.b.v) });
+        if (num2(u.a) && u.b.k === 'num') { const v = Math.pow(u.a.v, u.b.v); if (Math.abs(v - Math.round(v)) < 1e-12) return N(Math.round(v)); }
+        if (u.a.k === '^' && u.b.k === 'num' && u.a.b.k === 'num') return simplify({ k: '^', a: u.a.a, b: N(u.a.b.v * u.b.v) });
         // (a/b)² → a²/b²; корень из дроби оставляем корнем: √(m/k) читается лучше √m/√k
-        if (u.b.k === 'num' && Number.isInteger(u.b.v) && u.a.k === '/') return упростить({ k: '/', a: { k: '^', a: u.a.a, b: u.b }, b: { k: '^', a: u.a.b, b: u.b } });
-        if (u.b.k === 'num' && Number.isInteger(u.b.v) && (u.a.k === 'jux' || u.a.k === '*')) return упростить(произв(множ(u.a).map(x => ({ k: '^', a: x, b: u.b }))));
+        if (u.b.k === 'num' && Number.isInteger(u.b.v) && u.a.k === '/') return simplify({ k: '/', a: { k: '^', a: u.a.a, b: u.b }, b: { k: '^', a: u.a.b, b: u.b } });
+        if (u.b.k === 'num' && Number.isInteger(u.b.v) && (u.a.k === 'jux' || u.a.k === '*')) return simplify(deriv(mult(u.a).map(x => ({ k: '^', a: x, b: u.b }))));
         return u;
       case '/':
         if (u.b.k === 'num' && u.b.v === 1) return u.a;
-        if (u.b.k === '/') return упростить({ k: '/', a: произв(множ(u.a).concat(множ(u.b.b))), b: u.b.a });
-        if (u.a.k === '/') return упростить({ k: '/', a: u.a.a, b: произв(множ(u.a.b).concat(множ(u.b))) });
+        if (u.b.k === '/') return simplify({ k: '/', a: deriv(mult(u.a).concat(mult(u.b.b))), b: u.b.a });
+        if (u.a.k === '/') return simplify({ k: '/', a: u.a.a, b: deriv(mult(u.a.b).concat(mult(u.b))) });
         return u;
       case '-':
         if (u.a.k === 'num' && u.a.v === 0) return { k: 'neg', a: u.b };
         // x − (x₀ + v₀t) → x − x₀ − v₀t;  a − (b − c) → a − b + c
-        if (u.b.k === '+') return упростить({ k: '-', a: { k: '-', a: u.a, b: u.b.a }, b: u.b.b });
-        if (u.b.k === '-') return упростить({ k: '+', a: { k: '-', a: u.a, b: u.b.a }, b: u.b.b });
+        if (u.b.k === '+') return simplify({ k: '-', a: { k: '-', a: u.a, b: u.b.a }, b: u.b.b });
+        if (u.b.k === '-') return simplify({ k: '+', a: { k: '-', a: u.a, b: u.b.a }, b: u.b.b });
         return u;
       case 'neg':
         if (u.a.k === 'neg') return u.a.a;
@@ -1100,108 +1100,108 @@ const ВЫЧ = (function () {
 
   /* Вся работа: формула (узел eq), имя неизвестного, строки с величинами.
      Возвращает выражение (TeX), ответ с погрешностью и заметки. */
-  function решить(eq, x, вводы) {
-    const env = окружение();
-    const значения = {};
-    for (const имя of переменные(eq)) {
-      if (имя === x) continue;
-      const строка = вводы[имя];
-      if (строка === undefined || String(строка).trim() === '') throw Ошибка('не задано: ' + имя, 0, имя);
-      try { значения[имя] = величина(строка, env); }
-      catch (e) { e.поле = имя; throw e; }
+  function solveFor(eq, x, inputs) {
+    const env = environment();
+    const valuesOf = {};
+    for (const name_ of variables(eq)) {
+      if (name_ === x) continue;
+      const line__ = inputs[name_];
+      if (line__ === undefined || String(line__).trim() === '') throw Failure('не задано: ' + name_, 0, name_);
+      try { valuesOf[name_] = quantity(line__, env); }
+      catch (e) { e.fieldOf = name_; throw e; }
     }
-    env.пер = значения;
-    const выр = выразить(eq, x);
-    if (выр) {
-      const q = вычислитьУзел(выр.b, env);
+    env.perUnit = valuesOf;
+    const expr = express(eq, x);
+    if (expr) {
+      const q = evalNode(expr.b, env);
       /* Проверка подстановкой. Возведение в квадрат (уход из-под корня)
          добавляет посторонний корень: при таких значениях настоящего решения
          может не быть, а выражение его всё равно «найдёт». */
-      const v2 = Object.assign({}, значения); v2[x] = Q(q.v, q.d);
-      const e2 = окружение(v2);
-      const л = вычислитьУзел(eq.a, e2).v, п = вычислитьУзел(eq.b, e2).v;
-      if (!(Math.abs(л - п) <= 1e-7 * Math.max(Math.abs(л), Math.abs(п)) + 1e-12 * масштабУзлов(eq, e2)))
-        throw Ошибка('при этих значениях у формулы нет решения', 0);
-      const ответ = оформить(q, env);
-      ответ.заметки = выр.заметки.concat(ответ.заметки);
-      return { способ: 'выражено', tex: x + '=' + вTeX(упростить(выр.b)), ответ };
+      const v2 = Object.assign({}, valuesOf); v2[x] = Q(q.v, q.d);
+      const e2 = environment(v2);
+      const l = evalNode(eq.a, e2).v, p = evalNode(eq.b, e2).v;
+      if (!(Math.abs(l - p) <= 1e-7 * Math.max(Math.abs(l), Math.abs(p)) + 1e-12 * nodeScale(eq, e2)))
+        throw Failure('при этих значениях у формулы нет решения', 0);
+      const answer = formatOut(q, env);
+      answer.notesList = expr.notesList.concat(answer.notesList);
+      return { way: 'выражено', tex: x + '=' + toTeX(simplify(expr.b)), ответ: answer };
     }
     // численно
-    const dX = вывестиРазмерность(eq, x, значения);
+    const dX = deriveDimension(eq, x, valuesOf);
     const F = xv => {
-      const v = Object.assign({}, значения); v[x] = Q(xv, dX, { '__x': 1 });
-      const e2 = окружение(v); e2.σ = env.σ;
-      const a = вычислитьУзел(eq.a, e2), b = вычислитьУзел(eq.b, e2);
-      return { v: a.v - b.v, g: gСлож(a.g, 1, b.g, -1), масштаб: Math.abs(a.v) + Math.abs(b.v) };
+      const v = Object.assign({}, valuesOf); v[x] = Q(xv, dX, { '__x': 1 });
+      const e2 = environment(v); e2.σ = env.σ;
+      const a = evalNode(eq.a, e2), b = evalNode(eq.b, e2);
+      return { v: a.v - b.v, g: gAdd(a.g, 1, b.g, -1), scaleOf: Math.abs(a.v) + Math.abs(b.v) };
     };
-    const корни = [];
-    const пробы = [0];
-    for (let e = -30; e <= 30; e += 0.125) { const t = Math.pow(10, e); пробы.push(t, -t); }
-    пробы.sort((a, b) => a - b);
-    let пред = null;
-    for (const t of пробы) {
-      let f; try { f = F(t).v; } catch (err) { пред = null; continue; }
-      if (!isFinite(f)) { пред = null; continue; }
-      if (f === 0) корни.push(t);
-      else if (пред && Math.sign(f) !== Math.sign(пред.f)) {
-        let lo = пред.t, hi = t, flo = пред.f;
+    const roots = [];
+    const probes = [0];
+    for (let e = -30; e <= 30; e += 0.125) { const t = Math.pow(10, e); probes.push(t, -t); }
+    probes.sort((a, b) => a - b);
+    let prev = null;
+    for (const t of probes) {
+      let f; try { f = F(t).v; } catch (err) { prev = null; continue; }
+      if (!isFinite(f)) { prev = null; continue; }
+      if (f === 0) roots.push(t);
+      else if (prev && Math.sign(f) !== Math.sign(prev.f)) {
+        let lo = prev.t, hi = t, flo = prev.f;
         for (let k = 0; k < 200; k++) {
           const mid = (lo + hi) / 2; const fm = F(mid).v;
           if (Math.sign(fm) === Math.sign(flo)) { lo = mid; flo = fm; } else hi = mid;
         }
         const r = (lo + hi) / 2, fr = F(r);
-        if (Math.abs(fr.v) <= 1e-7 * Math.max(fr.масштаб, 1e-300)) корни.push(r);   // не полюс
+        if (Math.abs(fr.v) <= 1e-7 * Math.max(fr.scaleOf, 1e-300)) roots.push(r);   // не полюс
       }
-      пред = { t, f };
+      prev = { t, f };
     }
-    const уник = [];
-    for (const r of корни) if (!уник.some(u => Math.abs(u - r) <= 1e-9 * Math.max(Math.abs(r), 1e-300))) уник.push(r);
-    if (!уник.length) throw Ошибка('при этих значениях у формулы нет решения', 0);
-    уник.sort((a, b) => (b > 0) - (a > 0) || Math.abs(a) - Math.abs(b));
-    const ответы = уник.slice(0, 3).map(r => {
+    const unique = [];
+    for (const r of roots) if (!unique.some(u => Math.abs(u - r) <= 1e-9 * Math.max(Math.abs(r), 1e-300))) unique.push(r);
+    if (!unique.length) throw Failure('при этих значениях у формулы нет решения', 0);
+    unique.sort((a, b) => (b > 0) - (a > 0) || Math.abs(a) - Math.abs(b));
+    const answers = unique.slice(0, 3).map(r => {
       const f = F(r);
       const dFdx = f.g.__x;
       const g = {};
       for (const k in f.g) if (k !== '__x') g[k] = -f.g[k] / dFdx;
-      return оформить(Q(r, dX, g), env);
+      return formatOut(Q(r, dX, g), env);
     });
-    const ответ = ответы[0];
-    if (ответы.length > 1) ответ.другие = ответы.slice(1).map(a => a.текст);
-    ответ.заметки = [ 'неизвестное входит в формулу ' + (сколько(eq, x)) + ' раза — корень найден численно' ].concat(ответ.заметки);
-    return { способ: 'численно', tex: null, ответ };
+    const answer = answers[0];
+    if (answers.length > 1) answer.others = answers.slice(1).map(a => a.текст);
+    answer.notesList = [ 'неизвестное входит в формулу ' + (howMany(eq, x)) + ' раза — корень найден численно' ].concat(answer.notesList);
+    return { way: 'численно', tex: null, ответ: answer };
   }
 
   /* Чего не хватает до нужной размерности: надо Дж, есть Н → «не хватает
      множителя м». Для подсказки в ответах задач. */
-  function недостаёт(dНадо, dЕсть) {
-    const р = dВыч(dНадо, dЕсть);
-    const ненулевые = р.map((x, i) => [x, i]).filter(([x]) => Math.abs(x) > 1e-9);
-    if (ненулевые.length === 1 && Math.abs(Math.abs(ненулевые[0][0]) - 1) < 1e-9) {
-      const [x, i] = ненулевые[0];
-      return x > 0 ? 'не хватает множителя «' + ОСНОВА[i] + '»' : 'лишний множитель «' + ОСНОВА[i] + '»';
+  function missing(dNeed, dHas) {
+    const r = dSub(dNeed, dHas);
+    const nonZero = r.map((x, i) => [x, i]).filter(([x]) => Math.abs(x) > 1e-9);
+    if (nonZero.length === 1 && Math.abs(Math.abs(nonZero[0][0]) - 1) < 1e-9) {
+      const [x, i] = nonZero[0];
+      return x > 0 ? 'не хватает множителя «' + BASE[i] + '»' : 'лишний множитель «' + BASE[i] + '»';
     }
-    return 'разница — ' + (подобратьЕдиницу(р).текст || 'безразмерная');
+    return 'разница — ' + (pickUnit(r).текст || 'безразмерная');
   }
 
   /* Ответ задачи: голое число — в единицах задачи; с единицами — переводим
      и сверяем размерность. Единица задачи вроде «×10³ км», «10¹¹ м⁻³», «раз». */
-  function ответЗадачи(строка, единицаЗадачи) {
-    const s = String(строка).trim().replace(/[−–]/g, '-');
+  function problemAnswer(line__, problemUnit) {
+    const s = String(line__).trim().replace(/[−–]/g, '-');
     if (/^[-+]?\d[\d ]*(?:[.,]\d+)?(?:[eE][-+]?\d+)?$/.test(s)) return { u: parseFloat(s.replace(/ /g, '').replace(',', '.')) };
     let q;
-    try { q = считать(s); } catch (e) { return { ошибка: e.message }; }
-    if (q.вид !== 'число') return { ошибка: 'нужна одна величина, без знака =' };
-    let ц;
-    const t = String(единицаЗадачи || '').replace(/^×\s*/, '').trim();
-    try { ц = t && t !== 'раз' ? считать(t) : { siv: 1, d: ноль() }; } catch (e) { return { ошибка: 'введите число в «' + единицаЗадачи + '»' }; }
-    if (!dРавны(q.d, ц.d))
-      return { размерность: true, есть: размерностьТекст(q.d), надо: размерностьТекст(ц.d), подсказка: недостаёт(ц.d, q.d) };
-    return { u: q.siv / ц.siv, переведено: true };
+    try { q = countUp(s); } catch (e) { return { ошибка: e.message }; }
+    if (q.viewKind !== 'число') return { ошибка: 'нужна одна величина, без знака =' };
+    let c;
+    const t = String(problemUnit || '').replace(/^×\s*/, '').trim();
+    try { c = t && t !== 'раз' ? countUp(t) : { siv: 1, d: zero() }; } catch (e) { return { ошибка: 'введите число в «' + problemUnit + '»' }; }
+    if (!dEqual(q.d, c.d))
+      return { dimensionOf: true, exists: dimensionText(q.d), needed_: dimensionText(c.d), hintText: missing(c.d, q.d) };
+    return { u: q.siv / c.siv, converted: true };
   }
 
   return {
-    считать, разобрать, величина, недостаёт, ответЗадачи, окружение, вычислитьУзел, оформить, изTeX, переменные, сколько,
-    выразить, решить, вTeX, единица, подобратьЕдиницу, размерностьТекст, число, сПогрешностью, сигма,
-    dРавны, ПОСТ, ЕД,
+    countUp, parseText, quantity, missing, problemAnswer, environment, evalNode, formatOut, fromTeX, variables, howMany,
+    выразить: express, solveFor, toTeX, unitOf, pickUnit, dimensionText, число: num, withError, sigmaOf,
+    dEqual, CONSTS, UNITS_TABLE,
   };
 })();

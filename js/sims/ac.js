@@ -132,7 +132,7 @@ rlc:{
          полпериода: точки качаются на восьмую часть контура. В 3.0.0 здесь
          стоял множитель, при котором точки пробегали десятки кругов за
          полпериода, и казалось, что ток просто несётся. */
-      const Tсц=1/(p.f*this.SLOW*1e-3), qa=Math.max(1e-12,k.I0*Tсц/Math.PI);
+      const Tscene=1/(p.f*this.SLOW*1e-3), qa=Math.max(1e-12,k.I0*Tscene/Math.PI);
       const per=2*((X1-X0)+(Yt-Yb)), n=16, sh=0.25*s.q/qa;        // q/qa в пределах ±½
       const at=d=>{ d=((d%per)+per)%per;
         if(d<(Yt-Yb)) return [X0,Yb+d]; d-=(Yt-Yb);

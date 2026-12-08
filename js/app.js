@@ -1,6 +1,6 @@
 'use strict';
 /* =============================== СОСТОЯНИЕ ============================== */
-const LS={get:(k,d)=>{try{const v=localStorage.getItem('physim.'+k);return v?JSON.parse(v):d}catch(_){return d}},
+const LS={get:(k,d)=>{try{const v=localStorage.getItem('physim.'+k);return v?migrateKeys(JSON.parse(v)):d}catch(_){return d}},
           set:(k,v)=>{try{localStorage.setItem('physim.'+k,JSON.stringify(v))}catch(_){}}};
 const RT={};
 const S={topic:null,tab:'notes',active:null,playing:false,tool:'pan',markMode:false,graphOn:true,rec:null,speed:1,
@@ -28,15 +28,15 @@ let MBOT=0;
    нагляднее — с набора def.набор0: § 1 начинается падением с высоты 20 м,
    а не телом, которое улетает за край кадра. «Сбросить» и отметки
    «изменено» считают от этого исходного. */
-function исходное(def,p){
-  const н=def.набор0!=null&&def.presets&&def.presets[def.набор0];
-  return н&&н.values&&(p.key in н.values)?н.values[p.key]:p.default;
+function initialOf(def,p){
+  const n=def.preset0!=null&&def.presets&&def.presets[def.preset0];
+  return n&&n.values&&(p.key in n.values)?n.values[p.key]:p.default;
 }
 function rt(id){
   if(!RT[id]){
     const def=SIMS[id];
     const params={};
-    for(const p of def.params) if(p.type!=='group') params[p.key]=исходное(def,p);
+    for(const p of def.params) if(p.type!=='group') params[p.key]=initialOf(def,p);
     RT[id]={def,params,state:def.init(params),view:Object.assign({}, def.fit(params,{W:CW,H:CH})),
             hist:[],tick:0,annos:[],draft:null,undo:[JSON.stringify(params)],redo:[]};
   }
@@ -49,21 +49,21 @@ const scene=$('#scene'), overlay=$('#overlay');
 const sctx=scene.getContext('2d'), octx=overlay.getContext('2d');
 let CW=0,CH=0,DPR=1, gcanvas=[];
 function resize(){
-  if(typeof разложитьКолонки==='function') разложитьКолонки();
+  if(typeof layoutColumns==='function') layoutColumns();
   if(typeof fpClampAll==='function') setTimeout(fpClampAll,0);   // панели держим внутри сцены
   // на месте незанятой сцены — объяснение, а не белое поле
-  { const пусто=$('#simempty'); if(пусто) пусто.classList.toggle('hidden', !!A()); }
+  { const empty=$('#simempty'); if(empty) empty.classList.toggle('hidden', !!A()); }
   // карточки заметок стоят долей от размера сцены: пересобираем вслед за ней
   if(typeof renderNotes==='function') requestAnimationFrame(renderNotes);
   const r=$('#cwrap').getBoundingClientRect();
   DPR=S.settings.quality==='low'?1:Math.min(devicePixelRatio||1,S.settings.quality==='high'?2:1.5);
   const cap=+S.settings.dprCap||0; if(cap>0) DPR=Math.min(DPR,cap);   // жёсткий предел чёткости из настроек
-  const былаПолоска=CH>0&&CH<140, былоCH=CH;          // 140 — порог ПОЛОСКА (объявлен ниже)
+  const prevStrip=CH>0&&CH<140, prevCH=CH;          // 140 — порог ПОЛОСКА (объявлен ниже)
   CW=r.width; CH=r.height;
   /* Телефон: сцена вошла в полосу над конспектом или вышла из неё —
      вписываем заново. Иначе в полосе 88 px оставался вид, рассчитанный на
      полный экран, и виден был случайный обрезок рисунка. */
-  if(typeof isNarrow==='function' && isNarrow() && A() && былоCH>0 && (былаПолоска!==(CH>0&&CH<140)))
+  if(typeof isNarrow==='function' && isNarrow() && A() && prevCH>0 && (prevStrip!==(CH>0&&CH<140)))
     requestAnimationFrame(()=>{ if(typeof fitView==='function') fitView(); });
   /* узкая сцена: плавающие панели ужимаются, чтобы не ложиться друг
      на друга — см. #cwrap.narrow в стилях */
@@ -94,37 +94,37 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
    Пока сцена ниже этого порога, показываем только тела и траекторию —
    это взгляд, а не прибор. Настройку «без чисел» при этом не трогаем:
    человек её не менял. */
-const ПОЛОСКА=140;
-function сценаПолоска(){ return CH>0 && CH<ПОЛОСКА; }
+const STRIP=140;
+function sceneStrip(){ return CH>0 && CH<STRIP; }
 
 /* Векторы в подписях. Знак «⃗» (U+20D7) — комбинируемая стрелка над
    предыдущей буквой. Шрифты рисуют её кто как: моноширинные на Android —
    отдельной стрелкой рядом с буквой или пустым квадратом. Поэтому стрелку
    рисуем сами: текст выводится без неё, а над нужной буквой — тонкая
    стрелка по ширине буквы. Работает для fillText и strokeText. */
-const ВЕКТОР='\u20d7';
-function текстСВекторами(ctx,text,x,y,обводка){
+const VECTOR='\u20d7';
+function textWithVectors(ctx,text,x,y,stroke2){
   text=String(text);
-  if(text.indexOf(ВЕКТОР)<0){ if(обводка) ctx.strokeText(text,x,y); else ctx.fillText(text,x,y); return; }
-  const чистый=text.split(ВЕКТОР).join(''), где=[]; let k=0;
-  for(let i=0;i<text.length;i++){ if(text[i]===ВЕКТОР) где.push(k-1); else k++; }
-  if(обводка){ ctx.strokeText(чистый,x,y); return; }
-  ctx.fillText(чистый,x,y);
+  if(text.indexOf(VECTOR)<0){ if(stroke2) ctx.strokeText(text,x,y); else ctx.fillText(text,x,y); return; }
+  const pure=text.split(VECTOR).join(''), where=[]; let k=0;
+  for(let i=0;i<text.length;i++){ if(text[i]===VECTOR) where.push(k-1); else k++; }
+  if(stroke2){ ctx.strokeText(pure,x,y); return; }
+  ctx.fillText(pure,x,y);
   // левый край строки с учётом выравнивания
-  const W=ctx.measureText(чистый).width, al=ctx.textAlign;
+  const W=ctx.measureText(pure).width, al=ctx.textAlign;
   const x0 = al==='center'?x-W/2 : (al==='right'||al==='end'?x-W:x);
   const m=/(\d+(?:\.\d+)?)px/.exec(ctx.font), fs=m?+m[1]:11;
-  const верх = ctx.textBaseline==='middle' ? y-fs*0.62 : (ctx.textBaseline==='top'?y-fs*0.12:y-fs*1.02);
+  const topOf = ctx.textBaseline==='middle' ? y-fs*0.62 : (ctx.textBaseline==='top'?y-fs*0.12:y-fs*1.02);
   ctx.save(); ctx.strokeStyle=ctx.fillStyle; ctx.lineWidth=Math.max(1,fs/11); ctx.lineCap='round';
-  for(const i of где){ if(i<0) continue;
-    const a=x0+ctx.measureText(чистый.slice(0,i)).width, w=ctx.measureText(чистый[i]).width;
+  for(const i of where){ if(i<0) continue;
+    const a=x0+ctx.measureText(pure.slice(0,i)).width, w=ctx.measureText(pure[i]).width;
     const xa=a+w*0.12, xb=a+w*0.92, h=Math.max(2,fs*0.2);
-    ctx.beginPath(); ctx.moveTo(xa,верх); ctx.lineTo(xb,верх); ctx.moveTo(xb-h,верх-h*0.6); ctx.lineTo(xb,верх); ctx.lineTo(xb-h,верх+h*0.6); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(xa,topOf); ctx.lineTo(xb,topOf); ctx.moveTo(xb-h,topOf-h*0.6); ctx.lineTo(xb,topOf); ctx.lineTo(xb-h,topOf+h*0.6); ctx.stroke(); }
   ctx.restore();
 }
 /* то же для HTML: буква со стрелкой — <span class="vec">, стрелка рисуется стилями */
-function векторыHTML(html){ return String(html).replace(/([^\s<>])\u20d7/g,'<span class="vec">$1</span>'); }
-function безВекторов(s){ return String(s).split(ВЕКТОР).join(''); }
+function vectorsHTML(html){ return String(html).replace(/([^\s<>])\u20d7/g,'<span class="vec">$1</span>'); }
+function noVectors(s){ return String(s).split(VECTOR).join(''); }
 const VIEW={
   get quality(){return S.settings.quality}, c:css,
   /* 3D. Сцены с rotate3d:true рисуют объёмные фигуры: ориентация
@@ -133,8 +133,8 @@ const VIEW={
      вертикали (yaw) и наклон к зрителю (pitch). Возвращает функцию
      (x,y,z) → [X, Y, глубина]; глубина растёт к зрителю. */
   get rot3d(){ const a=A(); return (a&&a.view.rot)||(a&&a.def.rot0)||{yaw:-0.6,pitch:0.35}; },
-  p3(rot,доп){
-    const y0=(rot||this.rot3d).yaw+(доп||0), p0=(rot||this.rot3d).pitch;
+  p3(rot,extra){
+    const y0=(rot||this.rot3d).yaw+(extra||0), p0=(rot||this.rot3d).pitch;
     const cy=Math.cos(y0), sy=Math.sin(y0), cp=Math.cos(p0), sp=Math.sin(p0);
     /* Зритель стоит со стороны −y и смотрит вдоль +y, как в учебнике:
        x — вправо, z — вверх, y — в глубину. До 3.3.0 зритель стоял со
@@ -150,7 +150,7 @@ const VIEW={
      фиксированного кегля вылезал за свои рамки. Там кегль ужимается вместе
      с рисунком, но не мельче 72 %. Прочие сцены не затрагиваются. */
   textK:1,
-  кегль(def){ const ref=def&&(def.textRef||(def.hudAware&&def.schema?36:0));
+  fontPx(def){ const ref=def&&(def.textRef||(def.hudAware&&def.schema?36:0));
     this.textK=ref?clamp(ppm()/ref,0.72,1):1; },
   /* Подписи на сцене. Позиции в симуляциях заданы вручную пиксельными
      сдвигами, поэтому на разных зумах и наборах параметров они наезжали друг
@@ -183,7 +183,7 @@ const VIEW={
   label(ctx,text,wx,wy,dx=0,dy=0,color){
     /* В полосе над конспектом (88 px) подписи превращались в кашу поверх
        рисунка — там это взгляд на тела, а не прибор. */
-    if(сценаПолоска()) return;
+    if(sceneStrip()) return;
     if(S.settings.nums===false){                     // режим «без чисел»
       text=String(text).replace(/=\s*[-+]?[\d.,]+(?:e[-+]?\d+)?\s*[^\s,;]*/gi,'')
                        .replace(/\s{2,}/g,' ').trim();
@@ -196,7 +196,7 @@ const VIEW={
     let x=sx+dx, y=sy+dy;
     if(S.settings.labelFix!==false && isFinite(x) && isFinite(y)){
       // 0) длинные пояснения ужимаем по кеглю, пока не влезут в кадр
-      let w=ctx.measureText(безВекторов(text)).width;
+      let w=ctx.measureText(noVectors(text)).width;
       if(w>CW-6){
         for(let fs=base-1;fs>=Math.max(7,base-3)&&w>CW-6;fs--){
           ctx.font=sceneFont(fs);
@@ -247,23 +247,23 @@ const VIEW={
     }
     if(this._halo){
       ctx.lineJoin='round'; ctx.lineWidth=3; ctx.strokeStyle=this._halo;
-      ctx.globalAlpha=Math.min(1,ctx.globalAlpha*0.9); текстСВекторами(ctx,text,x,y,true);
+      ctx.globalAlpha=Math.min(1,ctx.globalAlpha*0.9); textWithVectors(ctx,text,x,y,true);
       ctx.globalAlpha=1;
     }
-    текстСВекторами(ctx,text,x,y); ctx.restore();
+    textWithVectors(ctx,text,x,y); ctx.restore();
   },
   /* Текст в заданной точке — без раскладки. Подписи v.label разводятся,
      чтобы не налезать друг на друга; для содержимого клеток таблицы это
      вредно: символ уезжает в соседнюю клетку. align — 'center' | 'left' | 'right'. */
   text(ctx,text,wx,wy,color,px,align,bold){
-    if(сценаПолоска()) return;
+    if(sceneStrip()) return;
     const [sx,sy]=toScreen(wx,wy);
     ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.font=(bold?'600 ':'')+sceneFont((px||(+prefGet('labelSize')||11))*this.textK);
     ctx.textAlign=align||'center'; ctx.textBaseline='middle';
-    ctx.fillStyle=color||css('--ink-2'); текстСВекторами(ctx,String(text),sx,sy);
+    ctx.fillStyle=color||css('--ink-2'); textWithVectors(ctx,String(text),sx,sy);
     // место надписи запоминаем: по нему легенда сил выбирает свободный угол
-    if(this._txt.length<400){ const w=ctx.measureText(безВекторов(text)).width, al=ctx.textAlign, h=(px||11)*1.3;
+    if(this._txt.length<400){ const w=ctx.measureText(noVectors(text)).width, al=ctx.textAlign, h=(px||11)*1.3;
       this._txt.push({x:al==='center'?sx-w/2:(al==='right'?sx-w:sx),y:sy-h/2,w,h}); }
     ctx.restore();
   },
@@ -283,11 +283,11 @@ const VIEW={
     const rx=F.reduce((a,f)=>a+f.fx,0), ry=F.reduce((a,f)=>a+f.fy,0);
     /* Одна сила — один цвет во всех сценах: вид силы узнаём по
        подписи. Первая диаграмма кадра задаёт масштаб для легенды. */
-    for(const f of F){ const в=typeof видСилы==='function'?видСилы(f.label):null;
-      if(в){ f.color=this.c(в.цвет); f.имя=в.имя; } }
-    if(!this._fbd) this._fbd={k, u, сил:[]};
-    for(const f of F) if(!this._fbd.сил.some(x=>x.label===f.label))
-      this._fbd.сил.push({label:f.label, color:f.color||this.c('--ink-2'), имя:f.имя});
+    for(const f of F){ const v=typeof forceKind==='function'?forceKind(f.label):null;
+      if(v){ f.color=this.c(v.color_); f.name_=v.name_; } }
+    if(!this._fbd) this._fbd={k, u, forceCount:[]};
+    for(const f of F) if(!this._fbd.forceCount.some(x=>x.label===f.label))
+      this._fbd.forceCount.push({label:f.label, color:f.color||this.c('--ink-2'), name_:f.name_});
     for(const f of F){
       const c=f.color||this.c('--ink-2');
       this.arrow(ctx,o.x,o.y,o.x+f.fx*k,o.y+f.fy*k,c);
@@ -349,40 +349,40 @@ const VIEW={
      координатах у нижнего края кадра: строки переносятся по ширине кадра, а
      fit сцены заранее отнимает его высоту (fitСПояснением).
      строки: [[текст, цвет, жирно], …]; пустые пропускаются. */
-  _мера:null,
-  разбитьПояснение(строки,W){
-    const m=this._мера||(this._мера=document.createElement('canvas').getContext('2d'));
+  _measure:null,
+  splitCaption(linesOf,W){
+    const m=this._measure||(this._measure=document.createElement('canvas').getContext('2d'));
     const k=this.textK||1, px=10.5*k, out=[];
-    for(const q of строки||[]){ if(!q||!q[0]) continue; const [t,col,bold]=q;
+    for(const q of linesOf||[]){ if(!q||!q[0]) continue; const [t,col,bold]=q;
       m.font=(bold?'600 ':'')+sceneFont(px); let cur='';
       for(const w of String(t).split(' ')){ const tt=cur?cur+' '+w:w;
-        if(cur && m.measureText(безВекторов(tt)).width>W){ out.push({t:cur,col,bold}); cur=w; } else cur=tt; }
+        if(cur && m.measureText(noVectors(tt)).width>W){ out.push({t:cur,col,bold}); cur=w; } else cur=tt; }
       if(cur) out.push({t:cur,col,bold}); }
-    return {строки:out,px,lh:Math.round(px*1.42)};
+    return {linesOf:out,px,lh:Math.round(px*1.42)};
   },
-  высотаПояснения(строки,W){
-    const r=this.разбитьПояснение(строки,Math.max(120,(W||CW)-32));
-    return r.строки.length? r.строки.length*r.lh+14 : 0;
+  captionHeight(linesOf,W){
+    const r=this.splitCaption(linesOf,Math.max(120,(W||CW)-32));
+    return r.linesOf.length? r.linesOf.length*r.lh+14 : 0;
   },
   /* зовётся в начале draw: место пояснения занято заранее, и подписи сцены
      (VIEW.label) обходят его, а не ложатся под плашку */
-  занятьНиз(строки){
-    if(сценаПолоска()) return;
-    const поле=(typeof isNarrow==='function'&&isNarrow())?78:16;
-    const r=this.разбитьПояснение(строки,Math.max(120,CW-2*поле)); if(!r.строки.length) return;
-    const h=r.строки.length*r.lh+10; this._lbl.push({x:0,y:CH-h-4,w:CW,h:h+4});
+  takeBottom(linesOf){
+    if(sceneStrip()) return;
+    const fieldOf=(typeof isNarrow==='function'&&isNarrow())?78:16;
+    const r=this.splitCaption(linesOf,Math.max(120,CW-2*fieldOf)); if(!r.linesOf.length) return;
+    const h=r.linesOf.length*r.lh+10; this._lbl.push({x:0,y:CH-h-4,w:CW,h:h+4});
   },
-  пояснение(ctx,строки){
-    if(сценаПолоска()) return 0;
+  explanation(ctx,linesOf){
+    if(sceneStrip()) return 0;
     /* на телефоне справа внизу висит круглая кнопка инструментов — обходим её */
-    const поле=(typeof isNarrow==='function'&&isNarrow())?78:16;
-    const r=this.разбитьПояснение(строки,Math.max(120,CW-2*поле)); if(!r.строки.length) return 0;
-    const h=r.строки.length*r.lh+10, y0=CH-h-4;
+    const fieldOf=(typeof isNarrow==='function'&&isNarrow())?78:16;
+    const r=this.splitCaption(linesOf,Math.max(120,CW-2*fieldOf)); if(!r.linesOf.length) return 0;
+    const h=r.linesOf.length*r.lh+10, y0=CH-h-4;
     ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.globalAlpha=.86; ctx.fillStyle=css('--canvas')||'#fff'; ctx.fillRect(0,y0,CW,h+4); ctx.globalAlpha=1;
     ctx.textAlign='center'; ctx.textBaseline='middle';
-    r.строки.forEach((q,i)=>{ ctx.font=(q.bold?'600 ':'')+sceneFont(r.px); ctx.fillStyle=q.col||css('--ink-2');
-      текстСВекторами(ctx,q.t,CW/2,y0+5+r.lh*(i+0.5)); });
+    r.linesOf.forEach((q,i)=>{ ctx.font=(q.bold?'600 ':'')+sceneFont(r.px); ctx.fillStyle=q.col||css('--ink-2');
+      textWithVectors(ctx,q.t,CW/2,y0+5+r.lh*(i+0.5)); });
     ctx.restore();
     this._txt.push({x:0,y:y0,w:CW,h});
     return h;
@@ -391,7 +391,7 @@ const VIEW={
     o=o||{}; const len=o.len||1, lam=Math.max(o.lam||0.3,1e-3), A=o.amp==null?0.1:o.amp, ph=o.phase||0;
     const ux=Math.cos(dir), uy=Math.sin(dir), N=Math.max(24,Math.ceil(len/lam*22));
     const pts=[];
-    for(let i=0;i<=N;i++){ const t=i/N, d=len*t, хвост=Math.min(1,t/0.3), w=A*хвост*хвост*(3-2*хвост)*Math.sin(2*Math.PI*(d-len)/lam-ph);
+    for(let i=0;i<=N;i++){ const t=i/N, d=len*t, tail=Math.min(1,t/0.3), w=A*tail*tail*(3-2*tail)*Math.sin(2*Math.PI*(d-len)/lam-ph);
       pts.push([x-ux*(len-d)-uy*w, y-uy*(len-d)+ux*w]); }
     const path=()=>{ ctx.beginPath(); pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); };
     ctx.save(); ctx.lineJoin='round'; ctx.lineCap='round';
@@ -485,26 +485,26 @@ function applyWorld(ctx){
    признаком schema, и на таких сценах ни осей с числами, ни надписи
    «сетка N м» не рисуется. Сама сетка остаётся: как фон она никому не мешает
    и никакой величины не утверждает. */
-function метрическая(){
+function metric(){
   const a=A();
-  return !(a && a.def && (a.def.schema || объёмнаяСейчас(a)));
+  return !(a && a.def && (a.def.schema || is3dNow(a)));
 }
 /* Сцена, которая по желанию переходит в объём (бросок с осью z): пока она
    объёмная, плоская сетка с числами за ней лгала бы — её не рисуем. */
-function объёмнаяСейчас(a){ const r=a&&a.def&&a.def.rotate3d; return typeof r==='function' ? !!r(a.params) : false; }
+function is3dNow(a){ const r=a&&a.def&&a.def.rotate3d; return typeof r==='function' ? !!r(a.params) : false; }
 /* Единица длины для линейки, размера, площади и координат под курсором.
    На схеме числа остаются (расстояние на картинке — тоже расстояние), но без
    «м»: приписать метры к отрезку на электрической схеме было бы неправдой. */
-function едДлины(){ return метрическая()?' м':''; }
+function lengthUnit(){ return metric()?' м':''; }
 /* Подпись измерения линейкой: своя единица и своя точность.
    Сцена считает в метрах, поэтому единица — множитель при выводе: оптике
    удобнее нанометры, карте — километры. На схемах единиц нет вовсе (см.
    метрическая()), там остаётся голое число в метрах сцены. */
-function мераДлины(d,an){
+function lengthMeasure(d,an){
   const dec=an&&an.dec!==undefined?clamp(an.dec|0,0,3):2;
-  if(!метрическая()) return d.toFixed(dec);
+  if(!metric()) return d.toFixed(dec);
   const u=(an&&an.unit)||'m';
-  return (d*едМножитель(u)).toFixed(dec)+' '+едИмя(u);
+  return (d*unitFactor(u)).toFixed(dec)+' '+unitName(u);
 }
 /* Чем заполнен фон сцены.
    Метрическая решётка — это утверждение: «клетка равна стольким-то метрам».
@@ -519,10 +519,10 @@ function мераДлины(d,an){
    нет — редкие точки (они держат ощущение глубины и масштаба движения, но
    ничего не измеряют) или чистый фон. Настройка `sceneBg` перекрывает выбор
    вручную, значение `auto` — описанное правило. */
-function фонСцены(){
-  const режим=prefGet('gridKind')||'auto';
-  if(режим!=='auto') return режим;
-  return метрическая() ? 'grid' : 'dots';
+function sceneBg(){
+  const mode=prefGet('gridKind')||'auto';
+  if(mode!=='auto') return mode;
+  return metric() ? 'grid' : 'dots';
 }
 function drawGrid(ctx){
   const k=ppm(), step=gridStep();
@@ -530,19 +530,19 @@ function drawGrid(ctx){
   ctx.lineWidth=1/k;
   const minor=S.settings.quality==='high';
   const ga=+prefGet('gridAlpha')||1;                     // насыщенность сетки из настроек
-  const вид=фонСцены();
+  const viewKind=sceneBg();
   ctx.save(); ctx.globalAlpha=Math.min(1,ga);
-  if(вид==='dots'){
+  if(viewKind==='dots'){
     /* Точки ставим в узлах КРУПНОЙ клетки: мелкая при отдалении сливается в
        серый шум. Радиус — в экранных пикселях, иначе зум превращал бы точки
        то в пятна, то в ничто. */
-    const ш=step*5, r=1.1/k;
+    const w=step*5, r=1.1/k;
     ctx.fillStyle=css('--grid-major');
-    for(let i=Math.floor(x0/ш)*ш;i<=x1;i+=ш)
-      for(let j=Math.floor(y0/ш)*ш;j<=y1;j+=ш){
+    for(let i=Math.floor(x0/w)*w;i<=x1;i+=w)
+      for(let j=Math.floor(y0/w)*w;j<=y1;j+=w){
         ctx.beginPath(); ctx.arc(i,j,r,0,7); ctx.fill();
       }
-  } else if(вид==='grid'){
+  } else if(viewKind==='grid'){
     for(let i=Math.floor(x0/step)*step;i<=x1;i+=step){
       const maj=Math.abs(i%(step*5))<step/9; if(!minor&&!maj) continue;
       ctx.strokeStyle=maj?css('--grid-major'):css('--grid');
@@ -555,9 +555,9 @@ function drawGrid(ctx){
     }
   }
   ctx.restore();
-  if(prefGet('axisTicks')!==false && метрическая() && !сценаПолоска())
+  if(prefGet('axisTicks')!==false && metric() && !sceneStrip())
     drawAxes(ctx,step,x0,x1,y0,y1);
-  if(S.settings.gridLabels!==false && метрическая() && !сценаПолоска())
+  if(S.settings.gridLabels!==false && metric() && !sceneStrip())
     VIEW.label(ctx,`сетка ${step} ${(A()&&A().def.gridUnit)||'м'}`,x1,y0,-80,-10,css('--ink-3'));   // gridUnit — у сцен в см или мкм
 }
 
@@ -580,74 +580,74 @@ function drawGrid(ctx){
    в сторону, пользователь остался бы вообще без чисел. */
 function drawAxes(ctx,step,x0,x1,y0,y1){
   const k=ppm(), maj=step*5;
-  const цвет=css('--ink-3'), цветОси=css('--grid-major');
+  const color_=css('--ink-3'), axisColor=css('--grid-major');
 
   // положение осей в мире: на нуле, а если ноль вне кадра — у ближней границы
-  const поляX=18/k, поляY=16/k;                  // отступ от края в мировых единицах
-  const осьY=Math.min(Math.max(0,y0+поляY),y1-поляY);   // где рисуем горизонтальную ось
-  const осьX=Math.min(Math.max(0,x0+поляX),x1-поляX);   // где рисуем вертикальную
-  const нольВидно=(0>=x0&&0<=x1&&0>=y0&&0<=y1);
+  const fieldsX=18/k, fieldsY=16/k;                  // отступ от края в мировых единицах
+  const axisY=Math.min(Math.max(0,y0+fieldsY),y1-fieldsY);   // где рисуем горизонтальную ось
+  const axisX=Math.min(Math.max(0,x0+fieldsX),x1-fieldsX);   // где рисуем вертикальную
+  const zeroVisible=(0>=x0&&0<=x1&&0>=y0&&0<=y1);
 
   ctx.save();
-  ctx.lineWidth=1.4/k; ctx.strokeStyle=цветОси; ctx.globalAlpha=0.9;
-  ctx.beginPath(); ctx.moveTo(x0,осьY); ctx.lineTo(x1,осьY);
-                   ctx.moveTo(осьX,y0); ctx.lineTo(осьX,y1); ctx.stroke();
+  ctx.lineWidth=1.4/k; ctx.strokeStyle=axisColor; ctx.globalAlpha=0.9;
+  ctx.beginPath(); ctx.moveTo(x0,axisY); ctx.lineTo(x1,axisY);
+                   ctx.moveTo(axisX,y0); ctx.lineTo(axisX,y1); ctx.stroke();
   /* Риски двух родов, как на настоящей линейке: мелкие на каждом шаге сетки и
      длинные на каждом пятом — по ним глаз считает деления, не пересчитывая
      клетки. Подписываются только длинные. */
   ctx.lineWidth=1/k;
-  for(const [ш,длина] of [[step,3/k],[maj,6/k]]){
+  for(const [w,length_] of [[step,3/k],[maj,6/k]]){
     ctx.beginPath();
-    for(let i=Math.ceil(x0/ш)*ш;i<=x1;i+=ш){ ctx.moveTo(i,осьY-длина); ctx.lineTo(i,осьY+длина); }
-    for(let j=Math.ceil(y0/ш)*ш;j<=y1;j+=ш){ ctx.moveTo(осьX-длина,j); ctx.lineTo(осьX+длина,j); }
+    for(let i=Math.ceil(x0/w)*w;i<=x1;i+=w){ ctx.moveTo(i,axisY-length_); ctx.lineTo(i,axisY+length_); }
+    for(let j=Math.ceil(y0/w)*w;j<=y1;j+=w){ ctx.moveTo(axisX-length_,j); ctx.lineTo(axisX+length_,j); }
     ctx.stroke();
   }
   ctx.restore();
 
-  if(S.settings.nums===false || сценаПолоска()) return;   // «без чисел» и сцена-полоска
+  if(S.settings.nums===false || sceneStrip()) return;   // «без чисел» и сцена-полоска
 
   /* Числа. Шаг подписей загрубляем, пока соседние не перестанут наезжать:
      при сильном отдалении рисок много, и все подписать нельзя. */
   ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
-  const кегль=Math.max(8,(+prefGet('labelSize')||11)-2);
-  ctx.font=sceneFont(кегль); ctx.fillStyle=цвет;
+  const fontPx=Math.max(8,(+prefGet('labelSize')||11)-2);
+  ctx.font=sceneFont(fontPx); ctx.fillStyle=color_;
   ctx.textBaseline='top'; ctx.textAlign='center';
 
-  const подпись=v=>{
+  const caption_=v=>{
     // 2.5, 0.5 — с запятой как в остальном пособии; целые — без хвоста
     const s=Math.abs(v)<1e-9?'0':(Math.abs(v)>=1e4||Math.abs(v)<1e-3
       ? v.toExponential(0) : String(+v.toFixed(3)));
     return s.replace('.',',');
   };
-  const ширина=v=>ctx.measureText(подпись(v)).width;
+  const widthOf=v=>ctx.measureText(caption_(v)).width;
 
   /* Начинаем с шага сетки — тогда число стоит у каждой клетки, и координата
      читается без счёта. Загрубляем только пока подписи налезают друг на друга:
      на сильном отдалении клеток в кадре сотни, все подписать нельзя. */
-  let шагX=step, шагY=step;
-  while(шагX*k < ширина(x1)+14 && шагX<step*1e5) шагX*=2;
-  while(шагY*k < кегль+8   && шагY<step*1e5) шагY*=2;
+  let stepX=step, stepY=step;
+  while(stepX*k < widthOf(x1)+14 && stepX<step*1e5) stepX*=2;
+  while(stepY*k < fontPx+8   && stepY<step*1e5) stepY*=2;
 
   /* С какой стороны от оси ставить числа. Когда начало координат уходит за
      кадр, ось прижата к краю — и подписи «как обычно» оказались бы за краем и
      обрезались. Поэтому у прижатой оси они ставятся внутрь кадра. */
-  const снизу = !(0 < y0);        // ноль ушёл ВНИЗ → ось прижата к низу, числа над ней
-  const слева = !(0 < x0);        // ноль ушёл ВЛЕВО → ось прижата к левому краю, числа справа
-  const [,экрY]=toScreen(0,осьY), [экрX]=toScreen(осьX,0);
+  const fromBottom = !(0 < y0);        // ноль ушёл ВНИЗ → ось прижата к низу, числа над ней
+  const onLeft = !(0 < x0);        // ноль ушёл ВЛЕВО → ось прижата к левому краю, числа справа
+  const [,scrY]=toScreen(0,axisY), [scrX]=toScreen(axisX,0);
 
-  ctx.textAlign='center'; ctx.textBaseline=снизу?'top':'bottom';
-  for(let i=Math.ceil(x0/шагX)*шагX;i<=x1;i+=шагX){
-    if(нольВидно && Math.abs(i)<шагX/9) continue;         // ноль подпишем один раз
+  ctx.textAlign='center'; ctx.textBaseline=fromBottom?'top':'bottom';
+  for(let i=Math.ceil(x0/stepX)*stepX;i<=x1;i+=stepX){
+    if(zeroVisible && Math.abs(i)<stepX/9) continue;         // ноль подпишем один раз
     const [sx]=toScreen(i,0);
-    ctx.fillText(подпись(i),sx,экрY+(снизу?7:-7));
+    ctx.fillText(caption_(i),sx,scrY+(fromBottom?7:-7));
   }
-  ctx.textAlign=слева?'right':'left'; ctx.textBaseline='middle';
-  for(let j=Math.ceil(y0/шагY)*шагY;j<=y1;j+=шагY){
-    if(нольВидно && Math.abs(j)<шагY/9) continue;
+  ctx.textAlign=onLeft?'right':'left'; ctx.textBaseline='middle';
+  for(let j=Math.ceil(y0/stepY)*stepY;j<=y1;j+=stepY){
+    if(zeroVisible && Math.abs(j)<stepY/9) continue;
     const [,sy]=toScreen(0,j);
-    ctx.fillText(подпись(j),экрX+(слева?-7:7),sy);
+    ctx.fillText(caption_(j),scrX+(onLeft?-7:7),sy);
   }
-  if(нольВидно){                                          // общий ноль в начале координат
+  if(zeroVisible){                                          // общий ноль в начале координат
     const [zx,zy]=toScreen(0,0);
     ctx.textAlign='right'; ctx.textBaseline='top';
     ctx.fillText('0',zx-4,zy+4);
@@ -662,19 +662,19 @@ function sceneFont(px){
 }
 /* fit с местом под пояснением: рисунок w×h (центр cx, cy) вписывается в кадр
    над блоком строк, который сцена выведет VIEW.пояснение. */
-function fitСПояснением(vp,w,h,cx,cy,строки,поля){
-  const W=(vp&&vp.W)||460, H=(vp&&vp.H)||320, hp=VIEW.высотаПояснения(строки,W), m=поля==null?24:поля;
+function fitWithCaption(vp,w,h,cx,cy,linesOf,fields){
+  const W=(vp&&vp.W)||460, H=(vp&&vp.H)||320, hp=VIEW.captionHeight(linesOf,W), m=fields==null?24:fields;
   const scale=clamp(Math.min((W-m)/(w*PX_PER_M),(H-hp-m)/(h*PX_PER_M)),0.002,30);
   return {x:cx||0, y:(cy||0)-(hp/2)/(PX_PER_M*scale), scale};
 }
 /* Число для подписи на сцене: 8,43 · 1,7·10⁴ · 3,2·10⁻⁶ — без «8.4e+0» */
-function числоНаСцене(v,знаков){
+function numberOnScene(v,signs){
   if(!isFinite(v)) return '—';
-  const a=Math.abs(v), d=знаков==null?2:знаков;
+  const a=Math.abs(v), d=signs==null?2:signs;
   if(a===0) return '0';
   if(a>=1e4||a<1e-2){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
-    const ст=String(e).replace(/-/,'⁻').replace(/\d/g,c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[c]);
-    return `${(+m.toFixed(Math.max(1,d-1))).toString()}·10${ст}`; }
+    const stt=String(e).replace(/-/,'⁻').replace(/\d/g,c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[c]);
+    return `${(+m.toFixed(Math.max(1,d-1))).toString()}·10${stt}`; }
   return String(+v.toFixed(a>=100?Math.min(d,1):d));
 }
 const fmt=v=>{
@@ -686,10 +686,10 @@ const fmt=v=>{
 function drawAll(){
   const a=A(); if(!a) return;
   VIEW.labelFrame();                       // новый кадр — раскладка подписей с чистого листа
-  VIEW.кегль(a.def);
-  if(typeof слоиКамера==='function') слоиКамера(a);
+  VIEW.fontPx(a.def);
+  if(typeof layersCamera==='function') layersCamera(a);
   applyWorld(sctx);
-  if(S.settings.grid!==false && !объёмнаяСейчас(a)) drawGrid(sctx);
+  if(S.settings.grid!==false && !is3dNow(a)) drawGrid(sctx);
   /* Сцену рисуем в собственном состоянии холста. Внутри draw бывают ранние
      выходы (например, соленоид рисуется и сразу return), и если там осталась
      непогашенной прозрачность или пунктир, они протекли бы в слой пометок
@@ -697,9 +697,9 @@ function drawAll(){
   sctx.save();
   sctx.globalAlpha=1; sctx.setLineDash(EMPTY_DASH); sctx.lineWidth=1;
   try{ a.def.draw(sctx,a.state,VIEW,a.params);
-       if(typeof слоиРисовать==='function') слоиРисовать(sctx,a); }
+       if(typeof layersDraw==='function') layersDraw(sctx,a); }
   finally{ sctx.restore(); }
-  if(typeof легендаСил==='function') легендаСил(sctx);
+  if(typeof forceLegendLayer==='function') forceLegendLayer(sctx);
   applyWorld(octx);
   const list=a.draft?a.annos.concat([a.draft]):a.annos;
   for(const an of list){
@@ -712,8 +712,8 @@ function drawAll(){
        подпись, заливка. Каждая пометка помнит его с момента создания. */
     const ALINE=lineOf(an,D), ADS=dashOf(ALINE,AW);
     const AA=an.a!==undefined?an.a:1;
-    const подпись=an.lbl!==false;
-    const ставим=(txt,x,y,dx,dy)=>{ if(подпись) VIEW.label(octx,txt,x,y,dx,dy,AC); };
+    const caption_=an.lbl!==false;
+    const placing=(txt,x,y,dx,dy)=>{ if(caption_) VIEW.label(octx,txt,x,y,dx,dy,AC); };
     octx.save(); octx.globalAlpha=AA;
     if(an.type==='pencil'){
       octx.strokeStyle=AC; octx.lineWidth=VIEW.lw(AW);
@@ -728,9 +728,9 @@ function drawAll(){
          было незачем. Угол к горизонтали — отдельная настройка: он нужен
          при разложении сил и мешает, когда меряешь просто длину. */
       const [x1,y1,x2,y2]=an.p, d=Math.hypot(x2-x1,y2-y1);
-      const стрелки=an.arr||'none';
-      const угол=an.ang ? `  ∠${(Math.atan2(y2-y1,x2-x1)*180/Math.PI).toFixed(0)}°` : '';
-      const текст=мераДлины(d,an)+угол;
+      const arrows=an.arr||'none';
+      const angle=an.ang ? `  ∠${(Math.atan2(y2-y1,x2-x1)*180/Math.PI).toFixed(0)}°` : '';
+      const text_=lengthMeasure(d,an)+angle;
       octx.strokeStyle=AC; octx.lineWidth=VIEW.lw(AW); octx.setLineDash(ADS);
       if(an.ext){
         const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1e-9;
@@ -741,16 +741,16 @@ function drawAll(){
         octx.moveTo(x2,y2); octx.lineTo(bx+nx*off*0.25,by+ny*off*0.25);
         octx.stroke(); octx.setLineDash(EMPTY_DASH);
         VIEW.arrow(octx,ax,ay,bx,by,AC); VIEW.arrow(octx,bx,by,ax,ay,AC);
-        ставим(текст,(ax+bx)/2,(ay+by)/2,-16,-8);
+        placing(text_,(ax+bx)/2,(ay+by)/2,-16,-8);
       } else {
-        if(стрелки==='none'){
+        if(arrows==='none'){
           octx.beginPath(); octx.moveTo(x1,y1); octx.lineTo(x2,y2); octx.stroke();
         } else {
           VIEW.arrow(octx,x1,y1,x2,y2,AC);
-          if(стрелки==='both') VIEW.arrow(octx,x2,y2,x1,y1,AC);
+          if(arrows==='both') VIEW.arrow(octx,x2,y2,x1,y1,AC);
         }
         octx.setLineDash(EMPTY_DASH);
-        ставим(текст,(x1+x2)/2,(y1+y2)/2,6,-8);
+        placing(text_,(x1+x2)/2,(y1+y2)/2,6,-8);
       }
       /* Точки на концах: видно, ЧТО именно измерено. Без них конец линейки
          на глаз не отличить от случайного места рядом, а привязка к узлу
@@ -761,16 +761,16 @@ function drawAll(){
       }
     } else if(an.type==='vector'){
       const [x1,y1,x2,y2]=an.p;
-      const стрелки=an.arr||'end';
+      const arrows=an.arr||'end';
       octx.lineWidth=VIEW.lw(AW); octx.strokeStyle=AC; octx.setLineDash(ADS);
-      if(стрелки==='none'){
+      if(arrows==='none'){
         octx.beginPath(); octx.moveTo(x1,y1); octx.lineTo(x2,y2); octx.stroke();
       } else {
         VIEW.arrow(octx,x1,y1,x2,y2,AC);
-        if(стрелки==='both') VIEW.arrow(octx,x2,y2,x1,y1,AC);
+        if(arrows==='both') VIEW.arrow(octx,x2,y2,x1,y1,AC);
       }
       octx.setLineDash(EMPTY_DASH);
-      ставим(`${Math.hypot(x2-x1,y2-y1).toFixed(2)} ∠${(Math.atan2(y2-y1,x2-x1)*180/Math.PI).toFixed(0)}°`,x2,y2,8,-8);
+      placing(`${Math.hypot(x2-x1,y2-y1).toFixed(2)} ∠${(Math.atan2(y2-y1,x2-x1)*180/Math.PI).toFixed(0)}°`,x2,y2,8,-8);
     } else if(an.type==='dim'){
       /* Размерная линия как в чертеже: сама линия со стрелками на концах
          и две выноски-перпендикуляра от измеряемых точек. */
@@ -785,7 +785,7 @@ function drawAll(){
       octx.stroke(); octx.setLineDash(EMPTY_DASH);
       VIEW.arrow(octx,ax,ay,bx,by,AC);
       VIEW.arrow(octx,bx,by,ax,ay,AC);
-      ставим(`${L.toFixed(2)}${едДлины()}`,(ax+bx)/2,(ay+by)/2,-16,-8);
+      placing(`${L.toFixed(2)}${lengthUnit()}`,(ax+bx)/2,(ay+by)/2,-16,-8);
     } else if(an.type==='circle'){
       const [cx0,cy0,px2,py2]=an.p, R=Math.hypot(px2-cx0,py2-cy0);
       octx.strokeStyle=AC; octx.lineWidth=VIEW.lw(AW);
@@ -795,7 +795,7 @@ function drawAll(){
       octx.setLineDash([VIEW.lw(3),VIEW.lw(3)]);
       octx.beginPath(); octx.moveTo(cx0,cy0); octx.lineTo(px2,py2); octx.stroke();
       octx.setLineDash(EMPTY_DASH);
-      ставим(`R = ${R.toFixed(2)}${едДлины()}   S = ${(Math.PI*R*R).toFixed(2)}${метрическая()?' м²':''}`,cx0,cy0,8,-10);
+      placing(`R = ${R.toFixed(2)}${lengthUnit()}   S = ${(Math.PI*R*R).toFixed(2)}${metric()?' м²':''}`,cx0,cy0,8,-10);
     } else if(an.type==='angle'&&an.pts.length>=2){
       // транспортир: вершина — вторая точка
       const P=an.pts, col=AC;
@@ -810,7 +810,7 @@ function drawAll(){
         octx.beginPath();
         for(let i=0;i<=30;i++){ const t=a1+d*i/30, x=V0[0]+R*Math.cos(t), y=V0[1]+R*Math.sin(t); i?octx.lineTo(x,y):octx.moveTo(x,y); }
         octx.stroke();
-        ставим(`${Math.abs(d*180/Math.PI).toFixed(1)}°`,V0[0]+R*Math.cos(a1+d/2),V0[1]+R*Math.sin(a1+d/2),8,-6);
+        placing(`${Math.abs(d*180/Math.PI).toFixed(1)}°`,V0[0]+R*Math.cos(a1+d/2),V0[1]+R*Math.sin(a1+d/2),8,-6);
       }
     } else if(an.type==='area'&&an.pts.length>=2){
       const P=an.pts, col=AC;
@@ -826,7 +826,7 @@ function drawAll(){
         let S2=0, cx0=0, cy0=0;
         for(let i=0;i<P.length;i++){ const j=(i+1)%P.length; S2+=P[i][0]*P[j][1]-P[j][0]*P[i][1]; cx0+=P[i][0]; cy0+=P[i][1]; }
         let per=0; for(let i=0;i<P.length;i++){ const j=(i+1)%P.length; per+=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1]); }
-        ставим(`S = ${Math.abs(S2/2).toFixed(2)}${метрическая()?' м²':''}   P = ${per.toFixed(2)}${едДлины()}`,
+        placing(`S = ${Math.abs(S2/2).toFixed(2)}${metric()?' м²':''}   P = ${per.toFixed(2)}${lengthUnit()}`,
           cx0/P.length,cy0/P.length,-40,0);
       }
     } else if(an.type==='note'){
@@ -834,12 +834,12 @@ function drawAll(){
       octx.fillStyle=col; octx.beginPath(); octx.arc(x,y,VIEW.lw(1.5*AW),0,7); octx.fill();
       /* Кегль заметки — свой: подпись к телу и абзац пояснения на сцене
          требуют разного размера, а раньше он был один на всё. */
-      const кегль=+prefGet('labelSize')||11;
+      const fontPx=+prefGet('labelSize')||11;
       if(an.fs&&an.fs!==1){
-        const был=S.settings.labelSize;
-        S.settings.labelSize=Math.round(кегль*an.fs*10)/10;
+        const was=S.settings.labelSize;
+        S.settings.labelSize=Math.round(fontPx*an.fs*10)/10;
         VIEW.label(octx,an.text,x,y,10,-8,col);
-        S.settings.labelSize=был;
+        S.settings.labelSize=was;
       } else VIEW.label(octx,an.text,x,y,10,-8,col);
     } else if(an.type==='guide'){
       const [x,y]=an.p;
@@ -871,16 +871,16 @@ function drawAll(){
   if(S.sel&&S.sel.length&&S.tool==='select'){
     octx.save();
     octx.strokeStyle=css('--accent'); octx.lineWidth=VIEW.lw(1);
-    const пол=VIEW.lw(5);
+    const floor=VIEW.lw(5);
     for(const i of S.sel){
       const an=a.annos[i]; if(!an) continue;
-      const b=габаритПометки(an); if(!b) continue;
+      const b=annoBounds(an); if(!b) continue;
       octx.setLineDash([VIEW.lw(3),VIEW.lw(2.5)]);
-      octx.strokeRect(b[0]-пол,b[1]-пол,(b[2]-b[0])+2*пол,(b[3]-b[1])+2*пол);
+      octx.strokeRect(b[0]-floor,b[1]-floor,(b[2]-b[0])+2*floor,(b[3]-b[1])+2*floor);
       octx.setLineDash(EMPTY_DASH);
       // уголки: видно, что рамка — это выбор, а не часть рисунка
       octx.fillStyle=css('--accent');
-      for(const [hx,hy] of [[b[0]-пол,b[1]-пол],[b[2]+пол,b[1]-пол],[b[0]-пол,b[3]+пол],[b[2]+пол,b[3]+пол]]){
+      for(const [hx,hy] of [[b[0]-floor,b[1]-floor],[b[2]+floor,b[1]-floor],[b[0]-floor,b[3]+floor],[b[2]+floor,b[3]+floor]]){
         octx.beginPath(); octx.arc(hx,hy,VIEW.lw(2.4),0,7); octx.fill();
       }
     }
@@ -895,7 +895,7 @@ function drawAll(){
     octx.beginPath();
     octx.moveTo(wx0,y); octx.lineTo(wx1,y); octx.moveTo(x,wy0); octx.lineTo(x,wy1);
     octx.stroke(); octx.setLineDash(EMPTY_DASH); octx.globalAlpha=1;
-    VIEW.label(octx,`${x.toFixed(2)} ; ${y.toFixed(2)}${едДлины()}`,x,y,10,-10,col);
+    VIEW.label(octx,`${x.toFixed(2)} ; ${y.toFixed(2)}${lengthUnit()}`,x,y,10,-10,col);
   }
   /* Ручки перетаскивания. Постоянные кружки засоряли рисунок, поэтому по
      умолчанию их видно только под курсором: подвели мышь к точке — ручка
@@ -934,8 +934,8 @@ function drawAll(){
     }
     octx.globalAlpha=1;
   }
-  { const им=инструментМодели(S.tool);
-    if(им&&им.overlay){ octx.save(); try{ им.overlay(octx,контекстИнструмента(a,S.ptr?S.ptr.px:null,S.ptr?S.ptr.py:null)); }catch(e){ console.error(e); } octx.restore(); } }
+  { const im=modelTool(S.tool);
+    if(im&&im.overlay){ octx.save(); try{ im.overlay(octx,toolContext(a,S.ptr?S.ptr.px:null,S.ptr?S.ptr.py:null)); }catch(e){ console.error(e); } octx.restore(); } }
   drawSceneChrome(a);
   updateEnergyBox(a);
   $('#btn-makeout').style.display = a.def.makeOutput ? '' : 'none';
@@ -949,11 +949,11 @@ function drawAll(){
   if(isNarrow()) renderSheetReadouts();   // та же величина в шапке листа
   /* Часы в шапке — там же, где и остальное время: если от него ничего не
      зависит, бегущий счётчик только создаёт впечатление идущего процесса. */
-  const часы=$('#clock');
-  часы.classList.toggle('hidden', a.def.timeless || prefGet('clockShow')===false);
+  const clockOf=$('#clock');
+  clockOf.classList.toggle('hidden', a.def.timeless || prefGet('clockShow')===false);
   /* У части сцен секунда сцены изображает другую единицу (у световых часов —
      наносекунду): её и пишем, иначе часы в шапке спорили бы с показаниями. */
-  if(!a.def.timeless) часы.textContent=`t = ${a.state.t.toFixed(2)} ${a.def.timeUnit||'c'}`;
+  if(!a.def.timeless) clockOf.textContent=`t = ${a.state.t.toFixed(2)} ${a.def.timeUnit||'c'}`;
 }
 
 /* ================= ОБВЯЗКА СЦЕНЫ =================
@@ -1072,35 +1072,35 @@ function fmtShort(v){
    Смотрим на первое слово «единицы»: если это не единица измерения
    (м/с, кг·м², ·10⁶, %, «из», «раз», «электронов»…), значит, это текст —
    показываем его значением, а число-флажок прячем. */
-const ЕДИНИЦЫ_АТОМЫ=new Set(('м см мм км нм мкм пм фм Мм с мс мкс нс фс мин ч сут год лет кг г т Н нН мкН кН Дж кДж МДж нДж мкДж '+
+const UNIT_ATOMS=new Set(('м см мм км нм мкм пм фм Мм с мс мкс нс фс мин ч сут год лет кг г т Н нН мкН кН Дж кДж МДж нДж мкДж '+
   'Вт кВт МВт Па кПа МПа ГПа мкПа К K °C эВ кэВ МэВ ГэВ В мВ кВ мкВ А мА мкА Ом кОм МОм Тл мТл мкТл нТл Гц кГц МГц ГГц ТГц '+
   'Кл мкКл нКл Ф мкФ нФ пФ Гн мГн Вб моль рад об дптр л атм дБ Бк % ° ‰ c e ħ a₀ I₀ τ '+
   'из раз отн. усл. усл.ед. ед. шт штук электронов фотонов частиц атомов ядер точек витков').split(' '));
-function этоЕдиница(u){
+function isUnit(u){
   const t=String(u).trim().split(/\s+/)[0];
   if(!t) return true;
   if(/^[·×(]/.test(t)) return true;                       // ·10⁶ м/с, ×10³ км, (поглощение)
-  return t.replace(/[()²³⁻¹⁰⁴⁵⁶⁷⁸⁹\d]/g,'').split(/[\/·]/).every(x=>x===''||ЕДИНИЦЫ_АТОМЫ.has(x));
+  return t.replace(/[()²³⁻¹⁰⁴⁵⁶⁷⁸⁹\d]/g,'').split(/[\/·]/).every(x=>x===''||UNIT_ATOMS.has(x));
 }
-function показание(v,u){
-  if(typeof v==='number' && (v===0||v===1||isNaN(v)) && typeof u==='string' && u && !этоЕдиница(u))
+function reading(v,u){
+  if(typeof v==='number' && (v===0||v===1||isNaN(v)) && typeof u==='string' && u && !isUnit(u))
     return {txt:true, v:u, u:''};
   if(typeof v==='string') return v===''?{txt:true, v:u||'', u:''}:{txt:true, v:v, u:u||''};
   // целые (номер уровня, число электронов, заряд Z) — без «.00»
-  const цел=Number.isInteger(v) && Math.abs(v)<1e4;
-  return {txt:false, v:цел?String(v):fmt(v), u:u||''};
+  const whole_=Number.isInteger(v) && Math.abs(v)<1e4;
+  return {txt:false, v:whole_?String(v):fmt(v), u:u||''};
 }
 function updateHud(a){
-  if(typeof описаниеСцены==='function') описаниеСцены(a);
+  if(typeof sceneDescription==='function') sceneDescription(a);
   const body=$('#hud-body'), panel=$('#hud'); if(!body||!panel) return;
   /* Показания — две колонки, а не выровненный пробелами текст. Раньше строка
      собиралась как `padEnd(14) + padStart(9) + единица`: при длинном названии
      или широкой единице она вылезала за панель и обрезалась на полуслове.
      Колонки решают это сами: подпись слева ужимается, число справа стоит на
      месте и не прыгает, когда меняется знак. */
-  const данные=a.def.readouts(a.state,a.params);
-  const rows=данные.map(([l,v,u])=>{ const q=показание(v,u);
-    return `<div class="ro"><span class="ro-l">${векторыHTML(esc(l))}</span>` +
+  const data=a.def.readouts(a.state,a.params);
+  const rows=data.map(([l,v,u])=>{ const q=reading(v,u);
+    return `<div class="ro"><span class="ro-l">${vectorsHTML(esc(l))}</span>` +
     // значение может быть словом (фаза движения, режим) — выводим как есть
     `<span class="ro-v${q.txt?' ro-txt':''}">${esc(q.v)}</span>` +
     `<span class="ro-u">${esc(q.u)}</span></div>`; });
@@ -1119,22 +1119,22 @@ function updateHud(a){
     const mh=parseFloat(getComputedStyle(panel).maxHeight);
     if(isFinite(mh)) avail=mh-headH-13;
   }
-  let n=rows.length, поРазмеру=false;
+  let n=rows.length, bySize=false;
   if(isFinite(avail) && avail>0 && lh>0){
     const fits=Math.floor(avail/lh);
-    if(fits<rows.length){ n=Math.max(1,fits-1); поРазмеру=true; }   // строка «ещё N» тоже место занимает
+    if(fits<rows.length){ n=Math.max(1,fits-1); bySize=true; }   // строка «ещё N» тоже место занимает
   }
   /* по умолчанию панель показывает первые строки (настройка «hudRows»),
      остальные — по нажатию на «ещё N». Полная панель на узкой сцене
      закрывала половину рисунка. */
   // в деке стенда места хватает — показания видны все и сразу
-  const лимит=document.documentElement.dataset.lay==='bench'?0:(+prefGet('hudRows')||0);
-  let свернуть=false;
-  if(!поРазмеру && лимит>0 && rows.length>лимит+1){
-    if(!S.hudFull) n=Math.min(n,лимит); else свернуть=true;
+  const limit=document.documentElement.dataset.lay==='bench'?0:(+prefGet('hudRows')||0);
+  let collapse=false;
+  if(!bySize && limit>0 && rows.length>limit+1){
+    if(!S.hudFull) n=Math.min(n,limit); else collapse=true;
   }
-  body.innerHTML = n>=rows.length ? rows.join('')+(свернуть?`<div class="ro ro-more ro-btn">▴ свернуть до ${лимит}</div>`:'')
-    : rows.slice(0,n).concat([поРазмеру?`<div class="ro ro-more">… ещё ${rows.length-n} — растяните панель</div>`
+  body.innerHTML = n>=rows.length ? rows.join('')+(collapse?`<div class="ro ro-more ro-btn">▴ свернуть до ${limit}</div>`:'')
+    : rows.slice(0,n).concat([bySize?`<div class="ro ro-more">… ещё ${rows.length-n} — растяните панель</div>`
                                        :`<div class="ro ro-more ro-btn">▾ ещё ${rows.length-n}</div>`]).join('');
   if(!body.dataset.more){ body.dataset.more='1';
     body.addEventListener('click',e=>{ if(!e.target.closest('.ro-btn')) return;
@@ -1148,10 +1148,10 @@ function buildGraphs(){
      времени, а у симуляций с признаком timeless от времени ничего не зависит —
      получилась бы горизонтальная прямая и ложное впечатление, что процесс
      идёт. Прятать надо именно кнопку, иначе она включает пустую панель. */
-  const бывают = !!(a && a.def.graphs && a.def.graphs.length && !a.def.timeless);
-  const кн=$('#btn-graph'); if(кн) кн.classList.toggle('hidden',!бывают);
-  box.classList.toggle('off',!бывают || !S.graphOn);
-  if(!бывают) return;
+  const occur = !!(a && a.def.graphs && a.def.graphs.length && !a.def.timeless);
+  const btnOf=$('#btn-graph'); if(btnOf) btnOf.classList.toggle('hidden',!occur);
+  box.classList.toggle('off',!occur || !S.graphOn);
+  if(!occur) return;
   a.def.graphs.forEach((g,i)=>{
     const nb=+a.params.bodies||1, two=nb>=2;
     const names=g.series||['тело 1','тело 2','тело 3'];
@@ -1165,24 +1165,24 @@ function buildGraphs(){
     const c=document.createElement('canvas');
     c.className='gcv'; c.dataset.g=i;
     box.append(t,c); gcanvas.push(c);
-    подключитьАнализ(c);
+    attachAnalysis(c);
   });
-  const разбор=document.createElement('div'); разбор.className='g-an'; разбор.id='g-an';
-  box.append(разбор);
-  анализ=null; последнийРазбор='';
+  const parse_=document.createElement('div'); parse_.className='g-an'; parse_.id='g-an';
+  box.append(parse_);
+  анализ=null; lastAnalysis='';
   requestAnimationFrame(resize);
 }
 /* цвет и штрих ряда графика: тело 1 — сплошная, 2 — штрих, 3 — точки */
-function цветРяда(s){ return s===2?(css('--g3')||css('--third')||css('--danger')):s?(css('--g2')||css('--second')):(css('--g1')||css('--accent')); }
-function штрихРяда(s){ return s===2?[1.5,2.5]:s?[4,3]:[]; }
+function seriesColor(s){ return s===2?(css('--g3')||css('--third')||css('--danger')):s?(css('--g2')||css('--second')):(css('--g1')||css('--accent')); }
+function seriesDash(s){ return s===2?[1.5,2.5]:s?[4,3]:[]; }
 function drawGraphs(){
   const a=A(); if(!a||!S.graphOn||!gcanvas.length) return;
   if(S.settings.graphs===false) return;
-  const H=a.hist; if(H.length<2){ обновитьРазбор(a); return; }   // после сброса снять разбор
+  const H=a.hist; if(H.length<2){ updateAnalysis(a); return; }   // после сброса снять разбор
   /* Ось времени строится по РЕАЛЬНОМУ диапазону истории, а не от нуля.
      Раньше начало оси было жёстко привязано к t = 0, и стоило первой точке
      истории уехать вперёд, как кривая переставала доставать до левого края. */
-  const {t0,tMax,span}=осьГрафиков(a);
+  const {t0,tMax,span}=graphAxis(a);
   a.def.graphs.forEach((g,gi)=>{
     const cv=gcanvas[gi], ctx=cv.getContext('2d');
     const W=cv.width/DPR, Hh=cv.height/DPR;
@@ -1197,8 +1197,8 @@ function drawGraphs(){
       ctx.beginPath(); ctx.moveTo(0,Y(0)); ctx.lineTo(W,Y(0)); ctx.stroke(); }
     for(let s=0;s<H[H.length-1].v[gi].length&&s<3;s++){
       if(H[H.length-1].v[gi][s]==null) continue;
-      ctx.strokeStyle=цветРяда(s); ctx.lineWidth=1.6;
-      if(s) ctx.setLineDash(штрихРяда(s));
+      ctx.strokeStyle=seriesColor(s); ctx.lineWidth=1.6;
+      if(s) ctx.setLineDash(seriesDash(s));
       ctx.beginPath();
       let started=false;
       for(const h of H){ const y=h.v[gi][s]; if(y===null||!isFinite(y)) continue;
@@ -1213,7 +1213,7 @@ function drawGraphs(){
         ctx.fillStyle=css('--measure'); ctx.beginPath(); ctx.arc(X(ev.t),Y(ev.x),3.5,0,7); ctx.fill();
       }
     }
-    if(анализ) рисоватьАнализ(ctx,a,gi,X,Y,W,Hh);
+    if(анализ) drawAnalysis(ctx,a,gi,X,Y,W,Hh);
     ctx.fillStyle=css('--ink-3'); ctx.font='9px ui-monospace,monospace';
     ctx.fillText(fmt(hi),3,9); ctx.fillText(fmt(lo),3,Hh-3);
     // если начало истории уже не в нуле, честно показываем видимый интервал
@@ -1221,7 +1221,7 @@ function drawGraphs(){
     const tlab = t0>0.05 ? `${t0.toFixed(1)}…${tMax.toFixed(1)} ${tu}` : `t=${tMax.toFixed(1)} ${tu}`;
     ctx.fillText(tlab,W-6-ctx.measureText(tlab).width,Hh-3);
   });
-  обновитьРазбор(a);
+  updateAnalysis(a);
 }
 
 /* ------------------ ПРОИЗВОДНАЯ И ИНТЕГРАЛ НА ГРАФИКЕ ------------------
@@ -1241,42 +1241,42 @@ function drawGraphs(){
    момента (кривая записывается с шагом 1/40 с), площадь — трапеции.
    Время касания хранится абсолютным: пауза, прокрутка и прореживание
    истории его не сбивают; после сброса симуляции разбор снимается. */
-let анализ=null, последнийРазбор='';
-function осьГрафиков(a){
+let анализ=null, lastAnalysis='';
+function graphAxis(a){
   const H=a.hist, t0=H[0].t, tMax=Math.max(H[H.length-1].t,t0+1e-3);
   return {t0,tMax,span:Math.max(tMax-t0,1e-3)};
 }
-function времяПоТочке(cv,clientX){
+function timeAtPoint(cv,clientX){
   const a=A(); if(!a||!a.hist||a.hist.length<2) return null;
-  const r=cv.getBoundingClientRect(), {t0,span}=осьГрафиков(a);
+  const r=cv.getBoundingClientRect(), {t0,span}=graphAxis(a);
   const W=r.width, x=clientX-r.left;
   return t0+Math.max(0,Math.min(1,(x-2)/(W-4)))*span;
 }
-function подключитьАнализ(c){
-  let тяга=null;
+function attachAnalysis(c){
+  let thrust=null;
   c.addEventListener('pointerdown',e=>{
-    const t=времяПоТочке(c,e.clientX); if(t===null) return;
-    тяга={x:e.clientX,t,сдвиг:false};
+    const t=timeAtPoint(c,e.clientX); if(t===null) return;
+    thrust={x:e.clientX,t,offsetBy:false};
     try{ c.setPointerCapture(e.pointerId); }catch(_){}
   });
   c.addEventListener('pointermove',e=>{
-    if(!тяга) return;
-    if(Math.abs(e.clientX-тяга.x)>6) тяга.сдвиг=true;
-    if(тяга.сдвиг){ const t=времяПоТочке(c,e.clientX); if(t!==null) анализ={вид:'площадь',t1:тяга.t,t2:t,g:+c.dataset.g}; drawGraphs(); }
+    if(!thrust) return;
+    if(Math.abs(e.clientX-thrust.x)>6) thrust.offsetBy=true;
+    if(thrust.offsetBy){ const t=timeAtPoint(c,e.clientX); if(t!==null) анализ={viewKind:'площадь',t1:thrust.t,t2:t,g:+c.dataset.g}; drawGraphs(); }
   });
-  const конец=e=>{
-    if(!тяга) return;
-    if(!тяга.сдвиг) анализ={вид:'касательная',t1:тяга.t,g:+c.dataset.g};
-    тяга=null; drawGraphs();
+  const end=e=>{
+    if(!thrust) return;
+    if(!thrust.offsetBy) анализ={viewKind:'касательная',t1:thrust.t,g:+c.dataset.g};
+    thrust=null; drawGraphs();
     // сверка стоит под графиками — показываем её, но только когда палец отпущен:
     // прокрутка во время протяжки увела бы график из-под пальца
-    const р=document.getElementById('g-an'); if(р&&р.scrollIntoView) р.scrollIntoView({block:'nearest'});
+    const r=document.getElementById('g-an'); if(r&&r.scrollIntoView) r.scrollIntoView({block:'nearest'});
   };
-  c.addEventListener('pointerup',конец);
-  c.addEventListener('pointercancel',()=>{ тяга=null; });
+  c.addEventListener('pointerup',end);
+  c.addEventListener('pointercancel',()=>{ thrust=null; });
 }
 /* значение ряда в момент t — линейная интерполяция по истории */
-function значениеВ(H,gi,s,t){
+function valueIn(H,gi,s,t){
   let lo=0,hi=H.length-1;
   if(t<=H[0].t) return H[0].v[gi][s];
   if(t>=H[hi].t) return H[hi].v[gi][s];
@@ -1291,12 +1291,12 @@ function значениеВ(H,gi,s,t){
    на быстрых колебаниях это проценты; многочлен по пяти точкам — сотые
    доли процента. Значение парного графика берётся тем же многочленом, а не
    прямой между точками: иначе сравнивались бы разные приближения. */
-function локально(H,gi,s,t,n){
+function locally(H,gi,s,t,n){
   n=n||5;
   let k=0; while(k<H.length-1&&H[k].t<t) k++;
-  let от=Math.max(0,k-(n>>1)); const до=Math.min(H.length-1,от+n-1); от=Math.max(0,до-n+1);
+  let from_=Math.max(0,k-(n>>1)); const to=Math.min(H.length-1,from_+n-1); from_=Math.max(0,to-n+1);
   const xs=[],ys=[];
-  for(let i=от;i<=до;i++){ const y=H[i].v[gi][s]; if(y===null||!isFinite(y)) return null; xs.push(H[i].t-t); ys.push(y); }
+  for(let i=from_;i<=to;i++){ const y=H[i].v[gi][s]; if(y===null||!isFinite(y)) return null; xs.push(H[i].t-t); ys.push(y); }
   const m=xs.length; if(m<2) return null;
   const h=Math.max(1e-12,(xs[m-1]-xs[0])/(m-1));
   // Вандермонд в масштабе шага: c0 + c1·u + … , u = (tᵢ − t)/h
@@ -1309,136 +1309,136 @@ function локально(H,gi,s,t,n){
   }
   return { y:M[0][m]/M[0][0], k:M[1][m]/M[1][1]/h };
 }
-function наклонВ(H,gi,s,t){ const л=локально(H,gi,s,t); return л?л.k:null; }
+function slopeIn(H,gi,s,t){ const l=locally(H,gi,s,t); return l?l.k:null; }
 /* площадь под кривой между t1 и t2 — трапеции, со знаком */
-function площадьВ(H,gi,s,t1,t2){
+function areaIn(H,gi,s,t1,t2){
   const a=Math.min(t1,t2), b=Math.max(t1,t2);
-  const точки=[[a,значениеВ(H,gi,s,a)]];
-  for(const h of H) if(h.t>a&&h.t<b) точки.push([h.t,h.v[gi][s]]);
-  точки.push([b,значениеВ(H,gi,s,b)]);
+  const points=[[a,valueIn(H,gi,s,a)]];
+  for(const h of H) if(h.t>a&&h.t<b) points.push([h.t,h.v[gi][s]]);
+  points.push([b,valueIn(H,gi,s,b)]);
   let S=0;
-  for(let i=1;i<точки.length;i++){
-    const [x0,y0]=точки[i-1],[x1,y1]=точки[i];
+  for(let i=1;i<points.length;i++){
+    const [x0,y0]=points[i-1],[x1,y1]=points[i];
     if(y0===null||y1===null||!isFinite(y0)||!isFinite(y1)) return null;
     S+=(x1-x0)*(y0+y1)/2;
   }
   return t2>=t1?S:-S;
 }
-function рисоватьАнализ(ctx,a,gi,X,Y,W,Hh){
-  const H=a.hist, g=a.def.graphs[gi], ан=анализ;
-  const цвет=цветРяда;
+function drawAnalysis(ctx,a,gi,X,Y,W,Hh){
+  const H=a.hist, g=a.def.graphs[gi], anion=анализ;
+  const color_=seriesColor;
   ctx.save();
   ctx.strokeStyle=css('--measure'); ctx.lineWidth=1; ctx.setLineDash([2,3]);
-  for(const t of ан.вид==='площадь'?[ан.t1,ан.t2]:[ан.t1]){ ctx.beginPath(); ctx.moveTo(X(t),0); ctx.lineTo(X(t),Hh); ctx.stroke(); }
+  for(const t of anion.viewKind==='площадь'?[anion.t1,anion.t2]:[anion.t1]){ ctx.beginPath(); ctx.moveTo(X(t),0); ctx.lineTo(X(t),Hh); ctx.stroke(); }
   ctx.setLineDash([]);
   for(let s=0;s<H[H.length-1].v[gi].length&&s<3;s++){
     if(H[H.length-1].v[gi][s]==null) continue;
-    if(ан.вид==='касательная'){
-      const л=локально(H,gi,s,ан.t1); if(!л) continue;
-      const y=л.y, k=л.k;
-      const dt=(X(ан.t1+1)-X(ан.t1))>0 ? 0.18*W/(X(ан.t1+1)-X(ан.t1)) : 0;
+    if(anion.viewKind==='касательная'){
+      const l=locally(H,gi,s,anion.t1); if(!l) continue;
+      const y=l.y, k=l.k;
+      const dt=(X(anion.t1+1)-X(anion.t1))>0 ? 0.18*W/(X(anion.t1+1)-X(anion.t1)) : 0;
       ctx.strokeStyle=css('--measure'); ctx.lineWidth=1.6;
-      ctx.beginPath(); ctx.moveTo(X(ан.t1-dt),Y(y-k*dt)); ctx.lineTo(X(ан.t1+dt),Y(y+k*dt)); ctx.stroke();
-      ctx.fillStyle=цвет(s); ctx.beginPath(); ctx.arc(X(ан.t1),Y(y),3.2,0,7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(X(anion.t1-dt),Y(y-k*dt)); ctx.lineTo(X(anion.t1+dt),Y(y+k*dt)); ctx.stroke();
+      ctx.fillStyle=color_(s); ctx.beginPath(); ctx.arc(X(anion.t1),Y(y),3.2,0,7); ctx.fill();
     } else {
-      const a1=Math.min(ан.t1,ан.t2), b1=Math.max(ан.t1,ан.t2);
+      const a1=Math.min(anion.t1,anion.t2), b1=Math.max(anion.t1,anion.t2);
       ctx.beginPath(); ctx.moveTo(X(a1),Y(0));
-      const y1=значениеВ(H,gi,s,a1); if(y1!==null) ctx.lineTo(X(a1),Y(y1));
+      const y1=valueIn(H,gi,s,a1); if(y1!==null) ctx.lineTo(X(a1),Y(y1));
       for(const h of H) if(h.t>a1&&h.t<b1&&h.v[gi][s]!==null) ctx.lineTo(X(h.t),Y(h.v[gi][s]));
-      const y2=значениеВ(H,gi,s,b1); if(y2!==null) ctx.lineTo(X(b1),Y(y2));
+      const y2=valueIn(H,gi,s,b1); if(y2!==null) ctx.lineTo(X(b1),Y(y2));
       ctx.lineTo(X(b1),Y(0)); ctx.closePath();
-      ctx.globalAlpha=0.22; ctx.fillStyle=цвет(s); ctx.fill(); ctx.globalAlpha=1;
+      ctx.globalAlpha=0.22; ctx.fillStyle=color_(s); ctx.fill(); ctx.globalAlpha=1;
     }
   }
   ctx.restore();
 }
 /* Подпись графика без разметки и индексов — для текста разбора. */
-function имяГрафика(g){
+function graphName(g){
   const t=String(g.label).replace(/<sub>(.*?)<\/sub>/g,'$1');
-  const знак=/^\S+\(t\)/.exec(t);                       // «x(t) — координата» → x(t)
-  if(знак) return знак[0];
-  let и=t.split(/\s+[—=]\s+/)[0].replace(/\s+во времени$/,'').trim();
+  const signOf=/^\S+\(t\)/.exec(t);                       // «x(t) — координата» → x(t)
+  if(signOf) return signOf[0];
+  let i=t.split(/\s+[—=]\s+/)[0].replace(/\s+во времени$/,'').trim();
   // «Угол» → «угол», но «ЭДС» остаётся ЭДС
-  if(и.length>1&&и[1]!==и[1].toUpperCase()) и=и[0].toLowerCase()+и.slice(1);
-  return и;
+  if(i.length>1&&i[1]!==i[1].toUpperCase()) i=i[0].toLowerCase()+i.slice(1);
+  return i;
 }
 /* Единица наклона и площади: у связанного графика — его единица, иначе
    «единица/с» и «единица·с» как есть. Единицы графиков в разных единицах
    (угол в градусах, угловая скорость в рад/с) сверяются через вычислитель. */
-function множительЕдиницы(u){
+function unitMultiplier(u){
   if(!u) return 1;
-  try{ return естьВычислитель()? ВЫЧ.считать('1 '+u).siv : NaN; }catch(_){ return NaN; }
+  try{ return hasCalc()? CALC.countUp('1 '+u).siv : NaN; }catch(_){ return NaN; }
 }
-function обновитьРазбор(a){
+function updateAnalysis(a){
   const box=document.getElementById('g-an'); if(!box) return;
-  const H=a.hist, gs=a.def.graphs, ан=анализ;
+  const H=a.hist, gs=a.def.graphs, anion=анализ;
   let html;
-  if(!ан||!H.length||(ан.t1<H[0].t-1e-9)){
+  if(!anion||!H.length||(anion.t1<H[0].t-1e-9)){
     анализ=null;
     html='';
   } else {
     // шум счёта вроде 7·10⁻¹⁶ при нулевом наклоне показываем нулём: мерилом
     // служит размах самого графика, а не абсолютный порог
-    const размах=gi=>{ let m=0; for(const h of H) for(const y of h.v[gi]) if(y!==null&&isFinite(y)) m=Math.max(m,Math.abs(y)); return m; };
-    const чисто=(v,gi,мера)=>Math.abs(v)<1e-9*размах(gi)*(мера||1)?0:v;
-    const t=v=>ВЫЧ?ВЫЧ.число(v,3):v.toFixed(2);
-    const строки=[];
-    const ряды=gi=>[0,1,2].filter(s=>H[H.length-1].v[gi][s]!=null).map(s=>({s,имя:(gs[gi].series||[])[s]}));
-    const хвост=(s,gi)=>ряды(gi).length>1?` (${gs[gi].series?gs[gi].series[s]:'тело '+(s+1)})`:'';
-    if(ан.вид==='касательная'){
-      строки.push(`<b>Касательная в момент ${t(ан.t1)} с.</b> Наклон касательной — производная: как быстро величина меняется именно сейчас.`);
+    const span2=gi=>{ let m=0; for(const h of H) for(const y of h.v[gi]) if(y!==null&&isFinite(y)) m=Math.max(m,Math.abs(y)); return m; };
+    const clean=(v,gi,measureOf)=>Math.abs(v)<1e-9*span2(gi)*(measureOf||1)?0:v;
+    const t=v=>CALC?CALC.число(v,3):v.toFixed(2);
+    const linesOf=[];
+    const rowsOf=gi=>[0,1,2].filter(s=>H[H.length-1].v[gi][s]!=null).map(s=>({s,name_:(gs[gi].series||[])[s]}));
+    const tail=(s,gi)=>rowsOf(gi).length>1?` (${gs[gi].series?gs[gi].series[s]:'тело '+(s+1)})`:'';
+    if(anion.viewKind==='касательная'){
+      linesOf.push(`<b>Касательная в момент ${t(anion.t1)} с.</b> Наклон касательной — производная: как быстро величина меняется именно сейчас.`);
       gs.forEach((g,gi)=>{
-        for(const {s} of ряды(gi)){
-          const k=наклонВ(H,gi,s,ан.t1); if(k===null) continue;
+        for(const {s} of rowsOf(gi)){
+          const k=slopeIn(H,gi,s,anion.t1); if(k===null) continue;
           // есть ли график, который объявлен производной этого?
-          const j=gs.findIndex(x=>x.наклон===gi);
+          const j=gs.findIndex(x=>x.slope_===gi);
           if(j>=0){
-            const gj=gs[j], знак=gj.знак||1;
-            const kSI=k*множительЕдиницы(g.unit), fj=множительЕдиницы(gj.unit);
-            const наклонВЕд=чисто(kSI/fj*знак,j), лу=локально(H,j,s,ан.t1), у=лу?лу.y:null;
+            const gj=gs[j], signOf=gj.signOf||1;
+            const kSI=k*unitMultiplier(g.unit), fj=unitMultiplier(gj.unit);
+            const slopeInUnits=clean(kSI/fj*signOf,j), lu=locally(H,j,s,anion.t1), u=lu?lu.y:null;
             // у нуля относительная разница ничего не значит: 0,001 против 0,0012 —
             // это «20 %» — поэтому знаменатель не меньше 5 % размаха графика
-            const расх=у!==null&&isFinite(наклонВЕд)? Math.abs(наклонВЕд-у)/Math.max(Math.abs(у),Math.abs(наклонВЕд),0.05*размах(j),1e-12) : NaN;
-            строки.push(`Наклон графика «<i>${esc(имяГрафика(g))}</i>»${хвост(s,gi)}${знак<0?', взятый с минусом':''}: ${t(наклонВЕд)} ${esc(gj.unit)}. `+
-              `График «<i>${esc(имяГрафика(gj))}</i>» в этот же момент: ${у===null?'—':t(у)} ${esc(gj.unit)}`+
-              (isFinite(расх)?(расх<0.03?` — <span class="g-ok">совпадает</span>${расх>0.001?` (расхождение ${ВЫЧ.число(расх*100,2)} %)`:''}.`:` — расхождение ${ВЫЧ.число(расх*100,2)} %: здесь кривая меняется резче, чем записываются её точки (раз в 1/40 с), и наклон по ним неточен. Возьмите соседний момент.`):'.'));
-          } else if(gi===ан.g) {
+            const mismatch=u!==null&&isFinite(slopeInUnits)? Math.abs(slopeInUnits-u)/Math.max(Math.abs(u),Math.abs(slopeInUnits),0.05*span2(j),1e-12) : NaN;
+            linesOf.push(`Наклон графика «<i>${esc(graphName(g))}</i>»${tail(s,gi)}${signOf<0?', взятый с минусом':''}: ${t(slopeInUnits)} ${esc(gj.unit)}. `+
+              `График «<i>${esc(graphName(gj))}</i>» в этот же момент: ${u===null?'—':t(u)} ${esc(gj.unit)}`+
+              (isFinite(mismatch)?(mismatch<0.03?` — <span class="g-ok">совпадает</span>${mismatch>0.001?` (расхождение ${CALC.число(mismatch*100,2)} %)`:''}.`:` — расхождение ${CALC.число(mismatch*100,2)} %: здесь кривая меняется резче, чем записываются её точки (раз в 1/40 с), и наклон по ним неточен. Возьмите соседний момент.`):'.'));
+          } else if(gi===anion.g) {
             // у графика нет пары — просто его наклон, и только у того, которого коснулись
-            строки.push(`Наклон графика «<i>${esc(имяГрафика(g))}</i>»${хвост(s,gi)}: ${t(чисто(k,gi,1/осьГрафиков(a).span))} ${esc(g.unit?g.unit+'/с':'1/с')}.`);
+            linesOf.push(`Наклон графика «<i>${esc(graphName(g))}</i>»${tail(s,gi)}: ${t(clean(k,gi,1/graphAxis(a).span))} ${esc(g.unit?g.unit+'/с':'1/с')}.`);
           }
         }
       });
     } else {
-      const [a1,b1]=[ан.t1,ан.t2];
-      строки.push(`<b>Площадь под кривой от ${t(Math.min(a1,b1))} до ${t(Math.max(a1,b1))} с.</b> Площадь — интеграл: сколько величина накопила за этот промежуток.`);
+      const [a1,b1]=[anion.t1,anion.t2];
+      linesOf.push(`<b>Площадь под кривой от ${t(Math.min(a1,b1))} до ${t(Math.max(a1,b1))} с.</b> Площадь — интеграл: сколько величина накопила за этот промежуток.`);
       gs.forEach((g,gi)=>{
-        for(const {s} of ряды(gi)){
-          const S=площадьВ(H,gi,s,Math.min(a1,b1),Math.max(a1,b1)); if(S===null) continue;
-          const i=g.наклон;
+        for(const {s} of rowsOf(gi)){
+          const S=areaIn(H,gi,s,Math.min(a1,b1),Math.max(a1,b1)); if(S===null) continue;
+          const i=g.slope_;
           if(i!==undefined){
-            const gi2=gs[i], знак=g.знак||1;
-            const SSI=S*множительЕдиницы(g.unit)*знак, fi=множительЕдиницы(gi2.unit);
-            const площВЕд=чисто(SSI/fi,i);
-            const y1=значениеВ(H,i,s,Math.min(a1,b1)), y2=значениеВ(H,i,s,Math.max(a1,b1));
+            const gi2=gs[i], signOf=g.signOf||1;
+            const SSI=S*unitMultiplier(g.unit)*signOf, fi=unitMultiplier(gi2.unit);
+            const areaInUnits=clean(SSI/fi,i);
+            const y1=valueIn(H,i,s,Math.min(a1,b1)), y2=valueIn(H,i,s,Math.max(a1,b1));
             const Δ=y1!==null&&y2!==null?y2-y1:null;
-            const расх=Δ!==null&&isFinite(площВЕд)? Math.abs(площВЕд-Δ)/Math.max(Math.abs(Δ),Math.abs(площВЕд),0.05*размах(i),1e-12) : NaN;
-            строки.push(`Площадь под графиком «<i>${esc(имяГрафика(g))}</i>»${хвост(s,gi)}${знак<0?', взятая с минусом':''}: ${t(площВЕд)} ${esc(gi2.unit)}. `+
-              `Изменение величины «<i>${esc(имяГрафика(gi2))}</i>» за это время: ${Δ===null?'—':t(Δ)} ${esc(gi2.unit)}`+
-              (isFinite(расх)?(расх<0.03||Math.abs(площВЕд-Δ)<1e-9?` — <span class="g-ok">совпадает</span>.`:` — расхождение ${ВЫЧ.число(расх*100,2)} %.`):'.'));
-          } else if(gi===ан.g) {
-            строки.push(`Площадь под графиком «<i>${esc(имяГрафика(g))}</i>»${хвост(s,gi)}: ${t(чисто(S,gi,осьГрафиков(a).span))} ${esc(g.unit?g.unit+'·с':'с')}.`);
+            const mismatch=Δ!==null&&isFinite(areaInUnits)? Math.abs(areaInUnits-Δ)/Math.max(Math.abs(Δ),Math.abs(areaInUnits),0.05*span2(i),1e-12) : NaN;
+            linesOf.push(`Площадь под графиком «<i>${esc(graphName(g))}</i>»${tail(s,gi)}${signOf<0?', взятая с минусом':''}: ${t(areaInUnits)} ${esc(gi2.unit)}. `+
+              `Изменение величины «<i>${esc(graphName(gi2))}</i>» за это время: ${Δ===null?'—':t(Δ)} ${esc(gi2.unit)}`+
+              (isFinite(mismatch)?(mismatch<0.03||Math.abs(areaInUnits-Δ)<1e-9?` — <span class="g-ok">совпадает</span>.`:` — расхождение ${CALC.число(mismatch*100,2)} %.`):'.'));
+          } else if(gi===anion.g) {
+            linesOf.push(`Площадь под графиком «<i>${esc(graphName(g))}</i>»${tail(s,gi)}: ${t(clean(S,gi,graphAxis(a).span))} ${esc(g.unit?g.unit+'·с':'с')}.`);
           }
         }
       });
     }
-    html=строки.map(x=>`<div>${x}</div>`).join('')+
-      `<div class="g-act">${естьПриёмы()?`<button class="op-chip" data-op="${ан.вид==='касательная'?'производная':'интеграл'}">${ан.вид==='касательная'?'что такое производная':'что такое интеграл'}</button>`:''}
+    html=linesOf.map(x=>`<div>${x}</div>`).join('')+
+      `<div class="g-act">${hasTechniques()?`<button class="op-chip" data-op="${anion.viewKind==='касательная'?'производная':'интеграл'}">${anion.viewKind==='касательная'?'что такое производная':'что такое интеграл'}</button>`:''}
        <button class="btn g-clear">убрать</button></div>`;
   }
-  if(html===последнийРазбор) return;
-  последнийРазбор=html; box.innerHTML=html;
+  if(html===lastAnalysis) return;
+  lastAnalysis=html; box.innerHTML=html;
   const x=box.querySelector('.g-clear'); if(x) x.onclick=()=>{ анализ=null; drawGraphs(); };
-  const ч=box.querySelector('.op-chip'); if(ч) ч.onclick=e=>{ e.stopPropagation(); открытьПриём(ч.dataset.op,null,ч); };
+  const h2=box.querySelector('.op-chip'); if(h2) h2.onclick=e=>{ e.stopPropagation(); openTechnique(h2.dataset.op,null,h2); };
 }
 
 /* ================================= ЦИКЛ ================================= */
@@ -1476,8 +1476,8 @@ function loop(now){
   }
   if(a&&!idle){ drawAll(); drawGraphs(); updateCompare(); updateTimeline(); }
   frames++;
-  if(now-fpsT>800){ const кадров=Math.round(frames/((now-fpsT)/1000)), s=кадров+' fps';
-    if(a&&!idle&&typeof экономияЗамер==='function') экономияЗамер(кадров);
+  if(now-fpsT>800){ const frameCount=Math.round(frames/((now-fpsT)/1000)), s=frameCount+' fps';
+    if(a&&!idle&&typeof economyProbe==='function') economyProbe(frameCount);
     $('#fps').textContent=s;
     const m2=$('#mb-fps'); if(m2) m2.textContent=s;   // тот же счётчик на телефоне
     frames=0; fpsT=now; }
@@ -1514,7 +1514,7 @@ function updatePVBox(a){
   if(isCarnot && p.showArea){
     area='M'; for(let u=0;u<=fmax+1e-9;u+=fstep){ const q=T.stateAt(p,u); area+=X(q.V).toFixed(1)+' '+Y(q.P).toFixed(1)+' L'; }
     area=area.slice(0,-1)+'Z';
-  } else if(!isCarnot && (p.proc!=='isochor'||T.цепь&&T.цепь(p)) && p.showWork!==false){
+  } else if(!isCarnot && (p.proc!=='isochor'||T.circuit&&T.circuit(p)) && p.showWork!==false){
     const base=(H-mB);                       // основание — ось V, а не Y(0)
     area='M'+X(p.V0).toFixed(1)+' '+base+' ';
     for(let u=0;u<=s.u+1e-9;u+=0.02){ const q=T.stateAt(p,u); area+='L'+X(q.V).toFixed(1)+' '+CY(Y(q.P))+' '; }
@@ -1533,10 +1533,10 @@ function updatePVBox(a){
     /* ΔU — с той же теплоёмкостью Cv = R/(γ−1), что и в показаниях сцены.
        До 9.4 здесь стояло 3/2·R, и при γ ≠ 5/3 панель расходилась с окном
        величин: у адиабаты Q выходило не нулём. */
-    const цепь=T.цепь&&T.цепь(p), W_=T.workTo(p,s.u), dU=(p.proc==='iso'&&!цепь)?0:p.n*T.Cv(p)*(st.T-p.T0), Q=dU+W_;
-    const ИМ={iso:'изотерма PV=const',isobar:'изобара P=const',isochor:'изохора V=const',adiab:'адиабата PVᵞ=const',
+    const circuit=T.circuit&&T.circuit(p), W_=T.workTo(p,s.u), dU=(p.proc==='iso'&&!circuit)?0:p.n*T.Cv(p)*(st.T-p.T0), Q=dU+W_;
+    const IM={iso:'изотерма PV=const',isobar:'изобара P=const',isochor:'изохора V=const',adiab:'адиабата PVᵞ=const',
         line:'прямая на pV-диаграмме',poly:'политропа PVⁿ=const'};
-    nm=цепь?`${ИМ[p.proc].split(' ')[0]} → ${ИМ[p.proc2].split(' ')[0]}`:ИМ[p.proc];
+    nm=circuit?`${IM[p.proc].split(' ')[0]} → ${IM[p.proc2].split(' ')[0]}`:IM[p.proc];
     rows=`<div class="pvrow"><span>V</span><span>${st.V.toFixed(1)} л</span></div>`+
          `<div class="pvrow"><span>P</span><span>${(st.P/1000).toFixed(0)} кПа</span></div>`+
          `<div class="pvrow"><span>T</span><span>${st.T.toFixed(0)} K</span></div>`+
@@ -1613,8 +1613,8 @@ function updateEnergyBox(a){
   /* Панель прячется тремя путями: общей настройкой, флажком «Диаграмма
      энергии» у самой симуляции (6.3.0: раньше он ни на что не влиял) и
      крестиком в заголовке панели — он и снимает этот флажок. */
-  const флаг=a.def.params.some(q=>q.key==='bars');
-  if(!a.def.energies || S.settings.energy===false || (флаг&&a.params.bars===false)){ box.classList.add('hidden'); return; }
+  const flag=a.def.params.some(q=>q.key==='bars');
+  if(!a.def.energies || S.settings.energy===false || (flag&&a.params.bars===false)){ box.classList.add('hidden'); return; }
   const E=a.def.energies(a.state,a.params), p=a.params;
   const bars=[['E_кин',E.Ek,'var(--accent)']];
   // вторую полоску подбираем по тому, какая форма энергии активна
@@ -1636,10 +1636,10 @@ function record(a){
   /* Записывать нечего: у таких симуляций ни одно показание не меняется со
      временем, и лента снимков только ела бы память. */
   if(a.def.timeless) return;
-  if(typeof слоиЗапись==='function') слоиЗапись(a);
+  if(typeof layersRecord==='function') layersRecord(a);
   /* у самодельной модели точки графиков считает её поток и
      присылает пачками — здесь их не дублируем */
-  if(a.def.graphs&&!a.def.внешниеТочки){
+  if(a.def.graphs&&!a.def.outerPoints){
     a.hist.push({t:a.state.t, v:a.def.graphs.map(g=>g.get(a.state,a.params))});
     /* Переполнение истории раньше выбрасывало САМЫЕ СТАРЫЕ точки: на длинном
        прогоне начало кривой пропадало, а сама кривая уползала вправо, потому
@@ -1694,7 +1694,7 @@ function toggleMark(id){
 function renderTree(q=''){
   const box=$('#tree'); box.innerHTML=''; q=q.trim().toLowerCase();
   // состояние тем из «Моего пути»: метка освоения у каждой темы с задачами
-  let сост=null; try{ if(typeof естьПуть==='function'&&естьПуть()) сост=состояниеПути(); }catch(_){}
+  let stateOf=null; try{ if(typeof hasPath==='function'&&hasPath()) stateOf=pathState(); }catch(_){}
   let total=0;
   for(const sec of SECTIONS){
     const kids=sec.topics.filter(t=>{
@@ -1713,11 +1713,11 @@ function renderTree(q=''){
     el.className='sec'+((S.open.includes(sec.id)||q||S.markMode)?' open':'')+(sec.hard?' hard':'');
     const hd=document.createElement('button'); hd.className='hd';
     // значок и цвет раздела; без home.js — прежняя точка
-    const знак=typeof значокРаздела==='function'
-      ? (el.classList.add('sx'), el.setAttribute('style',стильРаздела(sec)), значокРаздела(sec,'sec-ic'))
+    const signOf=typeof sectionIcon==='function'
+      ? (el.classList.add('sx'), el.setAttribute('style',sectionCss(sec)), sectionIcon(sec,'sec-ic'))
       : '<span class="dot"></span>';
     hd.innerHTML=`<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
-      ${знак}<span>${sec.title}</span>${
+      ${signOf}<span>${sec.title}</span>${
         sec.hard?'<span class="hardtag" title="Раздел повышенной сложности, не обязателен к изучению">сложный</span>':''
       }<span class="n">${kids.length}</span>`;
     hd.onclick=()=>{ el.classList.toggle('open');
@@ -1735,7 +1735,7 @@ function renderTree(q=''){
       ch.textContent=t.kind==='recap'?'✓':(t.ch?t.ch+'.':'§');
       const tx=document.createElement('span'); tx.textContent=t.title; tx.style.flex='1';
       b.append(st,ch,tx);
-      if(сост){ const м=меткаТемы(t,сост); if(м) b.append(м); }
+      if(stateOf){ const m2=topicMark(t,stateOf); if(m2) b.append(m2); }
       b.onclick=()=>{ openTopic(t.id); autoCloseRail(); };
       kbox.append(b);
     }
@@ -1747,7 +1747,7 @@ function renderTree(q=''){
 /* ============================= ОТКРЫТИЕ ТЕМЫ ============================ */
 function openTopic(id){
   const t=ALL.find(x=>x.id===id); if(!t) return;
-  if(typeof закончитьУрок==='function'&&УРОК.вкл&&УРОК.тема!==id) закончитьУрок();
+  if(typeof endLesson==='function'&&LESSON.вкл&&LESSON.тема!==id) endLesson();
   S.topic=t; S.tab='notes';
   LS.set('lastTopic',t.id);
   // список недавних тем — для быстрого возврата через палитру
@@ -1766,9 +1766,9 @@ function openTopic(id){
   if(pb) pb.classList.toggle('empty-tab',!t.problems.length);
   $('#tabs').classList.toggle('hidden', !t.problems.length);
   renderPane(); renderTree($('#search').value); paneTop();
-  if(typeof полосаТемы==='function') try{ полосаТемы(t); }catch(_){}
-  if(typeof переключательУровня==='function') try{ переключательУровня(t); }catch(_){}
-  if(typeof шапкаТемы==='function') try{ шапкаТемы(t); закрытьГлавную(); показатьШапку(); обновитьЧтение(); }catch(e){ console.error(e); }
+  if(typeof topicStrip==='function') try{ topicStrip(t); }catch(_){}
+  if(typeof levelSwitch==='function') try{ levelSwitch(t); }catch(_){}
+  if(typeof topicHeader==='function') try{ topicHeader(t); closeHome(); showHeader(); updateReading(); }catch(e){ console.error(e); }
   /* В список идут и сцены из «Что попробовать»: так тема показывает
      все свои опыты, а не только те, к которым есть формула или задача. */
   const sims=[...new Set([...t.formulas,...t.problems,...(t.explore||[])].map(x=>x.sim).filter(id=>id&&SIMS[id]))];
@@ -1828,7 +1828,7 @@ function paneTop(){
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   S.tab=b.dataset.tab;
-  if(typeof показатьШапку==='function') показатьШапку();
+  if(typeof showHeader==='function') showHeader();
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   renderPane();
   // вкладки уехали вместе с текстом — после переключения возвращаем к началу,
@@ -1919,15 +1919,15 @@ function whyHTML(t){
 function needsHTML(t){
   const ns=(t.needs||[]).map(id=>ALL.find(x=>x.id===id)).filter(Boolean);
   if(!ns.length) return '';
-  const чипы=ns.map(d=>`<button class="need" data-to="${d.id}">
+  const chips=ns.map(d=>`<button class="need" data-to="${d.id}">
       <span class="need-t">${d.ch?d.ch+'. ':''}${d.title}</span>
       <span class="need-s">${d.section}</span></button>`).join('');
-  const вопросы=[].concat(...ns.map(d=>(d.checks||[]).map(q=>(Object.assign({}, q, {from:d.title}))))).slice(0,3);
+  const questions=[].concat(...ns.map(d=>(d.checks||[]).map(q=>(Object.assign({}, q, {from:d.title}))))).slice(0,3);
   return `<div class="needs">
     <div class="needs-h">Чтобы читать дальше, нужно понимать</div>
-    <div class="need-row">${чипы}</div>
-    ${вопросы.length?`<button class="btn needs-go">Проверить за минуту</button>
-      <div class="needs-q">${вопросы.map((q,i)=>`<div class="qa" data-i="${i}">
+    <div class="need-row">${chips}</div>
+    ${questions.length?`<button class="btn needs-go">Проверить за минуту</button>
+      <div class="needs-q">${questions.map((q,i)=>`<div class="qa" data-i="${i}">
         <div class="qa-q"><span class="qa-n">${i+1}</span><span>${q.q}</span></div>
         <button class="btn qa-btn">Показать ответ</button>
         <div class="qa-a">${q.a}<div class="qa-from">${q.from}</div></div>
@@ -1956,7 +1956,7 @@ function derivHTML(t){
         ${d.steps.map((s,k)=>`<div class="dv-step" data-k="${k}">
           <span class="dv-n">${k+1}</span>
           <span class="dv-body"><span class="dv-eq">$$${s.tex}$$</span>
-          <span class="dv-why">${s.why}</span>${чипыПриёмов(s,t,i,k)}</span>
+          <span class="dv-why">${s.why}</span>${techniqueChips(s,t,i,k)}</span>
         </div>`).join('')}
       </div>
       <div class="dv-ctl">
@@ -2014,29 +2014,29 @@ function wireLesson(pane){
   const ng=pane.querySelector('.needs-go');
   if(ng) ng.onclick=()=>{ pane.querySelector('.needs').classList.add('open'); ng.remove(); };
   pane.querySelectorAll('.deriv').forEach(el=>{
-    const шаги=[...el.querySelectorAll('.dv-step')];
+    const stepList=[...el.querySelectorAll('.dv-step')];
     const next=el.querySelector('.dv-next'), all=el.querySelector('.dv-all');
-    let открыто=0;
-    const обновить=()=>{
-      шаги.forEach((s,i)=>s.classList.toggle('on',i<открыто));
-      next.textContent = открыто===0?'Первый шаг'
-        : открыто>=шаги.length?'Вывод закончен' : `Следующий шаг (${открыто}/${шаги.length})`;
-      next.disabled = открыто>=шаги.length;
+    let openState=0;
+    const update=()=>{
+      stepList.forEach((s,i)=>s.classList.toggle('on',i<openState));
+      next.textContent = openState===0?'Первый шаг'
+        : openState>=stepList.length?'Вывод закончен' : `Следующий шаг (${openState}/${stepList.length})`;
+      next.disabled = openState>=stepList.length;
     };
-    next.onclick=()=>{ открыто=Math.min(шаги.length,открыто+1); обновить(); };
-    all.onclick=()=>{ открыто=шаги.length; обновить(); };
+    next.onclick=()=>{ openState=Math.min(stepList.length,openState+1); update(); };
+    all.onclick=()=>{ openState=stepList.length; update(); };
     // переход из карточки приёма: открыть вывод до нужного шага, не сворачивая
-    el._открытьДо=n=>{ открыто=Math.max(открыто,Math.min(шаги.length,n)); обновить(); };
+    el._openUntil=n=>{ openState=Math.max(openState,Math.min(stepList.length,n)); update(); };
     const sm=el.querySelector('.dv-sim');
     if(sm) sm.onclick=()=>{ openSim(sm.dataset.sim); if(isNarrow()) openSimMobile(); };
-    обновить();
+    update();
   });
   pane.querySelectorAll('.op-chip').forEach(b=>b.onclick=e=>{
     e.stopPropagation();
     // повторное нажатие на ту же метку закрывает карточку
-    if(b.classList.contains('on')){ закрытьПриём(); return; }
+    if(b.classList.contains('on')){ closeTechnique(); return; }
     const t=ALL.find(x=>x.id===b.dataset.t);
-    открытьПриём(b.dataset.op, t?{t,i:+b.dataset.d,k:+b.dataset.k}:null, b);
+    openTechnique(b.dataset.op, t?{t,i:+b.dataset.d,k:+b.dataset.k}:null, b);
   });
   pane.querySelectorAll('.example').forEach(el=>{
     const b=el.querySelector('.ex-go');
@@ -2055,120 +2055,120 @@ function wireLesson(pane){
 /* Функция, а не стрелка в const: её зовёт отрисовка конспекта, выше по
    файлу, и объявление функции не зависит от того, где оно стоит. Если
    ops.js не загрузился, конспект рисуется как раньше — без меток. */
-function естьПриёмы(){ return typeof ПРИЁМЫ!=='undefined'; }
-function чипыПриёмов(s,t,i,k){
-  if(!естьПриёмы()||!s.op||!s.op.length) return '';
-  return `<span class="dv-ops">${s.op.filter(o=>ПРИЁМЫ[o]).map(o=>
+function hasTechniques(){ return typeof TECHNIQUES!=='undefined'; }
+function techniqueChips(s,t,i,k){
+  if(!hasTechniques()||!s.op||!s.op.length) return '';
+  return `<span class="dv-ops">${s.op.filter(o=>TECHNIQUES[o]).map(o=>
     `<button class="op-chip${o==='физика'?' fiz':''}" data-op="${o}" data-t="${t.id}"
-      data-d="${i}" data-k="${k}" title="${ПРИЁМЫ[o].имя}">${ПРИЁМЫ[o].кратко}</button>`).join('')}</span>`;
+      data-d="${i}" data-k="${k}" title="${TECHNIQUES[o].name_}">${TECHNIQUES[o].brief}</button>`).join('')}</span>`;
 }
 /* Где каким приёмом пользуются. Считается один раз: содержание курса за
    время работы не меняется. */
-let _гдеПриёмы=null;
-function гдеПриём(){
-  if(_гдеПриёмы) return _гдеПриёмы;
-  const м={};
+let _techniqueSites=null;
+function techniqueSites(){
+  if(_techniqueSites) return _techniqueSites;
+  const m={};
   for(const t of ALL) (t.derivations||[]).forEach((d,i)=>d.steps.forEach((s,k)=>{
-    for(const o of s.op||[]) (м[o]=м[o]||[]).push({t,i,k});
+    for(const o of s.op||[]) (m[o]=m[o]||[]).push({t,i,k});
   }));
-  return _гдеПриёмы=м;
+  return _techniqueSites=m;
 }
-const вВыводах=n=>`в ${n} ${n%10===1&&n%100!==11?'выводе':'выводах'}`;
+const inDerivations=n=>`в ${n} ${n%10===1&&n%100!==11?'выводе':'выводах'}`;
 /* где — шаг, из которого открыли карточку: {t,i,k}. Без него (из справочника
    или палитры) карточка показывает все выводы курса с этим приёмом. */
-function приёмHTML(id,где){
-  const п=ПРИЁМЫ[id]; if(!п) return '';
-  const гр=(ГРУППЫ_ПРИЁМОВ.find(g=>g.id===п.группа)||{}).name||'';
-  const [л1,л2,л3]=п.подписи||['Что это','Когда законно','Где ломается'];
-  let низ='';
+function techniqueHTML(id,where){
+  const p=TECHNIQUES[id]; if(!p) return '';
+  const gr=(TECHNIQUE_GROUPS.find(g=>g.id===p.groupOf)||{}).name||'';
+  const [l1,l2,l3]=p.captions||['Что это','Когда законно','Где ломается'];
+  let bottomPart='';
   if(id==='физика'){
-    if(где){
-      const d=где.t.derivations[где.i];
-      const н=d.steps.map((s,k)=>(s.op||[]).includes('физика')?k+1:0).filter(Boolean);
-      низ=`<div class="opc-sec"><div class="opc-l">В этом выводе</div><div>Физика входит
-        в шаг${н.length>1?'и':''} ${н.join(', ')} из ${d.steps.length}.
-        ${н.length<d.steps.length?'Остальное — математика.':'Здесь нет ни одного чисто математического шага.'}</div></div>`;
+    if(where){
+      const d=where.t.derivations[where.i];
+      const n=d.steps.map((s,k)=>(s.op||[]).includes('физика')?k+1:0).filter(Boolean);
+      bottomPart=`<div class="opc-sec"><div class="opc-l">В этом выводе</div><div>Физика входит
+        в шаг${n.length>1?'и':''} ${n.join(', ')} из ${d.steps.length}.
+        ${n.length<d.steps.length?'Остальное — математика.':'Здесь нет ни одного чисто математического шага.'}</div></div>`;
     }
   } else {
     // выводы, а не шаги: в одном выводе приём бывает и дважды
-    const выводы=[];
-    for(const x of гдеПриём()[id]||[]){
-      const был=выводы[выводы.length-1];
-      if(был&&был.t===x.t&&был.i===x.i) был.шаги.push(x.k);
-      else выводы.push({t:x.t,i:x.i,шаги:[x.k]});
+    const derivations2=[];
+    for(const x of techniqueSites()[id]||[]){
+      const was=derivations2[derivations2.length-1];
+      if(was&&was.t===x.t&&was.i===x.i) was.stepList.push(x.k);
+      else derivations2.push({t:x.t,i:x.i,stepList:[x.k]});
     }
-    const список=где? выводы.filter(v=>!(v.t===где.t&&v.i===где.i)) : выводы;
-    низ=`<div class="opc-sec opc-used"><div class="opc-l">${где?'Тем же приёмом — ещё ':'В курсе — '}${вВыводах(список.length)}</div>
-      ${список.map(v=>`<button class="opc-go" data-t="${v.t.id}" data-d="${v.i}" data-k="${v.шаги[0]}">
-        <span class="opc-gt">${v.t.title} · шаг ${v.шаги.map(k=>k+1).join(', ')}</span>
+    const listOf=where? derivations2.filter(v=>!(v.t===where.t&&v.i===where.i)) : derivations2;
+    bottomPart=`<div class="opc-sec opc-used"><div class="opc-l">${where?'Тем же приёмом — ещё ':'В курсе — '}${inDerivations(listOf.length)}</div>
+      ${listOf.map(v=>`<button class="opc-go" data-t="${v.t.id}" data-d="${v.i}" data-k="${v.stepList[0]}">
+        <span class="opc-gt">${v.t.title} · шаг ${v.stepList.map(k=>k+1).join(', ')}</span>
         <span class="opc-gf">$${v.t.derivations[v.i].goal}$</span></button>`).join('')
         ||'<div class="opc-none">Больше нигде в курсе — только здесь.</div>'}</div>`;
   }
-  return `<div class="opc-h"><span class="opc-grp">${гр}</span>
+  return `<div class="opc-h"><span class="opc-grp">${gr}</span>
       <button class="opc-x" aria-label="Закрыть">×</button></div>
-    <div class="opc-t">${п.имя}</div>
+    <div class="opc-t">${p.name_}</div>
     <div class="opc-body">
-      <div class="opc-sec"><div class="opc-l">${л1}</div><div>${п.что}</div></div>
-      <div class="opc-sec"><div class="opc-l">${л2}</div><div>${п.законно}</div></div>
-      <div class="opc-sec"><div class="opc-l">${л3}</div><div>${п.ломается}</div></div>
-      ${низ}
+      <div class="opc-sec"><div class="opc-l">${l1}</div><div>${p.whatIs}</div></div>
+      <div class="opc-sec"><div class="opc-l">${l2}</div><div>${p.legit}</div></div>
+      <div class="opc-sec"><div class="opc-l">${l3}</div><div>${p.breaks}</div></div>
+      ${bottomPart}
     </div>`;
 }
-let якорьПриёма=null;
-function открытьПриём(id,где,якорь){
-  if(!естьПриёмы()||!ПРИЁМЫ[id]) return;
+let techniqueAnchor=null;
+function openTechnique(id,where,anchor){
+  if(!hasTechniques()||!TECHNIQUES[id]) return;
   let c=document.getElementById('opcard');
   if(!c){
     c=document.createElement('div'); c.id='opcard'; c.className='opcard hidden';
     c.setAttribute('role','dialog'); document.body.appendChild(c);
   }
-  c.innerHTML=приёмHTML(id,где);
+  c.innerHTML=techniqueHTML(id,where);
   c.dataset.op=id;
   c.classList.remove('hidden');
   c.querySelector('.opc-body').scrollTop=0;
   typeset(c);
   document.querySelectorAll('.op-chip.on,.op-row.on').forEach(x=>x.classList.remove('on'));
-  якорьПриёма=якорь||null;
-  if(якорь) якорь.classList.add('on');
+  techniqueAnchor=anchor||null;
+  if(anchor) anchor.classList.add('on');
   // метка вне экрана (открыли программно) — карточка просто посередине
-  if(якорь){ const r=якорь.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) якорьПриёма=null; }
-  разместитьПриём();
+  if(anchor){ const r=anchor.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) techniqueAnchor=null; }
+  placeTechnique();
   // KaTeX меняет высоту уже после вставки — уточняем место следующим кадром
-  requestAnimationFrame(разместитьПриём);
-  c.querySelector('.opc-x').onclick=закрытьПриём;
+  requestAnimationFrame(placeTechnique);
+  c.querySelector('.opc-x').onclick=closeTechnique;
   c.querySelectorAll('.opc-go').forEach(b=>b.onclick=()=>{
-    закрытьПриём(); кШагуВывода(b.dataset.t,+b.dataset.d,+b.dataset.k);
+    closeTechnique(); toDerivationStep(b.dataset.t,+b.dataset.d,+b.dataset.k);
   });
 }
-function приёмОткрыт(){ const c=document.getElementById('opcard'); return !!c&&!c.classList.contains('hidden'); }
-function закрытьПриём(){
+function techniqueOpen(){ const c=document.getElementById('opcard'); return !!c&&!c.classList.contains('hidden'); }
+function closeTechnique(){
   const c=document.getElementById('opcard'); if(c) c.classList.add('hidden');
   document.querySelectorAll('.op-chip.on,.op-row.on').forEach(x=>x.classList.remove('on'));
-  якорьПриёма=null;
+  techniqueAnchor=null;
 }
 /* На компьютере карточка встаёт у метки — под ней или над ней, где хватает
    места; без метки — посередине. На телефоне это нижний лист во всю ширину:
    рядом с меткой в узкой колонке ей не поместиться. */
-function разместитьПриём(){
+function placeTechnique(){
   const c=document.getElementById('opcard'); if(!c||c.classList.contains('hidden')) return;
-  const узко=isNarrow(), я=якорьПриёма&&якорьПриёма.isConnected?якорьПриёма:null;
-  c.classList.toggle('sheet',узко);
-  c.classList.toggle('center',!узко&&!я);
+  const narrowly=isNarrow(), ya=techniqueAnchor&&techniqueAnchor.isConnected?techniqueAnchor:null;
+  c.classList.toggle('sheet',narrowly);
+  c.classList.toggle('center',!narrowly&&!ya);
   c.style.left=c.style.top=c.style.maxHeight='';
-  if(узко||!я) return;
-  const r=я.getBoundingClientRect(), w=c.offsetWidth, h=c.offsetHeight;
-  if(r.bottom<0||r.top>innerHeight){ закрытьПриём(); return; }   // метка уехала из виду
+  if(narrowly||!ya) return;
+  const r=ya.getBoundingClientRect(), w=c.offsetWidth, h=c.offsetHeight;
+  if(r.bottom<0||r.top>innerHeight){ closeTechnique(); return; }   // метка уехала из виду
   /* Карточка не должна закрывать саму метку: иначе не видно, к какому шагу
      она относится, и повторным нажатием её не закрыть. Под меткой, над
      ней, а если высоты не хватает ни там, ни там — в большем из двух мест,
      ужавшись; совсем тесно — сбоку. */
-  const низ=innerHeight-r.bottom-14, верх=r.top-14;
+  const bottomPart=innerHeight-r.bottom-14, topOf=r.top-14;
   let x=Math.min(Math.max(8,r.left),innerWidth-w-8), y;
-  if(h<=низ) y=r.bottom+6;
-  else if(h<=верх) y=r.top-6-h;
-  else if(Math.max(низ,верх)>=260){
-    const м=Math.max(низ,верх); c.style.maxHeight=м+'px';
-    y= м===низ ? r.bottom+6 : r.top-6-c.offsetHeight;
+  if(h<=bottomPart) y=r.bottom+6;
+  else if(h<=topOf) y=r.top-6-h;
+  else if(Math.max(bottomPart,topOf)>=260){
+    const m=Math.max(bottomPart,topOf); c.style.maxHeight=m+'px';
+    y= m===bottomPart ? r.bottom+6 : r.top-6-c.offsetHeight;
   } else {
     x= r.right+8+w<=innerWidth-8 ? r.right+8 : Math.max(8,r.left-8-w);
     y=Math.min(Math.max(8,r.top-40),innerHeight-h-8);
@@ -2178,45 +2178,45 @@ function разместитьПриём(){
 /* Переход к шагу другого вывода: открыть тему, раскрыть вывод до этого
    шага и подсветить его. Настройки и палитра закрываются — иначе переход
    случился бы за ними. */
-function кШагуВывода(tid,d,k){
+function toDerivationStep(tid,d,k){
   const pr=document.getElementById('prefs');
   if(pr&&!pr.classList.contains('hidden')) closePrefs();
   if(!S.topic||S.topic.id!==tid||S.tab!=='notes'){ openTopic(tid); autoCloseRail(); }
   requestAnimationFrame(()=>{
     const el=document.querySelector(`#pane .deriv[data-d="${d}"]`); if(!el) return;
-    if(el._открытьДо) el._открытьДо(k+1);
-    const шаг=el.querySelector(`.dv-step[data-k="${k}"]`)||el;
-    шаг.scrollIntoView({block:'center',behavior:'smooth'});
-    шаг.classList.remove('flash'); void шаг.offsetWidth; шаг.classList.add('flash');
+    if(el._openUntil) el._openUntil(k+1);
+    const step_=el.querySelector(`.dv-step[data-k="${k}"]`)||el;
+    step_.scrollIntoView({block:'center',behavior:'smooth'});
+    step_.classList.remove('flash'); void step_.offsetWidth; step_.classList.add('flash');
   });
 }
 /* Закрытие: Esc, касание мимо карточки. Слушаем в фазе захвата, чтобы Esc
    сначала закрыл карточку, а не настройки или сцену под ней. */
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&приёмОткрыт()){ e.preventDefault(); e.stopPropagation(); закрытьПриём(); }
+  if(e.key==='Escape'&&techniqueOpen()){ e.preventDefault(); e.stopPropagation(); closeTechnique(); }
 },true);
 document.addEventListener('pointerdown',e=>{
-  if(!приёмОткрыт()) return;
+  if(!techniqueOpen()) return;
   const c=document.getElementById('opcard');
   if(c.contains(e.target)||e.target.closest('.op-chip,.op-row')) return;
-  закрытьПриём();
+  closeTechnique();
 },true);
 document.addEventListener('scroll',e=>{
   const c=document.getElementById('opcard');
-  if(приёмОткрыт()&&!(e.target instanceof Node&&c.contains(e.target))) разместитьПриём();
+  if(techniqueOpen()&&!(e.target instanceof Node&&c.contains(e.target))) placeTechnique();
 },true);
-addEventListener('resize',разместитьПриём);
+addEventListener('resize',placeTechnique);
 /* Весь список приёмов — вкладка справочника в настройках. */
-function приёмыСписокHTML(){
-  if(!естьПриёмы()) return '';
-  const где=гдеПриём();
+function techniqueListHTML(){
+  if(!hasTechniques()) return '';
+  const where=techniqueSites();
   return `<div class="ref-lead">Математика, которой сделаны выводы курса. Метка под шагом вывода
       открывает ту же статью; число справа — сколько шагов сделано этим приёмом.</div>`+
-    ГРУППЫ_ПРИЁМОВ.map(g=>{
-      const ids=Object.keys(ПРИЁМЫ).filter(id=>ПРИЁМЫ[id].группа===g.id);
+    TECHNIQUE_GROUPS.map(g=>{
+      const ids=Object.keys(TECHNIQUES).filter(id=>TECHNIQUES[id].groupOf===g.id);
       return `<div class="ref-grp">${g.name}</div><div class="op-list">${ids.map(id=>
-        `<button class="op-row" data-op="${id}"><span>${ПРИЁМЫ[id].имя}</span>
-          <span class="op-n">${(где[id]||[]).length}</span></button>`).join('')}</div>`;
+        `<button class="op-row" data-op="${id}"><span>${TECHNIQUES[id].name_}</span>
+          <span class="op-n">${(where[id]||[]).length}</span></button>`).join('')}</div>`;
     }).join('');
 }
 
@@ -2263,19 +2263,19 @@ function wireLinks(pane){
        (забытая половина в кинетической энергии, радиус вместо диаметра).
 
    Всё остальное оставляем без комментария: гадать за ученика вредно. */
-function разбор(дано,верно){
-  if(!isFinite(дано)||!isFinite(верно)||Math.abs(верно)<1e-12) return '';
-  if(Math.abs(дано)<1e-12) return '';
-  if(дано*верно<0) return ' · знак другой: проверьте направление оси';
-  const к=Math.abs(дано)/Math.abs(верно);
-  const степень=Math.round(Math.log10(к));
-  if(степень!==0 && Math.abs(к/Math.pow(10,степень)-1)<0.02)
-    return ` · ответ в ${Math.pow(10,Math.abs(степень))} раз ${степень>0?'больше':'меньше'} — похоже на единицы`;
-  for(const [мн,текст] of [[2,'вдвое'],[0.5,'вдвое'],[4,'вчетверо'],[0.25,'вчетверо'],
+function parse_(given,correct){
+  if(!isFinite(given)||!isFinite(correct)||Math.abs(correct)<1e-12) return '';
+  if(Math.abs(given)<1e-12) return '';
+  if(given*correct<0) return ' · знак другой: проверьте направление оси';
+  const k=Math.abs(given)/Math.abs(correct);
+  const power=Math.round(Math.log10(k));
+  if(power!==0 && Math.abs(k/Math.pow(10,power)-1)<0.02)
+    return ` · ответ в ${Math.pow(10,Math.abs(power))} раз ${power>0?'больше':'меньше'} — похоже на единицы`;
+  for(const [mn,text_] of [[2,'вдвое'],[0.5,'вдвое'],[4,'вчетверо'],[0.25,'вчетверо'],
                            [Math.PI,'в π раз'],[1/Math.PI,'в π раз'],
                            [2*Math.PI,'в 2π раз'],[1/(2*Math.PI),'в 2π раз']])
-    if(Math.abs(к/мн-1)<0.02)
-      return ` · отличается ${текст} — проверьте формулу`;
+    if(Math.abs(k/mn-1)<0.02)
+      return ` · отличается ${text_} — проверьте формулу`;
   return '';
 }
 
@@ -2292,7 +2292,7 @@ function разбор(дано,верно){
    таким, каким им пользуются задачи курса, — 9,8, а не 9,81: иначе ответы
    разъезжались бы с условиями.
    ============================================================================= */
-const СИМВОЛЫ=[
+const SYMBOLS=[
   ['Механика',[
     ['$x,\ y$','координата','м'],['$\\Delta x$','перемещение (проекция)','м'],['$S$','путь','м'],
     ['$t$','время','с'],['$v$','скорость','м/с'],['$\\bar v$','средняя скорость','м/с'],
@@ -2331,7 +2331,7 @@ const СИМВОЛЫ=[
     ['$T_{1/2}$','период полураспада','с'],['$a_0$','боровский радиус','м']
   ]]
 ];
-const КОНСТАНТЫ=[
+const CONSTANTS=[
   ['$g$','ускорение свободного падения','9,8 м/с²','в задачах курса берётся именно 9,8'],
   ['$G$','гравитационная постоянная','6,674·10⁻¹¹ Н·м²/кг²',''],
   ['$c$','скорость света в вакууме','2,998·10⁸ м/с','ровно 299 792 458 по определению метра'],
@@ -2350,7 +2350,7 @@ const КОНСТАНТЫ=[
   ['$a_0$','боровский радиус','5,292·10⁻¹¹ м',''],
   ['$R_\\infty$','постоянная Ридберга','1,097·10⁷ 1/м','']
 ];
-const ЕДИНИЦЫ=[
+const UNITS=[
   ['Приставки',[['Т','тера','10¹²'],['Г','гига','10⁹'],['М','мега','10⁶'],['к','кило','10³'],
     ['с','санти','10⁻²'],['м','милли','10⁻³'],['мк','микро','10⁻⁶'],['н','нано','10⁻⁹'],
     ['п','пико','10⁻¹²'],['ф','фемто','10⁻¹⁵']]],
@@ -2364,17 +2364,17 @@ const ЕДИНИЦЫ=[
 /* Таблицы собираются из данных выше, а не размечены руками: добавить строку —
    значит дописать её в один массив. */
 function refHTML(){
-  const симв=СИМВОЛЫ.map(([раздел,строки])=>`
-    <div class="ref-grp">${раздел}</div>
-    <table class="ref"><tbody>${строки.map(([з,что,ед])=>
-      `<tr><td class="ref-s">${з}</td><td>${что}</td><td class="ref-u">${ед}</td></tr>`).join('')}</tbody></table>`).join('');
-  const конст=`<table class="ref"><tbody>${КОНСТАНТЫ.map(([з,что,знач,прим])=>
-      `<tr><td class="ref-s">${з}</td><td>${что}${прим?`<span class="ref-n">${прим}</span>`:''}</td>
-       <td class="ref-v">${знач}</td></tr>`).join('')}</tbody></table>`;
-  const ед=ЕДИНИЦЫ.map(([раздел,строки])=>`
-    <div class="ref-grp">${раздел}</div>
-    <table class="ref"><tbody>${строки.map(([а,б,в])=>
-      `<tr><td class="ref-s">${а}</td><td>${б}</td><td class="ref-v">${в}</td></tr>`).join('')}</tbody></table>`).join('');
+  const sym=SYMBOLS.map(([sectionOf,linesOf])=>`
+    <div class="ref-grp">${sectionOf}</div>
+    <table class="ref"><tbody>${linesOf.map(([z,whatIs,unitOf_2])=>
+      `<tr><td class="ref-s">${z}</td><td>${whatIs}</td><td class="ref-u">${unitOf_2}</td></tr>`).join('')}</tbody></table>`).join('');
+  const constant=`<table class="ref"><tbody>${CONSTANTS.map(([z,whatIs,value,note])=>
+      `<tr><td class="ref-s">${z}</td><td>${whatIs}${note?`<span class="ref-n">${note}</span>`:''}</td>
+       <td class="ref-v">${value}</td></tr>`).join('')}</tbody></table>`;
+  const unitOf_=UNITS.map(([sectionOf,linesOf])=>`
+    <div class="ref-grp">${sectionOf}</div>
+    <table class="ref"><tbody>${linesOf.map(([a,b,v])=>
+      `<tr><td class="ref-s">${a}</td><td>${b}</td><td class="ref-v">${v}</td></tr>`).join('')}</tbody></table>`).join('');
   return `<div class="pset-h">Справочник</div>
     <div class="ref-lead">Обозначения курса, значения постоянных и переводы единиц.
       Те же числа заложены в симуляции: расхождение поймали бы сверки с аналитикой.</div>
@@ -2382,12 +2382,12 @@ function refHTML(){
       <button class="btn primary" data-ref="s">Обозначения</button>
       <button class="btn" data-ref="c">Константы</button>
       <button class="btn" data-ref="u">Единицы</button>
-      ${естьПриёмы()?'<button class="btn" data-ref="o">Приёмы выводов</button>':''}
+      ${hasTechniques()?'<button class="btn" data-ref="o">Приёмы выводов</button>':''}
     </div>
-    <div class="ref-body" data-p="s">${симв}</div>
-    <div class="ref-body hidden" data-p="c">${конст}</div>
-    <div class="ref-body hidden" data-p="u">${ед}</div>
-    <div class="ref-body hidden" data-p="o">${приёмыСписокHTML()}</div>`;
+    <div class="ref-body" data-p="s">${sym}</div>
+    <div class="ref-body hidden" data-p="c">${constant}</div>
+    <div class="ref-body hidden" data-p="u">${unitOf_}</div>
+    <div class="ref-body hidden" data-p="o">${techniqueListHTML()}</div>`;
 }
 
 /* ---------- Итог раздела ----------
@@ -2458,24 +2458,24 @@ function renderPane(){
           <span class="deep-s">полный текст темы</span></summary>
         <div class="deep-b">${t.theory}</div>
       </details>
-      ${typeof вузHTML==='function'?вузHTML(t):''}
+      ${typeof uniHTML==='function'?uniHTML(t):''}
       ${derivHTML(t)}
       <h2 class="sect">Основные формулы</h2>
       ${t.formulas.map((f,i)=>`
         <div class="formula" data-f="${i}">
           ${f.kind?`<span class="f-kind ${f.kind}">${FKIND[f.kind]||f.kind}</span>`:''}
-          ${естьВычислитель()&&формулаРешаема(f)?`<button class="f-solve" data-f="${i}" title="Решить относительно любой величины">решить</button>`:''}
+          ${hasCalc()&&formulaSolvable(f)?`<button class="f-solve" data-f="${i}" title="Решить относительно любой величины">решить</button>`:''}
           <div>$$${f.tex}$$</div>
           ${f.note?`<div class="note">${f.note}</div>`:''}
         </div>`).join('')}
       ${examplesHTML(t)}
-      ${typeof фактыHTML==='function'?фактыHTML(t):mistakesHTML(t)}
+      ${typeof factsHTML==='function'?factsHTML(t):mistakesHTML(t)}
       ${checksHTML(t)}
       ${linksHTML(t)}
     </article>`;
     wireLinks(pane); wireLesson(pane);
-    if(typeof подключитьСамопроверку==='function') подключитьСамопроверку(pane,t);
-    pane.querySelectorAll('.f-solve').forEach(b=>b.onclick=e=>{ e.stopPropagation(); решитьФормулуКурса(t,+b.dataset.f); });
+    if(typeof attachSelfCheck==='function') attachSelfCheck(pane,t);
+    pane.querySelectorAll('.f-solve').forEach(b=>b.onclick=e=>{ e.stopPropagation(); solveCourseFormula(t,+b.dataset.f); });
   } else {
     if(!t.problems.length){ pane.innerHTML='<div class="empty">Задач по этой главе пока нет.</div>'; return; }
     const dots=n=>`<span class="dots">${'<i class="f"></i>'.repeat(n)}${'<i></i>'.repeat(5-n)}</span>`;
@@ -2483,7 +2483,7 @@ function renderPane(){
        список из тридцати пяти условий читать невозможно. Порядок групп — как
        в формулах темы, внутри группы — по возрастанию сложности. */
     const order=[...new Set(t.problems.map(p=>p.sim||''))];
-    const nSolved=t.problems.filter(p=>S.solved[идЗадачи(t,p)]).length;
+    const nSolved=t.problems.filter(p=>S.solved[problemId(t,p)]).length;
     pane.innerHTML=`
       <div class="pr-prog"><div class="pp-bar"><i style="width:${Math.round(100*nSolved/t.problems.length)}%"></i></div>
         <span class="pp-txt">решено ${nSolved} из ${t.problems.length}</span>
@@ -2494,12 +2494,12 @@ function renderPane(){
       ${order.map(sid=>{
         const grp=t.problems.map((p,i)=>({p,i})).filter(x=>(x.p.sim||'')===sid&&(S.prFilter!=='src'||x.p.src));
         if(!grp.length) return '';
-        const done=grp.filter(x=>S.solved[идЗадачи(t,x.p)]).length;
+        const done=grp.filter(x=>S.solved[problemId(t,x.p)]).length;
         const head=sid&&SIMS[sid]
           ? `<button class="pr-grp" data-sim="${sid}">${SIMS[sid].title}<span>решено ${done} из ${grp.length} · <b>Открыть модель</b></span></button>`
           : '<div class="pr-grp static">Без симуляции</div>';
         return head+grp.map(({p:pr,i},k)=>`
-        <div class="problem${S.solved[идЗадачи(t,pr)]?' done':''}" data-i="${i}">
+        <div class="problem${S.solved[problemId(t,pr)]?' done':''}" data-i="${i}">
           <div class="head">${dots(pr.level)}
             <span class="pr-n">задача ${k+1}</span>
             ${pr.level>=5?'<span class="pr-hard">олимпиадная</span>':''}
@@ -2522,11 +2522,11 @@ function renderPane(){
       b.onclick=()=>{ openSim(b.dataset.sim); autoCloseRail(); });
     const rs=pane.querySelector('.pp-reset');
     if(rs) rs.onclick=()=>{
-      t.problems.forEach(p=>{ delete S.solved[идЗадачи(t,p)]; });
+      t.problems.forEach(p=>{ delete S.solved[problemId(t,p)]; });
       LS.set('solved',S.solved); renderPane(); toast('Отметки о решении по этой теме сброшены');
     };
     pane.querySelectorAll('.problem').forEach(el=>{
-      const i=+el.dataset.i, pr=t.problems[i], key=идЗадачи(t,pr);
+      const i=+el.dataset.i, pr=t.problems[i], key=problemId(t,pr);
       const out=el.querySelector('.verdict'), inp=el.querySelector('input');
       const P=()=>pr.sim?rt(pr.sim).params:{};
       /* Ответ можно ввести с единицами: «2,5 мДж» в задаче про мкДж
@@ -2534,13 +2534,13 @@ function renderPane(){
          сходится», а «размерность не та» — это другая ошибка, и лечится
          она иначе: не пересчётом, а формулой. */
       const check=()=>{
-        let u, переведено=false;
-        if(естьВычислитель()){
-          const р=ВЫЧ.ответЗадачи(inp.value,pr.unit);
-          if(р.размерность){ out.className='verdict no';
-            out.textContent=`✗ размерность не та: ответ — в ${pr.unit} (${р.надо}), а у вас ${р.есть}; ${р.подсказка}`; return; }
-          if(р.ошибка){ out.className='verdict no'; out.textContent=inp.value.trim()?р.ошибка:'введите число'; return; }
-          u=р.u; переведено=!!р.переведено;
+        let u, converted=false;
+        if(hasCalc()){
+          const r=CALC.problemAnswer(inp.value,pr.unit);
+          if(r.dimensionOf){ out.className='verdict no';
+            out.textContent=`✗ размерность не та: ответ — в ${pr.unit} (${r.needed_}), а у вас ${r.exists}; ${r.hintText}`; return; }
+          if(r.ошибка){ out.className='verdict no'; out.textContent=inp.value.trim()?r.ошибка:'введите число'; return; }
+          u=r.u; converted=!!r.converted;
         } else u=parseFloat(inp.value.replace(',','.'));
         if(Number.isNaN(u)){ out.className='verdict no'; out.textContent='введите число'; return; }
         const ans=pr.answer(P());
@@ -2549,13 +2549,13 @@ function renderPane(){
         /* Неверный ответ сверяется с веером типовых промахов (js/learn.js):
            «похоже, перепутаны sin и cos» полезнее, чем «не сходится». Если
            промах не узнан — остаётся прежняя грубая подсказка по числу. */
-        const веер=ok||typeof веерДляЗадачи!=='function'?[]:веерДляЗадачи(pr,P(),u);
+        const fan=ok||typeof slipsForProblem!=='function'?[]:slipsForProblem(pr,P(),u);
         out.className='verdict '+(ok?'ok':'no');
-        out.textContent=(ok?'✓ верно':('✗ не сходится'+(веер.length?'':разбор(u,ans))))+(переведено?` (в единицах задачи: ${fmt(u)} ${pr.unit})`:'');
-        if(typeof показатьВеер==='function') показатьВеер(el,веер);
+        out.textContent=(ok?'✓ верно':('✗ не сходится'+(fan.length?'':parse_(u,ans))))+(converted?` (в единицах задачи: ${fmt(u)} ${pr.unit})`:'');
+        if(typeof showSlips==='function') showSlips(el,fan);
         el.classList.remove('flash-ok','shake'); void el.offsetWidth;
         el.classList.add(ok?'flash-ok':'shake');
-        if(typeof отметитьПопытку==='function'){ отметитьПопытку(t,pr,ok,веер,'тема'); try{ полосаТемы(t); }catch(_){} }
+        if(typeof markAttempt==='function'){ markAttempt(t,pr,ok,fan,'тема'); try{ topicStrip(t); }catch(_){} }
         if(ok&&!S.solved[key]){
           S.solved[key]=1; LS.set('solved',S.solved);
           el.classList.add('done'); updateProgress();
@@ -2567,25 +2567,25 @@ function renderPane(){
       el.querySelector('.reveal').onclick=()=>{
         // подсмотренный ответ — тоже сведение о теме: засчитываем как промах,
         // если задача ещё не решена (решённую подсмотреть не стыдно)
-        if(!S.solved[key]&&typeof отметитьПопытку==='function') отметитьПопытку(t,pr,false,[],'ответ');
+        if(!S.solved[key]&&typeof markAttempt==='function') markAttempt(t,pr,false,[],'ответ');
         const ans=pr.answer(P()); out.className='verdict ok';
         out.textContent=isFinite(ans)?`${fmt(ans)} ${pr.unit}`:'события не происходит';
       };
       const h=el.querySelector('.hint'); if(h) h.onclick=()=>toast(pr.hint);
       /* Задача из задачника собирается в модели одним нажатием: сцена
          открывается с параметрами условия, дальше её запускают и меряют. */
-      const су=el.querySelector('.setup'); if(су) су.onclick=()=>{ собратьУсловие(pr); };
+      const su=el.querySelector('.setup'); if(su) su.onclick=()=>{ buildStatement(pr); };
     });
     /* пересчёт полосы прогресса без полной перерисовки — иначе теряется
        введённый в другие задачи текст */
     function updateProgress(){
-      const n=t.problems.filter(p=>S.solved[идЗадачи(t,p)]).length;
+      const n=t.problems.filter(p=>S.solved[problemId(t,p)]).length;
       const bar=pane.querySelector('.pp-bar i'), txt=pane.querySelector('.pp-txt');
       if(bar) bar.style.width=Math.round(100*n/t.problems.length)+'%';
       if(txt) txt.textContent=`решено ${n} из ${t.problems.length}`;
       for(const sid of order){
         const grp=t.problems.map((p,k)=>({p,k})).filter(x=>(x.p.sim||'')===sid);
-        const done=grp.filter(x=>S.solved[идЗадачи(t,x.p)]).length;
+        const done=grp.filter(x=>S.solved[problemId(t,x.p)]).length;
         const hd=pane.querySelector(`.pr-grp[data-sim="${sid}"] span`);
         if(hd) hd.innerHTML=`решено ${done} из ${grp.length} · <b>Открыть модель</b>`;
       }
@@ -2595,7 +2595,7 @@ function renderPane(){
   }
   typeset(pane);
   if(S.tab==='notes'){
-    if(typeof разметитьТермины==='function') try{ разметитьТермины(pane.querySelector('article'),t.id); }catch(_){}
+    if(typeof markTerms==='function') try{ markTerms(pane.querySelector('article'),t.id); }catch(_){}
   }
 }
 function typeset(el){
@@ -2692,39 +2692,39 @@ function openSim(id){
     b.classList.toggle('on', simPickIds[i]===id));
   $('#eventflag').classList.add('hidden');
   S.playing=true; setPlayIcon(); acc=0;
-  загрузитьЗаметки(a,id); renderNotes();
+  loadNotes(a,id); renderNotes();
   renderParams(); buildGraphs(); renderPresets(); renderSimTools();
-  if(typeof обновитьМенюМастерской==='function') обновитьМенюМастерской();
+  if(typeof updateWorkshopMenu==='function') updateWorkshopMenu();
   /* Сцены-схемы во всю ширину (hudAware) открываются со свёрнутой панелью
      показаний: иначе она закрывает половину рисунка. Сохранённое состояние
      панели не трогаем — у остальных симуляций оно возвращается как было. */
   /* На стенде (раскладка «bench») показания живут в деке под сценой и рисунок
      не закрывают — там их не сворачиваем и у схем. */
-  { const наСтенде=typeof стенд==='function'&&стенд();
-    const hud=$('#hud'), свёрнута=(a.def.hudAware&&!наСтенде) ? true : LS.get('fold.hud',false);
-    hud.classList.toggle('fold',свёрнута);
-    const кн=hud.querySelector('.fp-fold');
-    if(кн){ кн.textContent=свёрнута?'▸':'▾'; кн.setAttribute('aria-expanded',String(!свёрнута)); } }
+  { const onBench=typeof benchLayout==='function'&&benchLayout();
+    const hud=$('#hud'), folded=(a.def.hudAware&&!onBench) ? true : LS.get('fold.hud',false);
+    hud.classList.toggle('fold',folded);
+    const btnOf=hud.querySelector('.fp-fold');
+    if(btnOf){ btnOf.textContent=folded?'▸':'▾'; btnOf.setAttribute('aria-expanded',String(!folded)); } }
   try{ syncMbar(); }catch(_){}
   requestAnimationFrame(()=>{ resize(); fitView();       // сначала знаем размер холста, потом вписываем
     /* PV-диаграмма, энергия и распределение появляются с первым кадром, уже
        после вписывания. Через мгновение вписываем ещё раз — с учётом их
        места, если пользователь за это время не двигал и не масштабировал вид. */
-    const вид=JSON.stringify(a.view);
-    setTimeout(()=>{ if(A()===a && JSON.stringify(a.view)===вид) fitView(); },350); });
+    const viewKind=JSON.stringify(a.view);
+    setTimeout(()=>{ if(A()===a && JSON.stringify(a.view)===viewKind) fitView(); },350); });
 }
 /* Свёрнутые группы параметров запоминаются по симуляции: на «Втором законе»
    двадцать семь полей, и держать их все развёрнутыми — значит прокручивать
    панель к нужному после каждого открытия. */
-function групповойКлюч(a,label){ return (a?a.def.id||S.active:'?')+'/'+label; }
-function группаСвёрнута(a,label,номер,полей){
-  const св=LS.get('pgroups',{}), k=групповойКлюч(a,label);
-  if(k in св) return !!св[k];
+function groupKey(a,label){ return (a?a.def.id||S.active:'?')+'/'+label; }
+function groupFolded(a,label,number,fieldTotal){
+  const sv=LS.get('pgroups',{}), k=groupKey(a,label);
+  if(k in sv) return !!sv[k];
   // по умолчанию сворачиваем только то, что заведомо не влезет на экран
-  return полей>12 && номер>=2;
+  return fieldTotal>12 && number>=2;
 }
-function свернутьГруппу(a,label,как){
-  const св=LS.get('pgroups',{}); св[групповойКлюч(a,label)]=как; LS.set('pgroups',св);
+function collapseGroup(a,label,how){
+  const sv=LS.get('pgroups',{}); sv[groupKey(a,label)]=how; LS.set('pgroups',sv);
 }
 function renderParams(){
   const box=$('#params'), a=A(); box.innerHTML='';
@@ -2734,11 +2734,11 @@ function renderParams(){
      закона» число тел задаёт n, поля bodies нет вовсе — и «Тело 2»
      не показывалось никогда, а «Тело 3» висело и при одном теле. */
   let skip=false;
-  const всегоПолей=a.def.params.filter(p=>p.type!=='group').length;
-  let тело=box, номерГруппы=0;
+  const fieldCount=a.def.params.filter(p=>p.type!=='group').length;
+  let body_=box, groupNumber=0;
   for(const p of a.def.params){
     if(p.type==='group'){
-      skip = !видноПараметр(a,p);
+      skip = !paramShown(a,p);
       if(skip) continue;
       const g=document.createElement('div'); g.className='pgroup';
       const h=document.createElement('button');
@@ -2746,25 +2746,25 @@ function renderParams(){
       h.innerHTML=`<i class="pg-c"></i><span>${p.label}</span><b class="pg-n"></b>`;
       const b=document.createElement('div'); b.className='pg-b';
       g.append(h,b); box.append(g);
-      const свёрнута=группаСвёрнута(a,p.label,номерГруппы++,всегоПолей);
-      g.classList.toggle('closed',свёрнута);
-      h.onclick=()=>{ const теперь=!g.classList.contains('closed');
-                      g.classList.toggle('closed',теперь);
-                      свернутьГруппу(a,p.label,теперь); пометитьГруппы(); };
-      тело=b; continue;
+      const folded=groupFolded(a,p.label,groupNumber++,fieldCount);
+      g.classList.toggle('closed',folded);
+      h.onclick=()=>{ const nowIs=!g.classList.contains('closed');
+                      g.classList.toggle('closed',nowIs);
+                      collapseGroup(a,p.label,nowIs); markGroups(); };
+      body_=b; continue;
     }
-    if(skip||!видноПараметр(a,p)) continue;
+    if(skip||!paramShown(a,p)) continue;
     const d=document.createElement('div'); d.className='param'; d.dataset.key=p.key;
     if(p.type==='check'){
-      d.innerHTML=`<label class="chk"><input type="checkbox" ${a.params[p.key]?'checked':''}>${векторыHTML(p.label)}</label>`;
+      d.innerHTML=`<label class="chk"><input type="checkbox" ${a.params[p.key]?'checked':''}>${vectorsHTML(p.label)}</label>`;
       d.querySelector('input').onchange=e=>commit(p.key,e.target.checked);
     } else if(p.type==='select'){
       /* в <option> разметки нет — стрелку-знак убираем, иначе шрифт рисует её как попало */
-      d.innerHTML=`<div class="name">${векторыHTML(p.label)}</div>
-        <select>${p.options.map(o=>`<option value="${o.v}" ${a.params[p.key]===o.v?'selected':''}>${безВекторов(o.t)}</option>`).join('')}</select>`;
+      d.innerHTML=`<div class="name">${vectorsHTML(p.label)}</div>
+        <select>${p.options.map(o=>`<option value="${o.v}" ${a.params[p.key]===o.v?'selected':''}>${noVectors(o.t)}</option>`).join('')}</select>`;
       d.querySelector('select').onchange=e=>{ commit(p.key,e.target.value); renderParams(); buildGraphs(); };
     } else {
-      d.innerHTML=`<div class="name">${векторыHTML(p.label)}</div>
+      d.innerHTML=`<div class="name">${vectorsHTML(p.label)}</div>
         <div class="numfield">
           <button class="dec" tabindex="-1">−</button>
           <!-- text, а не number: браузер отбрасывает у number всё нечисловое,
@@ -2776,7 +2776,7 @@ function renderParams(){
         </div><div class="unit">${p.unit||''}</div>`;
       const inp=d.querySelector('input');
       const put=v=>{ if(Number.isNaN(v)) v=p.default; v=clamp(round(v,p.step),p.min,p.max); inp.value=v;
-        const пз=d.querySelector('.p-rng'); if(пз) пз.value=v;                // ползунок следует за полем
+        const pz=d.querySelector('.p-rng'); if(pz) pz.value=v;                // ползунок следует за полем
         commit(p.key,v); };
       /* Поле принимает не только число, но и выражение: «2*9.8», «1/3», «5+2».
          Так работают числовые поля в Blender и CAD — считать в уме не нужно. */
@@ -2824,29 +2824,29 @@ function renderParams(){
     // помечаем параметры, изменённые относительно значения по умолчанию,
     // и даём вернуть исходное щелчком: средняя кнопка мыши делала это и
     // раньше, но о ней никто не догадывался, а на телефоне её попросту нет
-    const исх=исходное(a.def,p);
-    if(исх!==undefined && String(a.params[p.key])!==String(исх)){
+    const orig=initialOf(a.def,p);
+    if(orig!==undefined && String(a.params[p.key])!==String(orig)){
       d.classList.add('changed');
       const r=document.createElement('button');
       r.type='button'; r.className='p-undo'; r.textContent='⟲';
-      r.title=`Вернуть исходное: ${исх}${p.unit?' '+p.unit:''}`;
-      r.onclick=()=>{ commit(p.key,исх); renderParams(); buildGraphs(); };
+      r.title=`Вернуть исходное: ${orig}${p.unit?' '+p.unit:''}`;
+      r.onclick=()=>{ commit(p.key,orig); renderParams(); buildGraphs(); };
       d.append(r);
     }
     d.dataset.search=(p.label+' '+(p.unit||'')).toLowerCase();
-    тело.append(d);
+    body_.append(d);
   }
   applyParamFilter();
 }
 /* Счётчик на заголовке: сколько полей внутри и сколько из них уведено от
    исходного значения. Без него свёрнутая группа прячет правки молча. */
-function пометитьГруппы(){
+function markGroups(){
   document.querySelectorAll('#params .pgroup').forEach(g=>{
-    const все=[...g.querySelectorAll('.param')].filter(d=>!d.classList.contains('hide'));
-    const правлено=все.filter(d=>d.classList.contains('changed')).length;
+    const all=[...g.querySelectorAll('.param')].filter(d=>!d.classList.contains('hide'));
+    const edited=all.filter(d=>d.classList.contains('changed')).length;
     const n=g.querySelector('.pg-n');
-    if(n) n.textContent=правлено?`${правлено} из ${все.length} изменено`:String(все.length);
-    if(n) n.classList.toggle('hot',!!правлено);
+    if(n) n.textContent=edited?`${edited} из ${all.length} изменено`:String(all.length);
+    if(n) n.classList.toggle('hot',!!edited);
   });
 }
 /* Фильтр по названию параметра — у симуляций с полусотней полей это спасает. */
@@ -2858,11 +2858,11 @@ function applyParamFilter(){
   // группу целиком прячем, если в ней ничего не осталось; при поиске
   // раскрываем — иначе найденное лежало бы в свёрнутой группе
   document.querySelectorAll('#params .pgroup').forEach(g=>{
-    const есть=[...g.querySelectorAll('.param')].some(d=>!d.classList.contains('hide'));
-    g.style.display=есть?'':'none';
-    g.classList.toggle('found',!!q&&есть);
+    const exists=[...g.querySelectorAll('.param')].some(d=>!d.classList.contains('hide'));
+    g.style.display=exists?'':'none';
+    g.classList.toggle('found',!!q&&exists);
   });
-  пометитьГруппы();
+  markGroups();
 }
 if($('#pfilter')){
   $('#pfilter').oninput=applyParamFilter;
@@ -2870,7 +2870,7 @@ if($('#pfilter')){
 }
 if($('#btn-pdefaults')) $('#btn-pdefaults').onclick=()=>{
   const a=A(); if(!a) return;
-  for(const p of a.def.params) if(p.type!=='group') a.params[p.key]=исходное(a.def,p);
+  for(const p of a.def.params) if(p.type!=='group') a.params[p.key]=initialOf(a.def,p);
   pushUndo(a); restart(a); renderParams(); buildGraphs(); toast('Параметры сброшены к исходным');
 };
 if($('#btn-prand')) $('#btn-prand').onclick=()=>{
@@ -2887,23 +2887,23 @@ if($('#btn-prand')) $('#btn-prand').onclick=()=>{
   pushUndo(a); restart(a); renderParams(); buildGraphs(); toast('Случайные параметры — Ctrl+Z вернёт');
 };
 const round=(v,step)=>{ const dg=(String(step).split('.')[1]||'').length; return +(+v).toFixed(dg); };
-function видноПараметр(a,p){
-  if(typeof p.если!=='function') return true;
-  try{ return !!p.если(a.params); }catch(_){ return true; }
+function paramShown(a,p){
+  if(typeof p.showIf!=='function') return true;
+  try{ return !!p.showIf(a.params); }catch(_){ return true; }
 }
-function видимостьПараметров(a){ return a.def.params.map(p=>видноПараметр(a,p)?1:0).join(''); }
+function paramVisibility(a){ return a.def.params.map(p=>paramShown(a,p)?1:0).join(''); }
 function commit(key,val){
   const a=A(); if(!a) return;
-  const было=видимостьПараметров(a);
+  const wasBefore=paramVisibility(a);
   a.params[key]=val;
   restart(a); fitView();
   pushUndo(a);
   // поменялось, какие группы нужны (число тел, режим опыта) — перестраиваем
   // панель, но курсор оставляем в том же поле: человек мог ещё печатать
-  if(было!==видимостьПараметров(a)){
-    const фокус=document.activeElement, вПоле=фокус&&фокус.closest&&фокус.closest('#params .param');
+  if(wasBefore!==paramVisibility(a)){
+    const focus_=document.activeElement, inField=focus_&&focus_.closest&&focus_.closest('#params .param');
     renderParams();
-    if(вПоле){ const inp=document.querySelector(`#params .param[data-key="${key}"] input[data-num]`);
+    if(inField){ const inp=document.querySelector(`#params .param[data-key="${key}"] input[data-num]`);
       if(inp){ inp.focus(); try{ inp.setSelectionRange(inp.value.length,inp.value.length); }catch(_){} } }
   }
 }
@@ -2921,7 +2921,7 @@ function restart(a){
      сброса от последней точки к новой протягивалась прямая через весь
      экран — та самая «телепортация траектории». */
   $('#eventflag').classList.add('hidden');
-  if(typeof слоиСброс==='function') слоиСброс(a);
+  if(typeof layersReset==='function') layersReset(a);
 }
 
 /* ======================= ШКАЛА ВРЕМЕНИ (перемотка) =======================
@@ -2994,7 +2994,7 @@ function redo(){ const a=A();
    параметры. Ctrl+Z ходил этой цепочкой и раньше, а кнопки «отменить» —
    и на компьютере, и на телефоне — звали только откат параметров. На
    телефоне клавиатуры нет, поэтому отменить рисунок было нечем вовсе. */
-function общаяОтмена(){
+function globalUndo(){
   const a=A();
   if(a&&a.def.undoAction&&a.def.undoAction(a.params)){ a.state=a.def.init(a.params); return; }
   if(annUndo()) return;
@@ -3070,7 +3070,7 @@ $$('#cwrap').addEventListener('pointerdown',e=>{
      точку симуляции и одновременно открыть контекстное меню.
      Исключение — рисующие инструменты: у них Shift держит направление линии,
      как в любом редакторе, и панорама остаётся на двух других кнопках. */
-  if(e.button===1||e.button===2||(e.shiftKey&&!РИСУЮЩИЕ.has(S.tool))){
+  if(e.button===1||e.button===2||(e.shiftKey&&!DRAWING_TOOLS.has(S.tool))){
     drag={mode:'pan',px,py,vx:a.view.x,vy:a.view.y,rmb:e.button===2,moved:false};
     try{ e.currentTarget.setPointerCapture&&e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
     return;
@@ -3084,21 +3084,21 @@ $$('#cwrap').addEventListener('pointerdown',e=>{
      «Записать точку», «Сбросить счёт»; нажатие на такую кнопку отдаётся сцене
      при любом инструменте, кроме рисующих, и не перезапускает её: счёт и
      журнал измерений остаются. Мимо кнопки — обычный жест. */
-  if(e.button===0 && a.def.нажать && !РИСУЮЩИЕ.has(S.tool) && S.tool!=='select' && S.tool!=='eraser' && S.tool!=='note'){
-    let попал=false; try{ попал=!!a.def.нажать(a.state,a.params,wx,wy,px,py); }catch(_){}
-    if(попал){ drag=null; return; }
+  if(e.button===0 && a.def.onPress && !DRAWING_TOOLS.has(S.tool) && S.tool!=='select' && S.tool!=='eraser' && S.tool!=='note'){
+    let hit=false; try{ hit=!!a.def.onPress(a.state,a.params,wx,wy,px,py); }catch(_){}
+    if(hit){ drag=null; return; }
   }
   /* Пробник — исключение: его выбирают осознанно, чтобы измерить потенциал
      узла, и рисовать в этот момент не хотят. Без этой оговорки конструктор
      перехватывал бы нажатие всегда, и пробник в нём просто не работал. */
   // инструмент модели: нажатие отдаётся ему; не попал — сцену можно двигать
-  const им=инструментМодели(S.tool);
-  if(им && e.button===0){
-    const т=контекстИнструмента(a,px,py,e);
-    if(им.down && им.down(т)!==false){
-      drag={mode:'simtool',tool:им,wasPlaying:S.playing};
-      if(S.playing&&им.pause!==false){ S.playing=false; setPlayIcon(); }
-      применитьИнструмент(a,false);
+  const im=modelTool(S.tool);
+  if(im && e.button===0){
+    const t=toolContext(a,px,py,e);
+    if(im.down && im.down(t)!==false){
+      drag={mode:'simtool',tool:im,wasPlaying:S.playing};
+      if(S.playing&&im.pause!==false){ S.playing=false; setPlayIcon(); }
+      applyTool(a,false);
     } else drag={mode:'pan',px,py,vx:a.view.x,vy:a.view.y};
     return;
   }
@@ -3129,8 +3129,8 @@ $$('#cwrap').addEventListener('pointerdown',e=>{
   /* Объёмные сцены: протягивание левой кнопкой или пальцем поворачивает
      фигуру, а не двигает вид. Двигать вид — Shift, средняя кнопка, два пальца. */
   /* rotate3d может быть и функцией параметров: бросок поворачивается, только когда включена третья ось */
-  const объём = typeof a.def.rotate3d==='function' ? a.def.rotate3d(a.params) : a.def.rotate3d;
-  if(объём && e.button===0 && (S.tool==='cursor'||S.tool==='pan')){
+  const volume = typeof a.def.rotate3d==='function' ? a.def.rotate3d(a.params) : a.def.rotate3d;
+  if(volume && e.button===0 && (S.tool==='cursor'||S.tool==='pan')){
     const r=a.view.rot||(a.view.rot=Object.assign({yaw:-0.6,pitch:0.35},a.def.rot0||{}));
     drag={mode:'rot3d',px,py,yaw:r.yaw,pitch:r.pitch}; return;
   }
@@ -3138,7 +3138,7 @@ $$('#cwrap').addEventListener('pointerdown',e=>{
   const [sx,sy]=snapPt(wx,wy);
   /* Alt+клик — быстрый ластик: убрать одну лишнюю пометку, не уходя за
      резинкой в стойку и не возвращаясь потом обратно. */
-  if(e.altKey&&РИСУЮЩИЕ.has(S.tool)){
+  if(e.altKey&&DRAWING_TOOLS.has(S.tool)){
     a.draft=null; annSnapshot(a); erase(wx,wy); drag={mode:'erase'}; return;
   }
   /* ВЫДЕЛЕНИЕ. Клик по пометке выбирает её, протяг по пустому месту обводит
@@ -3149,14 +3149,14 @@ $$('#cwrap').addEventListener('pointerdown',e=>{
      ошибся на полсантиметра, стирай и рисуй заново. */
   if(S.tool==='select'){
     const r=12/ppm();
-    const под=[...a.annos.keys()].reverse().find(i=>попалВПометку(a.annos[i],wx,wy,r));
-    if(под===undefined){
+    const under=[...a.annos.keys()].reverse().find(i=>hitAnnotation(a.annos[i],wx,wy,r));
+    if(under===undefined){
       if(!e.shiftKey) S.sel=[];
-      drag={mode:'band',x0:wx,y0:wy,x1:wx,y1:wy,было:S.sel.slice()};
+      drag={mode:'band',x0:wx,y0:wy,x1:wx,y1:wy,wasBefore:S.sel.slice()};
     } else {
-      if(e.shiftKey) S.sel = S.sel.includes(под) ? S.sel.filter(i=>i!==под) : [...S.sel,под];
-      else if(!S.sel.includes(под)) S.sel=[под];
-      if(S.sel.length){ annSnapshot(a); drag={mode:'move',wx,wy,двигали:false}; }
+      if(e.shiftKey) S.sel = S.sel.includes(under) ? S.sel.filter(i=>i!==under) : [...S.sel,under];
+      else if(!S.sel.includes(under)) S.sel=[under];
+      if(S.sel.length){ annSnapshot(a); drag={mode:'move',wx,wy,movedBy:false}; }
     }
     return;
   }
@@ -3165,13 +3165,13 @@ $$('#cwrap').addEventListener('pointerdown',e=>{
     a.draft=Object.assign({}, {type:S.tool, p:[sx,sy,sx,sy]}, markStyle(S.tool)); drag={mode:'draw'};
   }
   else if(S.tool==='eraser'){ annSnapshot(a); erase(wx,wy); drag={mode:'erase'}; }
-  else if(S.tool==='note'){ новаяЗаметка(px,py); }
+  else if(S.tool==='note'){ newNote(px,py); }
   else if(S.tool==='area'){
     /* Площадь набирается кликами по вершинам и замыкается двойным кликом
        или клавишей Enter. */
     if(!a.draft||a.draft.type!=='area') a.draft=Object.assign({}, {type:'area', pts:[]}, markStyle('area'));
-    const пред=a.draft.pts[a.draft.pts.length-1];
-    a.draft.pts.push(пред?подРавнение(пред[0],пред[1],sx,sy,e.shiftKey):[sx,sy]);
+    const prev=a.draft.pts[a.draft.pts.length-1];
+    a.draft.pts.push(prev?subEquation(prev[0],prev[1],sx,sy,e.shiftKey):[sx,sy]);
     if(e.detail>=2&&a.draft.pts.length>=4){
       a.draft.pts.pop(); annSnapshot(a); a.annos.push(a.draft); a.draft=null;
     }
@@ -3201,7 +3201,7 @@ addEventListener('pointermove',e=>{
     if(drag.moved){ a.view.x=drag.vx-(px-drag.px)/ppm(); a.view.y=drag.vy+(py-drag.py)/ppm(); }
   }
   else if(drag.mode==='dragpt'){ a.def.dragMove(a.params,drag.idx,wx,wy); a.state=a.def.init(a.params); }
-  else if(drag.mode==='simtool'){ const т=контекстИнструмента(a,px,py,e); if(drag.tool.move) drag.tool.move(т); применитьИнструмент(a,false); if(!S.playing) drawAll(); }
+  else if(drag.mode==='simtool'){ const t=toolContext(a,px,py,e); if(drag.tool.move) drag.tool.move(t); applyTool(a,false); if(!S.playing) drawAll(); }
   else if(drag.mode==='draw'&&a.draft){
     const [sx,sy]=snapPt(wx,wy);
     if(a.draft.type==='pencil'){
@@ -3209,19 +3209,19 @@ addEventListener('pointermove',e=>{
          от руки отбрасывается, а отпустив Shift, можно рисовать дальше. */
       if(e.shiftKey){
         const [x0,y0]=a.draft.pts[0];
-        a.draft.pts=[[x0,y0],подРавнение(x0,y0,wx,wy,true)];
+        a.draft.pts=[[x0,y0],subEquation(x0,y0,wx,wy,true)];
       } else a.draft.pts.push([wx,wy]);
     }
     else {
-      const [x,y]=подРавнение(a.draft.p[0],a.draft.p[1],sx,sy,e.shiftKey&&a.draft.type!=='circle');
+      const [x,y]=subEquation(a.draft.p[0],a.draft.p[1],sx,sy,e.shiftKey&&a.draft.type!=='circle');
       a.draft.p[2]=x; a.draft.p[3]=y;
     }
   }
   else if(drag.mode==='band'){ drag.x1=wx; drag.y1=wy; }
   else if(drag.mode==='move'){
     const dx=wx-drag.wx, dy=wy-drag.wy;
-    if(dx||dy) drag.двигали=true;
-    for(const i of S.sel) if(a.annos[i]) сдвинутьПометку(a.annos[i],dx,dy);
+    if(dx||dy) drag.movedBy=true;
+    for(const i of S.sel) if(a.annos[i]) moveAnnotation(a.annos[i],dx,dy);
     drag.wx=wx; drag.wy=wy;
   }
   else if(drag.mode==='erase') erase(wx,wy);
@@ -3253,16 +3253,16 @@ addEventListener('pointerup',()=>{
     const x0=Math.min(drag.x0,drag.x1), x1=Math.max(drag.x0,drag.x1);
     const y0=Math.min(drag.y0,drag.y1), y1=Math.max(drag.y0,drag.y1);
     if(Math.abs(x1-x0)>1e-6||Math.abs(y1-y0)>1e-6){
-      const взяли=[];
-      a.annos.forEach((an,i)=>{ const b=габаритПометки(an);
-        if(b&&b[2]>=x0&&b[0]<=x1&&b[3]>=y0&&b[1]<=y1) взяли.push(i); });
-      S.sel=[...new Set([...(drag.было||[]),...взяли])];
+      const taken=[];
+      a.annos.forEach((an,i)=>{ const b=annoBounds(an);
+        if(b&&b[2]>=x0&&b[0]<=x1&&b[3]>=y0&&b[1]<=y1) taken.push(i); });
+      S.sel=[...new Set([...(drag.wasBefore||[]),...taken])];
       if(S.sel.length) toast('Выделено: '+S.sel.length+' — тяните, чтобы передвинуть; Delete удалит');
     }
   }
   if(a&&drag&&drag.mode==='simtool'){
-    if(drag.tool.up) drag.tool.up(контекстИнструмента(a,null,null));
-    применитьИнструмент(a,true);
+    if(drag.tool.up) drag.tool.up(toolContext(a,null,null));
+    applyTool(a,true);
     if(drag.wasPlaying){ S.playing=true; setPlayIcon(); acc=0; }
   }
   if(drag&&drag.mode==='dragpt'&&drag.wasPlaying){         // возобновляем время, если оно шло до перетаскивания
@@ -3300,7 +3300,7 @@ function annUndo(){
 /* Попадание точки в пометку. Одна проверка на всех: ею пользуются и резинка,
    и выделение, — иначе стирание и выбор расходились бы в том, что считать
    «попал», и по одной и той же пометке щёлкать приходилось бы по-разному. */
-function попалВПометку(an,x,y,r){
+function hitAnnotation(an,x,y,r){
   const nearSeg=(x1,y1,x2,y2)=>{
     const dx=x2-x1, dy=y2-y1, L2=dx*dx+dy*dy||1e-9;
     const t=clamp(((x-x1)*dx+(y-y1)*dy)/L2,0,1);
@@ -3323,29 +3323,29 @@ function попалВПометку(an,x,y,r){
 }
 /* Габарит пометки — для рамки вокруг выделенного и для проверки «попала ли
    пометка в обводку». */
-function габаритПометки(an){
-  const пусто=[Infinity,Infinity,-Infinity,-Infinity];
-  const добавь=(b,x,y)=>[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)];
-  let b=пусто;
-  if(an.pts) for(const q of an.pts) b=добавь(b,q[0],q[1]);
+function annoBounds(an){
+  const empty=[Infinity,Infinity,-Infinity,-Infinity];
+  const addItem=(b,x,y)=>[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)];
+  let b=empty;
+  if(an.pts) for(const q of an.pts) b=addItem(b,q[0],q[1]);
   else if(an.type==='circle'){
     const R=Math.hypot(an.p[2]-an.p[0],an.p[3]-an.p[1]);
-    b=добавь(добавь(b,an.p[0]-R,an.p[1]-R),an.p[0]+R,an.p[1]+R);
+    b=addItem(addItem(b,an.p[0]-R,an.p[1]-R),an.p[0]+R,an.p[1]+R);
   }
-  else if(an.p&&an.p.length>=4) b=добавь(добавь(b,an.p[0],an.p[1]),an.p[2],an.p[3]);
-  else if(an.p) b=добавь(b,an.p[0],an.p[1]);
+  else if(an.p&&an.p.length>=4) b=addItem(addItem(b,an.p[0],an.p[1]),an.p[2],an.p[3]);
+  else if(an.p) b=addItem(b,an.p[0],an.p[1]);
   return isFinite(b[0])?b:null;
 }
 /* Перенос пометки. Координаты лежат в двух видах — список точек либо пара
    концов, — поэтому сдвиг один на оба вида, а не по случаю на каждый тип. */
-function сдвинутьПометку(an,dx,dy){
+function moveAnnotation(an,dx,dy){
   if(an.pts) an.pts=an.pts.map(q=>[q[0]+dx,q[1]+dy]);
   else if(an.p&&an.p.length>=4) an.p=[an.p[0]+dx,an.p[1]+dy,an.p[2]+dx,an.p[3]+dy];
   else if(an.p) an.p=[an.p[0]+dx,an.p[1]+dy];
 }
 function erase(x,y){
   const a=A(), r=12/ppm();
-  a.annos=a.annos.filter(an=>!попалВПометку(an,x,y,r));
+  a.annos=a.annos.filter(an=>!hitAnnotation(an,x,y,r));
   S.sel=[];
 }
 $$('#cwrap').addEventListener('wheel',e=>{
@@ -3406,7 +3406,7 @@ const zoom=f=>{ const a=A(); if(!a) return; a.view.scale=clamp(a.view.scale*f,ZM
    выходит крупнее. Раньше учитывалась одна панель показаний, и цилиндр
    тепловой машины уходил под PV-диаграмму справа. Если свободное место
    слишком мало (мельче половины кадра), панели просто лежат поверх. */
-function видВКадре(def,params){
+function viewInFrame(def,params){
   /* Полоса над конспектом (телефон, 88 px, 3.5.0): вписать всю сцену в неё —
      значит сделать тела точками. Берём обычный масштаб, как у сцены
      нормальной высоты, и центрируем полосу на телах (anchors) — видно
@@ -3419,26 +3419,26 @@ function видВКадре(def,params){
   }
   const f=def.fit(params,{W:CW,H:CH});
   const wr=document.querySelector('#cwrap'); if(!wr) return f;
-  const w=wr.getBoundingClientRect(), преп=[];
+  const w=wr.getBoundingClientRect(), prep_=[];
   for(const id of ['hud','energybox','pvbox','histobox','cmpbox']){ const el=document.getElementById(id); if(!el) continue;
     if(el.classList.contains('hidden')||el.classList.contains('fold')) continue;
     if(id==='hud' && prefGet('hud')===false) continue;
     const q=el.getBoundingClientRect(); if(!(q.width>0&&q.height>0) || getComputedStyle(el).display==='none') continue;
     const r={l:q.left-w.left-6,t:q.top-w.top-6,r:q.right-w.left+6,b:q.bottom-w.top+6};
     if(r.r<=0||r.b<=0||r.l>=CW||r.t>=CH) continue;
-    преп.push(r); }
-  if(!преп.length) return f;
-  const Ls=[0,...преп.map(r=>r.r)], Rs=[CW,...преп.map(r=>r.l)], Ts=[0,...преп.map(r=>r.b)], Bs=[CH,...преп.map(r=>r.t)];
-  let лучший=null;
+    prep_.push(r); }
+  if(!prep_.length) return f;
+  const Ls=[0,...prep_.map(r=>r.r)], Rs=[CW,...prep_.map(r=>r.l)], Ts=[0,...prep_.map(r=>r.b)], Bs=[CH,...prep_.map(r=>r.t)];
+  let best=null;
   for(const l of Ls) for(const r of Rs) for(const t of Ts) for(const b of Bs){
     const ww=r-l, hh=b-t; if(ww<CW*0.35||hh<CH*0.35) continue;
-    if(преп.some(o=>o.l<r&&o.r>l&&o.t<b&&o.b>t)) continue;
+    if(prep_.some(o=>o.l<r&&o.r>l&&o.t<b&&o.b>t)) continue;
     const g=def.fit(params,{W:ww,H:hh}), k=PX_PER_M*g.scale;
-    if(лучший&&g.scale<=лучший.scale) continue;
-    лучший=Object.assign({},g,{x:g.x-((l+r)/2-CW/2)/k, y:g.y+((t+b)/2-CH/2)/k});
+    if(best&&g.scale<=best.scale) continue;
+    best=Object.assign({},g,{x:g.x-((l+r)/2-CW/2)/k, y:g.y+((t+b)/2-CH/2)/k});
   }
-  if(!лучший||лучший.scale<f.scale*0.5) return f;
-  return лучший;
+  if(!best||best.scale<f.scale*0.5) return f;
+  return best;
 }
 /* Кадр по следу рисунка.
    def.fit каждая сцена писала сама, с запасом «на всякий случай», и у
@@ -3453,70 +3453,70 @@ function видВКадре(def,params){
    стороне. Только увеличиваем и не больше чем втрое; схемы-панели не
    трогаем. Сцены, у которых состояние не копируется, меряются по одному
    кадру. */
-let _следХолст=null;
-function следРисунка(a,v){
+let _traceCanvas=null;
+function inkTrace(a,v){
   /* меряем в половинном разрешении: след нужен с точностью до пикселя
      экрана, а getImageData полного холста на телефоне — десятки мс */
   const DPR0=DPR; DPR=0.5;
-  try{ return следРисункаПри(a,v); } finally{ DPR=DPR0; }
+  try{ return inkTraceAt(a,v); } finally{ DPR=DPR0; }
 }
-function следРисункаПри(a,v){
+function inkTraceAt(a,v){
   const W=Math.max(1,Math.round(CW*DPR)), H=Math.max(1,Math.round(CH*DPR));
-  const c=_следХолст||(_следХолст=document.createElement('canvas'));
+  const c=_traceCanvas||(_traceCanvas=document.createElement('canvas'));
   if(c.width!==W||c.height!==H){ c.width=W; c.height=H; }
   const g=c.getContext('2d',{willReadFrequently:true});
-  const бывший=a.view; a.view=Object.assign({},бывший,v);
+  const former=a.view; a.view=Object.assign({},former,v);
   let st=null; try{ st=typeof structuredClone==='function'?structuredClone(a.state):JSON.parse(JSON.stringify(a.state)); }catch(_){ st=null; }
-  const кадров=st?11:1, шаг=1/120, шаговМежду=96;                  // 11 кадров через 0,8 с = 8 с модели
+  const frameCount=st?11:1, step_=1/120, stepsBetween=96;                  // 11 кадров через 0,8 с = 8 с модели
   /* Счёт попаданий по строкам и столбцам: линия оси во всю ширину кадра —
      не рисунок, иначе у одномерного движения «рисунок» всегда занимал бы
      весь кадр по ширине. Строки и столбцы, закрашенные больше чем на 85 %,
      в след не идут. */
   const s=1, nx=W, ny=H;
-  const сетка=new Uint8Array(nx*ny);
+  const grid=new Uint8Array(nx*ny);
   let x0=W,x1=-1,y0=H,y1=-1;
-  const звук=typeof ЛАБ!=='undefined'?ЛАБ.звукВкл:false;
+  const soundOf=typeof LAB!=='undefined'?LAB.soundOn:false;
   try{
-    for(let k=0;k<кадров;k++){
-      if(k>0) for(let i=0;i<шаговМежду;i++){ a.def.step(st,шаг,a.params); if(st.__stop) break; }
-      if(typeof ЛАБ!=='undefined'){ ЛАБ.звукВкл=false; ЛАБ.кадр(); }
+    for(let k=0;k<frameCount;k++){
+      if(k>0) for(let i=0;i<stepsBetween;i++){ a.def.step(st,step_,a.params); if(st.__stop) break; }
+      if(typeof LAB!=='undefined'){ LAB.soundOn=false; LAB.frame(); }
       VIEW.labelFrame();
       applyWorld(g); g.save();
       try{ a.def.draw(g,st||a.state,VIEW,a.params); }finally{ g.restore(); }
       const d=g.getImageData(0,0,W,H).data;
       for(let j=0;j<ny;j++){ const o=j*s*W*4;
-        for(let i=0;i<nx;i++) if(d[o+i*s*4+3]>10) сетка[j*nx+i]=1; }
+        for(let i=0;i<nx;i++) if(d[o+i*s*4+3]>10) grid[j*nx+i]=1; }
       if(st&&st.__stop) break;
     }
-    const стр=new Uint16Array(ny), стл=new Uint16Array(nx);
-    for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) if(сетка[j*nx+i]){ стр[j]++; стл[i]++; }
-    for(let j=0;j<ny;j++){ if(стр[j]>nx*0.85) continue;
-      for(let i=0;i<nx;i++) if(сетка[j*nx+i]&&стл[i]<=ny*0.85){ const x=i*s, y=j*s; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
+    const str=new Uint16Array(ny), stl=new Uint16Array(nx);
+    for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) if(grid[j*nx+i]){ str[j]++; stl[i]++; }
+    for(let j=0;j<ny;j++){ if(str[j]>nx*0.85) continue;
+      for(let i=0;i<nx;i++) if(grid[j*nx+i]&&stl[i]<=ny*0.85){ const x=i*s, y=j*s; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   }catch(_){ x1=-1; }
-  finally{ a.view=бывший; VIEW.labelFrame(); if(typeof ЛАБ!=='undefined'){ ЛАБ.звукВкл=звук; ЛАБ.кадр(); } }
+  finally{ a.view=former; VIEW.labelFrame(); if(typeof LAB!=='undefined'){ LAB.soundOn=soundOf; LAB.frame(); } }
   if(x1<0) return null;
   return {l:x0/DPR,r:x1/DPR,t:y0/DPR,b:y1/DPR};
 }
-function уточнитьПоСледу(a,v){
+function refineByInk(a,v){
   /* схемы-панели (schema/hudAware) свёрстаны во весь кадр сами — их не трогаем */
-  if(!a||!a.def||a.def.безСледа||a.def.rotate3d||a.def.schema||a.def.hudAware) return v;
+  if(!a||!a.def||a.def.noTrace||a.def.rotate3d||a.def.schema||a.def.hudAware) return v;
   if(!(CW>140&&CH>140)) return v;                                  // полоса над конспектом — своё правило
-  const сл=следРисунка(a,v); if(!сл) return v;
-  const bw=Math.max(1,сл.r-сл.l), bh=Math.max(1,сл.b-сл.t);
-  const поле=prefGet('fitMargin')!=null?+prefGet('fitMargin'):0.88;
-  let k=Math.min(CW*поле/bw, CH*поле/bh);
+  const sl=inkTrace(a,v); if(!sl) return v;
+  const bw=Math.max(1,sl.r-sl.l), bh=Math.max(1,sl.b-sl.t);
+  const fieldOf=prefGet('fitMargin')!=null?+prefGet('fitMargin'):0.88;
+  let k=Math.min(CW*fieldOf/bw, CH*fieldOf/bh);
   /* только увеличиваем: что «вылезает» за кадр — это силовые линии и оси,
      они и должны уходить за край */
   if(k<1.12) return v;
   k=Math.min(k,3);
   const ppm0=PX_PER_M*v.scale;
-  const cx=(сл.l+сл.r)/2, cy=(сл.t+сл.b)/2;                          // центр следа на экране
+  const cx=(sl.l+sl.r)/2, cy=(sl.t+sl.b)/2;                          // центр следа на экране
   const wx=v.x+(cx-CW/2)/ppm0, wy=v.y-(cy-CH/2)/ppm0;               // он же в мире
   return Object.assign({},v,{x:wx,y:wy,scale:clamp(v.scale*k,ZMIN,ZMAX)});
 }
 function fitView(){ const a=A(); if(!a) return;
-  let v=видВКадре(a.def,a.params);
-  if(prefGet('fitByInk')!==false){ try{ v=уточнитьПоСледу(a,v); }catch(_){} }
+  let v=viewInFrame(a.def,a.params);
+  if(prefGet('fitByInk')!==false){ try{ v=refineByInk(a,v); }catch(_){} }
   Object.assign(a.view,v); setZoom(); }
 const kzs=()=>clamp(+prefGet('keyZoomStep')||1.8,1.2,2.6);   // настраиваемый шаг зума
 $$('#btn-zin').onclick=()=>zoom(kzs());
@@ -3561,22 +3561,22 @@ const TOOL_STYLE={
      обязан открываться как открывался.
      Описания оставлены, чтобы РАНЕЕ НАРИСОВАННОЕ открывалось как прежде:
      отрисовка берёт основу стиля отсюда по типу пометки. */
-  note:  {c:'--measure', base:2,   былое:true},
-  vector:{c:'--accent',  base:1.4, былое:true},
-  dim:   {c:'--measure', base:1,   line:'solid', былое:true},
-  angle: {c:'--accent',  base:1.4, былое:true},
-  guide: {c:'--accent',  base:1,   line:'dash', былое:true},
+  note:  {c:'--measure', base:2,   past:true},
+  vector:{c:'--accent',  base:1.4, past:true},
+  dim:   {c:'--measure', base:1,   line:'solid', past:true},
+  angle: {c:'--accent',  base:1.4, past:true},
+  guide: {c:'--accent',  base:1,   line:'dash', past:true},
 };
 /* Инструменты, которые оставляют пометку на сцене. Список нужен не только
    полосе настроек: у них Shift и Alt заняты рисованием, а не панорамой. */
-const РИСУЮЩИЕ=new Set(Object.keys(TOOL_STYLE).filter(k=>!TOOL_STYLE[k].былое));
+const DRAWING_TOOLS=new Set(Object.keys(TOOL_STYLE).filter(k=>!TOOL_STYLE[k].past));
 /* Shift держит направление: 0°, 45°, 90°. Считаем по мировым координатам —
    оси сцены равномасштабны, поэтому угол на экране получается тот же. */
-function подРавнение(x0,y0,x,y,держать){
-  if(!держать) return [x,y];
+function subEquation(x0,y0,x,y,hold){
+  if(!hold) return [x,y];
   const dx=x-x0, dy=y-y0, d=Math.hypot(dx,dy);
   if(d<1e-9) return [x,y];
-  const шаг=Math.PI/4, a=Math.round(Math.atan2(dy,dx)/шаг)*шаг;
+  const step_=Math.PI/4, a=Math.round(Math.atan2(dy,dx)/step_)*step_;
   return [x0+d*Math.cos(a), y0+d*Math.sin(a)];
 }
 /* Пунктир в мировых единицах: рисунок масштабируется зумом, и постоянный
@@ -3603,17 +3603,17 @@ const tstyle=t=>S.tstyle[t]||{c:(TOOL_STYLE[t]||{}).c,k:1};
 function markStyle(t){
   const d=TOOL_STYLE[t]||{base:1}, s=tstyle(t);
   const o={c:s.c||d.c, w:(d.base||1)*(s.k||1)};
-  const есть=x=>(d.opts||[]).includes(x);
-  if(есть('line'))  o.line = s.line!==undefined ? s.line : (d.line||'solid');
-  if(есть('alpha')) o.a    = s.a!==undefined ? s.a : 1;
-  if(есть('label')) o.lbl  = s.lbl!==undefined ? s.lbl : true;
-  if(есть('fill'))  o.fill = s.fill!==undefined ? s.fill : true;
-  if(есть('arrow')) o.arr  = s.arr!==undefined ? s.arr : (d.arr||'none');
-  if(есть('size'))  o.fs   = s.fs!==undefined ? s.fs : 1;
-  if(есть('ext'))   o.ext  = s.ext!==undefined ? s.ext : false;
-  if(есть('ang'))   o.ang  = s.ang===true;
-  if(есть('unit'))  o.unit = s.unit||'m';
-  if(есть('dec'))   o.dec  = s.dec!==undefined ? s.dec : 2;
+  const exists=x=>(d.opts||[]).includes(x);
+  if(exists('line'))  o.line = s.line!==undefined ? s.line : (d.line||'solid');
+  if(exists('alpha')) o.a    = s.a!==undefined ? s.a : 1;
+  if(exists('label')) o.lbl  = s.lbl!==undefined ? s.lbl : true;
+  if(exists('fill'))  o.fill = s.fill!==undefined ? s.fill : true;
+  if(exists('arrow')) o.arr  = s.arr!==undefined ? s.arr : (d.arr||'none');
+  if(exists('size'))  o.fs   = s.fs!==undefined ? s.fs : 1;
+  if(exists('ext'))   o.ext  = s.ext!==undefined ? s.ext : false;
+  if(exists('ang'))   o.ang  = s.ang===true;
+  if(exists('unit'))  o.unit = s.unit||'m';
+  if(exists('dec'))   o.dec  = s.dec!==undefined ? s.dec : 2;
   /* Старое поле dash держим ради пометок, нарисованных прежними версиями:
      они хранят его в себе и должны рисоваться как рисовались. */
   if(d.dash!==undefined) o.dash=s.dash!==undefined?s.dash:d.dash;
@@ -3627,34 +3627,34 @@ function lineOf(an,D){
 }
 /* Единицы длины для линейки. Сцена считает в метрах, поэтому единица —
    это только множитель при выводе: оптике удобнее нанометры, карте — километры. */
-const ЕД_ДЛИНЫ=[['km',1e-3,'км'],['m',1,'м'],['mm',1e3,'мм'],['nm',1e9,'нм']];
-const едИмя=u=>(ЕД_ДЛИНЫ.find(x=>x[0]===u)||ЕД_ДЛИНЫ[1])[2];
-const едМножитель=u=>(ЕД_ДЛИНЫ.find(x=>x[0]===u)||ЕД_ДЛИНЫ[1])[1];
+const LENGTH_UNITS=[['km',1e-3,'км'],['m',1,'м'],['mm',1e3,'мм'],['nm',1e9,'нм']];
+const unitName=u=>(LENGTH_UNITS.find(x=>x[0]===u)||LENGTH_UNITS[1])[2];
+const unitFactor=u=>(LENGTH_UNITS.find(x=>x[0]===u)||LENGTH_UNITS[1])[1];
 
 /* ===== ЦВЕТ ИНСТРУМЕНТА =====
    Цвет хранится либо именем переменной темы ('--danger'), либо кодом
    ('#7c3aed'). Первое следует за сменой темы, второе — нет, и это осознанно:
    свой цвет человек подобрал под конкретную картинку. */
-const цветВCSS=v=>String(v||'').startsWith('#')?v:`var(${v})`;
-function цветВHex(v){
+const colorToCss=v=>String(v||'').startsWith('#')?v:`var(${v})`;
+function colorToHex(v){
   const t=String(v||'');
-  if(t.startsWith('#')) return нормHex(t);
-  return нормHex(css(t)||'#888888');
+  if(t.startsWith('#')) return normHex(t);
+  return normHex(css(t)||'#888888');
 }
-function нормHex(t){
+function normHex(t){
   t=String(t||'').trim();
   const m=t.match(/^rgba?\(([^)]+)\)$/i);
-  if(m){ const [r,g,b]=m[1].split(',').map(x=>Math.round(parseFloat(x))); return rgbВHex(r,g,b); }
+  if(m){ const [r,g,b]=m[1].split(',').map(x=>Math.round(parseFloat(x))); return rgbToHex(r,g,b); }
   if(/^#[0-9a-f]{3}$/i.test(t)) return '#'+t[1]+t[1]+t[2]+t[2]+t[3]+t[3];
   return /^#[0-9a-f]{6}$/i.test(t) ? t.toLowerCase() : '#888888';
 }
-const rgbВHex=(r,g,b)=>'#'+[r,g,b].map(x=>clamp(Math.round(x),0,255).toString(16).padStart(2,'0')).join('');
-function hsvВrgb(h,s,v){
+const rgbToHex=(r,g,b)=>'#'+[r,g,b].map(x=>clamp(Math.round(x),0,255).toString(16).padStart(2,'0')).join('');
+function hsvToRgb(h,s,v){
   h=((h%360)+360)%360; const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c;
   const [r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
   return [(r+m)*255,(g+m)*255,(b+m)*255];
 }
-function rgbВhsv(r,g,b){
+function rgbToHsv(r,g,b){
   r/=255; g/=255; b/=255;
   const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn;
   let h=0;
@@ -3664,83 +3664,83 @@ function rgbВhsv(r,g,b){
 /* Круг рисуем попиксельно: оттенок по углу, насыщенность по радиусу.
    176×176 — тридцать тысяч точек, это доли миллисекунды и считается заново
    только при смене яркости. */
-function рисоватьКруг(cv,val){
+function drawCircle(cv,val){
   const ctx=cv.getContext('2d'), N=cv.width, R=N/2, img=ctx.createImageData(N,N);
   const d=img.data;
   for(let y=0;y<N;y++) for(let x=0;x<N;x++){
     const dx=x-R+0.5, dy=y-R+0.5, r=Math.hypot(dx,dy), i=(y*N+x)*4;
     if(r>R){ d[i+3]=0; continue; }
-    const [cr,cg,cb]=hsvВrgb(Math.atan2(dy,dx)*180/Math.PI+90, Math.min(1,r/(R-1)), val);
+    const [cr,cg,cb]=hsvToRgb(Math.atan2(dy,dx)*180/Math.PI+90, Math.min(1,r/(R-1)), val);
     d[i]=cr; d[i+1]=cg; d[i+2]=cb;
     d[i+3]=r>R-1.2 ? Math.round(255*(R-r)/1.2) : 255;   // мягкий край вместо лесенки
   }
   ctx.putImageData(img,0,0);
 }
-function точкаКруга(cv,h,s){
+function circlePoint(cv,h,s){
   const R=cv.width/2, a=(h-90)*Math.PI/180, r=s*(R-1);
   return [R+r*Math.cos(a), R+r*Math.sin(a)];
 }
-let палитраЗакрыть=null;
-function открытьПалитру(якорь,текущий,взять){
+let paletteClose=null;
+function openPalette(anchor,currentItem,take){
   const pop=$('#pop-color'); if(!pop) return;
   const cv=$('#cw-canvas'), val=$('#cw-val'), prev=$('#cw-prev'), hex=$('#cw-hex');
-  let [h,sat,v]=rgbВhsv(...[1,3,5].map(i=>parseInt(цветВHex(текущий).substr(i,2),16)));
-  const показать=()=>{
-    const hx=rgbВHex(...hsvВrgb(h,sat,v));
+  let [h,sat,v]=rgbToHsv(...[1,3,5].map(i=>parseInt(colorToHex(currentItem).substr(i,2),16)));
+  const showIt=()=>{
+    const hx=rgbToHex(...hsvToRgb(h,sat,v));
     prev.style.background=hx; hex.value=hx.slice(1);
     const ctx=cv.getContext('2d');
-    рисоватьКруг(cv,v);
-    const [px,py]=точкаКруга(cv,h,sat);
+    drawCircle(cv,v);
+    const [px,py]=circlePoint(cv,h,sat);
     ctx.lineWidth=2; ctx.strokeStyle=v>0.6&&sat<0.6?'#00000099':'#ffffffcc';
     ctx.beginPath(); ctx.arc(px,py,7,0,7); ctx.stroke();
     ctx.lineWidth=1; ctx.strokeStyle='#00000055';
     ctx.beginPath(); ctx.arc(px,py,8.4,0,7); ctx.stroke();
   };
-  const принять=()=>{ взять(rgbВHex(...hsvВrgb(h,sat,v))); };
+  const accept=()=>{ take(rgbToHex(...hsvToRgb(h,sat,v))); };
   val.value=Math.round(v*100);
-  val.oninput=()=>{ v=+val.value/100; показать(); };
-  val.onchange=принять;
-  const поКругу=e=>{
+  val.oninput=()=>{ v=+val.value/100; showIt(); };
+  val.onchange=accept;
+  const looped=e=>{
     const r=cv.getBoundingClientRect(), R=cv.width/2;
     const dx=(e.clientX-r.left)*(cv.width/r.width)-R, dy=(e.clientY-r.top)*(cv.height/r.height)-R;
     h=Math.atan2(dy,dx)*180/Math.PI+90; sat=Math.min(1,Math.hypot(dx,dy)/(R-1));
-    показать();
+    showIt();
   };
-  cv.onpointerdown=e=>{ cv.setPointerCapture(e.pointerId); поКругу(e); };
-  cv.onpointermove=e=>{ if(e.buttons) поКругу(e); };
-  cv.onpointerup=принять;
+  cv.onpointerdown=e=>{ cv.setPointerCapture(e.pointerId); looped(e); };
+  cv.onpointermove=e=>{ if(e.buttons) looped(e); };
+  cv.onpointerup=accept;
   hex.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter') hex.blur(); };
   hex.onchange=()=>{
-    const hx=нормHex('#'+String(hex.value).replace(/[^0-9a-f]/gi,''));
-    [h,sat,v]=rgbВhsv(...[1,3,5].map(i=>parseInt(hx.substr(i,2),16)));
-    val.value=Math.round(v*100); показать(); взять(hx);
+    const hx=normHex('#'+String(hex.value).replace(/[^0-9a-f]/gi,''));
+    [h,sat,v]=rgbToHsv(...[1,3,5].map(i=>parseInt(hx.substr(i,2),16)));
+    val.value=Math.round(v*100); showIt(); take(hx);
   };
   // готовые цвета темы — внутри палитры, а не в самой полосе
   const ps=$('#cw-presets'); ps.innerHTML='';
   for(const [cv2,name] of TOOL_COLORS){
     const b=document.createElement('button');
-    b.type='button'; b.className='cw-p'+(текущий===cv2?' on':''); b.title=name;
+    b.type='button'; b.className='cw-p'+(currentItem===cv2?' on':''); b.title=name;
     b.style.background=`var(${cv2})`;
-    b.onclick=()=>{ взять(cv2); закрытьПалитру(); };
+    b.onclick=()=>{ take(cv2); closePalette(); };
     ps.appendChild(b);
   }
-  $('#cw-ok').onclick=()=>{ принять(); закрытьПалитру(); };
-  показать();
+  $('#cw-ok').onclick=()=>{ accept(); closePalette(); };
+  showIt();
   document.querySelectorAll('.pop').forEach(x=>{ if(x!==pop) x.classList.add('hidden'); });
   pop.style.visibility='hidden'; pop.classList.remove('hidden');
-  const r=якорь.getBoundingClientRect(), w=pop.offsetWidth, hh=pop.offsetHeight;
+  const r=anchor.getBoundingClientRect(), w=pop.offsetWidth, hh=pop.offsetHeight;
   pop.style.left=clamp(r.left+r.width/2-w/2,8,innerWidth-w-8)+'px';
   pop.style.top=clamp(r.top-hh-8, 8, innerHeight-hh-8)+'px';
   pop.style.visibility='visible';
-  палитраЗакрыть=закрытьПалитру;
+  paletteClose=closePalette;
 }
-function закрытьПалитру(){ const p=$('#pop-color'); if(p) p.classList.add('hidden'); палитраЗакрыть=null; }
+function closePalette(){ const p=$('#pop-color'); if(p) p.classList.add('hidden'); paletteClose=null; }
 /* Последние цвета: три кружка рядом с палитрой. Возврат к только что
    использованному цвету — самое частое действие, а искать его заново в круге
    каждый раз утомительно. */
-function запомнитьЦвет(v){
-  const было=(S.recentColors||[]).filter(x=>x!==v);
-  S.recentColors=[v,...было].slice(0,6);
+function rememberColor(v){
+  const wasBefore=(S.recentColors||[]).filter(x=>x!==v);
+  S.recentColors=[v,...wasBefore].slice(0,6);
   LS.set('recentColors',S.recentColors);
 }
 function renderToolbar(){
@@ -3749,31 +3749,31 @@ function renderToolbar(){
      типов пометок в TOOL_STYLE остались ради старых рисунков — настраивать
      в них нечего, инструмента с таким именем в стойке уже нет. */
   const def=TOOL_STYLE[S.tool];
-  const жив=!!def && !def.былое;
-  bar.classList.toggle('hidden', !жив);
-  $('#cwrap').classList.toggle('has-toolbar', жив);
-  if(!жив) return;
+  const isLive=!!def && !def.past;
+  bar.classList.toggle('hidden', !isLive);
+  $('#cwrap').classList.toggle('has-toolbar', isLive);
+  if(!isLive) return;
   const s=tstyle(S.tool);
   const ws=$('#pb-widths'), ex=$('#pb-extra'), rec=$('#pb-recent');
   ws.innerHTML=''; ex.innerHTML=''; rec.innerHTML='';
-  const save=upd=>{ if(upd.c) запомнитьЦвет(upd.c);
+  const save=upd=>{ if(upd.c) rememberColor(upd.c);
                     S.tstyle=Object.assign({}, S.tstyle, {[S.tool]:Object.assign({}, tstyle(S.tool), upd)});
                     LS.set('tstyle',S.tstyle); renderToolbar(); };
-  const есть=x=>(def.opts||[]).includes(x);
+  const exists=x=>(def.opts||[]).includes(x);
 
   /* ЦВЕТ. Кружок открывает круговую палитру; рядом — три последних цвета.
      Шести готовых кнопок в полосе больше нет: они ушли внутрь палитры, а
      место заняли те цвета, которыми человек действительно только что рисовал. */
-  const текЦвет=s.c||def.c;
-  const точка=$('#pb-color');
-  if(точка){
-    точка.style.setProperty('--pc', цветВCSS(текЦвет));
-    точка.onclick=e=>{ e.stopPropagation(); открытьПалитру(точка,текЦвет,v=>save({c:v})); };
+  const curColor=s.c||def.c;
+  const point=$('#pb-color');
+  if(point){
+    point.style.setProperty('--pc', colorToCss(curColor));
+    point.onclick=e=>{ e.stopPropagation(); openPalette(point,curColor,v=>save({c:v})); };
   }
-  for(const v of (S.recentColors||[]).filter(v=>v!==текЦвет).slice(0,3)){
+  for(const v of (S.recentColors||[]).filter(v=>v!==curColor).slice(0,3)){
     const b=document.createElement('button');
     b.type='button'; b.className='pb-dot pb-mini'; b.title='Недавний цвет';
-    b.style.setProperty('--pc',цветВCSS(v));
+    b.style.setProperty('--pc',colorToCss(v));
     b.innerHTML='<i></i>';
     b.onclick=()=>save({c:v});
     rec.appendChild(b);
@@ -3791,20 +3791,20 @@ function renderToolbar(){
                   `<span class="pb-nu">px</span>`+
                   `<button class="pb-nb" data-d="1" tabindex="-1">+</button>`;
     const inp=box.querySelector('.pb-ni');
-    const ставь=v=>{ v=clamp(+v||0.1,0.2,24); save({k:v/(def.base||1)}); };
-    inp.onchange=()=>ставь(String(inp.value).replace(',','.'));
+    const put=v=>{ v=clamp(+v||0.1,0.2,24); save({k:v/(def.base||1)}); };
+    inp.onchange=()=>put(String(inp.value).replace(',','.'));
     inp.onkeydown=e=>{ e.stopPropagation();
       if(e.key==='Enter'){ inp.blur(); return; }
       if(e.key==='ArrowUp'||e.key==='ArrowDown'){ e.preventDefault();
-        ставь((+String(inp.value).replace(',','.')||1)+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?1:0.2)); } };
+        put((+String(inp.value).replace(',','.')||1)+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?1:0.2)); } };
     box.querySelectorAll('.pb-nb').forEach(b2=>b2.onclick=()=>
-      ставь((+String(inp.value).replace(',','.')||1)+(+b2.dataset.d)*0.2));
+      put((+String(inp.value).replace(',','.')||1)+(+b2.dataset.d)*0.2));
     ws.appendChild(box);
-    const обр=document.createElement('span'); обр.className='pb-prev';
-    обр.style.setProperty('--pw',Math.max(1,Math.min(22,px))+'px');
-    обр.style.setProperty('--pc',цветВCSS(текЦвет));
-    обр.innerHTML='<i></i>';
-    ws.appendChild(обр);
+    const inverse=document.createElement('span'); inverse.className='pb-prev';
+    inverse.style.setProperty('--pw',Math.max(1,Math.min(22,px))+'px');
+    inverse.style.setProperty('--pc',colorToCss(curColor));
+    inverse.innerHTML='<i></i>';
+    ws.appendChild(inverse);
   }
 
   /* Остальные свойства — сегментами. Показываем только то, что этот
@@ -3812,94 +3812,94 @@ function renderToolbar(){
      В самой полосе остаётся только то, что меняют по ходу рисования; всё
      прочее уходит в «Ещё» строками с подписями — иначе у линейки полоса
      разрасталась почти на тысячу пикселей и не влезала в сцену. */
-  const ещёБокс=$('#tm-body'); if(ещёБокс) ещёБокс.innerHTML='';
-  let вЕщё=0;
-  const группа=(титул,пункты,текущее,при,вПолосе)=>{
-    const g=document.createElement('div'); g.className='pb-seg'; g.title=титул;
-    for(const [v,подпись,разметка] of пункты){
+  const moreBox=$('#tm-body'); if(moreBox) moreBox.innerHTML='';
+  let inMore=0;
+  const groupOf=(title_,itemsOf,currentOne,at_,inStrip)=>{
+    const g=document.createElement('div'); g.className='pb-seg'; g.title=title_;
+    for(const [v,caption_,markup] of itemsOf){
       const b=document.createElement('button');
-      b.type='button'; b.className='pb-s'+(текущее===v?' on':''); b.title=подпись;
-      b.innerHTML=разметка||подпись;
-      b.onclick=()=>при(v);
+      b.type='button'; b.className='pb-s'+(currentOne===v?' on':''); b.title=caption_;
+      b.innerHTML=markup||caption_;
+      b.onclick=()=>at_(v);
       g.appendChild(b);
     }
-    if(вПолосе||!ещёБокс){ ex.appendChild(g); return; }
-    const строка=document.createElement('div'); строка.className='tm-row';
-    const имя=document.createElement('span'); имя.className='tm-l'; имя.textContent=титул;
-    строка.append(имя,g); ещёБокс.appendChild(строка); вЕщё++;
+    if(inStrip||!moreBox){ ex.appendChild(g); return; }
+    const line__=document.createElement('div'); line__.className='tm-row';
+    const name_=document.createElement('span'); name_.className='tm-l'; name_.textContent=title_;
+    line__.append(name_,g); moreBox.appendChild(line__); inMore++;
   };
-  if(есть('line')){
-    const тек=s.line!==undefined?s.line:(def.line||'solid');
+  if(exists('line')){
+    const cur=s.line!==undefined?s.line:(def.line||'solid');
     /* На компьютере тип линии стоит в полосе, на телефоне уезжает в «⋯»:
        там на всю полосу 368 пикселей, и три кнопки типа линии — это ровно
        та разница, после которой полоса начинает ползать вбок. */
-    группа('Тип линии',TOOL_LINES.map(([v,n])=>[v,n,`<i class="ln-${v}"></i>`]),тек,v=>save({line:v}),!isNarrow());
+    groupOf('Тип линии',TOOL_LINES.map(([v,n])=>[v,n,`<i class="ln-${v}"></i>`]),cur,v=>save({line:v}),!isNarrow());
   }
   /* ПРОЗРАЧНОСТЬ ползунком. Три ступени — грубо: между «полупрозрачно» и
      «едва видно» лежит почти всё, что нужно для подложки под чертёж. */
-  if(есть('alpha')){
+  if(exists('alpha')){
     const a1=Math.round((s.a!==undefined?s.a:1)*100);
     const box=document.createElement('div'); box.className='pb-alpha'; box.title='Прозрачность';
     box.innerHTML=`<input type="range" min="5" max="100" step="5" value="${a1}">`+
                   `<input class="pb-ap" inputmode="numeric" value="${a1}"><span class="pb-nu">%</span>`;
-    const [пол,чис]=[box.querySelector('input[type=range]'),box.querySelector('.pb-ap')];
+    const [floor,num_]=[box.querySelector('input[type=range]'),box.querySelector('.pb-ap')];
     // тянем — видно сразу, сохраняем по отпусканию: перерисовка полосы на
     // каждом шаге обрывала бы сам жест
-    пол.oninput=()=>{ чис.value=пол.value; };
-    пол.onchange=()=>save({a:+пол.value/100});
-    чис.onchange=()=>save({a:clamp(+чис.value||100,5,100)/100});
-    чис.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter') чис.blur(); };
+    floor.oninput=()=>{ num_.value=floor.value; };
+    floor.onchange=()=>save({a:+floor.value/100});
+    num_.onchange=()=>save({a:clamp(+num_.value||100,5,100)/100});
+    num_.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter') num_.blur(); };
     ex.appendChild(box);
   }
-  if(есть('arrow')){
-    const тек=s.arr!==undefined?s.arr:(def.arr||'none');
-    группа('Стрелки',[['none','без стрелок','—'],['end','на конце','→'],['both','с обеих сторон','↔']],
-      тек,v=>save({arr:v}));
+  if(exists('arrow')){
+    const cur=s.arr!==undefined?s.arr:(def.arr||'none');
+    groupOf('Стрелки',[['none','без стрелок','—'],['end','на конце','→'],['both','с обеих сторон','↔']],
+      cur,v=>save({arr:v}));
   }
-  if(есть('ang')){
-    const вкл=s.ang===true;
-    группа('Угол к горизонтали',[[false,'без угла','·'],[true,'показывать угол','∠']],вкл,v=>save({ang:v}));
+  if(exists('ang')){
+    const on=s.ang===true;
+    groupOf('Угол к горизонтали',[[false,'без угла','·'],[true,'показывать угол','∠']],on,v=>save({ang:v}));
   }
-  if(есть('size')){
-    const тек=s.fs!==undefined?s.fs:1;
-    группа('Кегль подписи',[[0.85,'мелко','<span style="font-size:9px">А</span>'],
+  if(exists('size')){
+    const cur=s.fs!==undefined?s.fs:1;
+    groupOf('Кегль подписи',[[0.85,'мелко','<span style="font-size:9px">А</span>'],
                             [1,'обычно','<span style="font-size:12px">А</span>'],
                             [1.35,'крупно','<span style="font-size:15px">А</span>']],
-      тек,v=>save({fs:v}));
+      cur,v=>save({fs:v}));
   }
-  if(есть('fill')){
-    const вкл=s.fill!==false;
-    группа('Заливка',[[true,'с заливкой','<i class="fl on"></i>'],[false,'без заливки','<i class="fl"></i>']],
-      вкл,v=>save({fill:v}));
+  if(exists('fill')){
+    const on=s.fill!==false;
+    groupOf('Заливка',[[true,'с заливкой','<i class="fl on"></i>'],[false,'без заливки','<i class="fl"></i>']],
+      on,v=>save({fill:v}));
   }
-  if(есть('ext')){
-    const вкл=s.ext===true;
-    группа('Выноски как на чертеже',[[false,'простая линия','—'],[true,'с выносками','⟷']],
-      вкл,v=>save({ext:v}));
+  if(exists('ext')){
+    const on=s.ext===true;
+    groupOf('Выноски как на чертеже',[[false,'простая линия','—'],[true,'с выносками','⟷']],
+      on,v=>save({ext:v}));
   }
-  if(есть('unit')){
-    const тек=s.unit||'m';
-    группа('Единица измерения',ЕД_ДЛИНЫ.map(([v,,n])=>[v,n,n]),тек,v=>save({unit:v}));
+  if(exists('unit')){
+    const cur=s.unit||'m';
+    groupOf('Единица измерения',LENGTH_UNITS.map(([v,,n])=>[v,n,n]),cur,v=>save({unit:v}));
   }
-  if(есть('dec')){
-    const тек=s.dec!==undefined?s.dec:2;
-    группа('Знаков после запятой',[0,1,2,3].map(v=>[v,v+' знаков после запятой',String(v)]),тек,v=>save({dec:v}));
+  if(exists('dec')){
+    const cur=s.dec!==undefined?s.dec:2;
+    groupOf('Знаков после запятой',[0,1,2,3].map(v=>[v,v+' знаков после запятой',String(v)]),cur,v=>save({dec:v}));
   }
-  if(есть('label')){
-    const вкл=s.lbl!==false;
-    группа('Подпись с числом',[[true,'показывать число','1,2'],[false,'без числа','·']],
-      вкл,v=>save({lbl:v}));
+  if(exists('label')){
+    const on=s.lbl!==false;
+    groupOf('Подпись с числом',[[true,'показывать число','1,2'],[false,'без числа','·']],
+      on,v=>save({lbl:v}));
   }
   /* Кнопка «Ещё» появляется только когда за ней что-то есть. */
-  const кнЕщё=$('#pb-more');
-  if(кнЕщё){
-    кнЕщё.classList.toggle('hidden',!вЕщё);
-    кнЕщё.onclick=e=>{ e.stopPropagation();
+  const moreBtn=$('#pb-more');
+  if(moreBtn){
+    moreBtn.classList.toggle('hidden',!inMore);
+    moreBtn.onclick=e=>{ e.stopPropagation();
       const pop=$('#pop-toolmore');
       if(!pop.classList.contains('hidden')){ pop.classList.add('hidden'); return; }
       document.querySelectorAll('.pop').forEach(x=>x.classList.add('hidden'));
       pop.style.visibility='hidden'; pop.classList.remove('hidden');
-      const r=кнЕщё.getBoundingClientRect(), w=pop.offsetWidth, hh=pop.offsetHeight;
+      const r=moreBtn.getBoundingClientRect(), w=pop.offsetWidth, hh=pop.offsetHeight;
       pop.style.left=clamp(r.left+r.width/2-w/2,8,innerWidth-w-8)+'px';
       pop.style.top=clamp(r.top-hh-8,8,innerHeight-hh-8)+'px';
       pop.style.visibility='visible';
@@ -3908,20 +3908,20 @@ function renderToolbar(){
   /* Сброс к исходному виду: настроек стало много, и вернуть инструмент
      к заводскому состоянию щелчками было бы долго. Кнопка стоит в разметке
      последней, чтобы «Ещё» и сброс не уезжали за край прокруткой полосы. */
-  const сброс=$('#pb-reset');
-  if(сброс) сброс.onclick=()=>{ const t=Object.assign({}, S.tstyle); delete t[S.tool];
+  const resetOne=$('#pb-reset');
+  if(resetOne) resetOne.onclick=()=>{ const t=Object.assign({}, S.tstyle); delete t[S.tool];
                                 S.tstyle=t; LS.set('tstyle',S.tstyle); renderToolbar(); };
 }
 /* Размерная линия была отдельным инструментом, хотя строит то же измерение,
    что и линейка, — отличалась только оформлением концов. Держать ради этого
    вторую кнопку в стойке незачем: у линейки есть переключатель «с выносками».
    Старые пометки типа dim продолжают рисоваться как раньше (TOOL_STYLE.dim). */
-function линейкаСВыносками(){ линейкаВРежиме({ext:true,arr:'none'}); }
+function rulerWithLeaders(){ rulerInMode({ext:true,arr:'none'}); }
 /* Вектор был отдельным инструментом и строил тот же отрезок, что линейка, —
    отличался стрелкой на конце. Теперь это её настройка. */
-function вектором(){ линейкаВРежиме({arr:'end',ext:false}); }
-function линейкаВРежиме(режим){
-  S.tstyle=Object.assign({}, S.tstyle, {ruler:Object.assign({}, tstyle('ruler'), режим)});
+function asVector(){ rulerInMode({arr:'end',ext:false}); }
+function rulerInMode(mode){
+  S.tstyle=Object.assign({}, S.tstyle, {ruler:Object.assign({}, tstyle('ruler'), mode)});
   LS.set('tstyle',S.tstyle);
   setTool('ruler');
 }
@@ -3932,9 +3932,9 @@ function setTool(t){
   document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
   renderToolbar();
   const CUR={pan:'grab',eraser:'cell',note:'text',select:'default'};
-  const им=инструментМодели(t);
-  $('#cwrap').style.cursor=им?(им.cursor||'pointer'):(CUR[t]||'crosshair');
-  if(им&&им.hint) toast(им.name+': '+им.hint);
+  const im=modelTool(t);
+  $('#cwrap').style.cursor=im?(im.cursor||'pointer'):(CUR[t]||'crosshair');
+  if(im&&im.hint) toast(im.name+': '+im.hint);
   // подсказка, как завершить многоточечный инструмент
   if(t==='select') toast('Выделение: клик по рисунку — выбрать, протяг — обвести рамкой, Delete — удалить');
   else if(t==='area') toast('Площадь: кликайте вершины, двойной клик — замкнуть');
@@ -4007,7 +4007,7 @@ initRailGroups();
    параметров значение попадает, когда кнопку отпустили. */
 /* Собрать условие задачи в модели: открыть сцену, вернуть параметры к
    умолчаниям и наложить на них значения из условия (pr.setup). */
-function собратьУсловие(pr){
+function buildStatement(pr){
   if(!pr||!pr.sim||!SIMS[pr.sim]) return;
   openSim(pr.sim); const a=A(); if(!a) return;
   const v={}; for(const q of a.def.params) if(q.key) v[q.key]=q.default;
@@ -4016,33 +4016,33 @@ function собратьУсловие(pr){
   if(typeof isNarrow==='function'&&isNarrow()&&typeof openSimMobile==='function') try{ openSimMobile(); }catch(_){}
   toast('Условие собрано в модели — запустите её');
 }
-function инструментыМодели(a){
+function modelTools(a){
   a=a||A(); if(!a||!a.def.tools) return [];
-  try{ const т=typeof a.def.tools==='function'?a.def.tools(a.params):a.def.tools; return т||[]; }catch(_){ return []; }
+  try{ const t=typeof a.def.tools==='function'?a.def.tools(a.params):a.def.tools; return t||[]; }catch(_){ return []; }
 }
-function инструментМодели(id){ if(!id||!/^sim:/.test(id)) return null; return инструментыМодели().find(x=>'sim:'+x.id===id)||null; }
-function контекстИнструмента(a,px,py,e){
+function modelTool(id){ if(!id||!/^sim:/.test(id)) return null; return modelTools().find(x=>'sim:'+x.id===id)||null; }
+function toolContext(a,px,py,e){
   const [wx,wy]=px==null?[NaN,NaN]:toWorld(px,py);
-  a.инстр=a.инстр||{};
-  const тронуто=a.инстр.тронуто||(a.инстр.тронуто=new Set());
-  return {a,p:a.params,s:a.state,wx,wy,px,py,ppm:ppm(),shift:!!(e&&e.shiftKey),выбор:a.инстр,toScreen,
+  a.tools_=a.tools_||{};
+  const touched=a.tools_.touched||(a.tools_.touched=new Set());
+  return {a,p:a.params,s:a.state,wx,wy,px,py,ppm:ppm(),shift:!!(e&&e.shiftKey),выбор:a.tools_,toScreen,
     set(key,v){ const pd=(a.def.params||[]).find(x=>x.key===key); if(!pd||!isFinite(v)) return;
       if(isFinite(pd.min)) v=Math.max(pd.min,v); if(isFinite(pd.max)) v=Math.min(pd.max,v);
       if(pd.step) v=round(Math.round(v/pd.step)*pd.step,pd.step);
-      if(a.params[key]!==v){ a.params[key]=v; тронуто.add(key); } }};
+      if(a.params[key]!==v){ a.params[key]=v; touched.add(key); } }};
 }
 /* значения, изменённые инструментом, — в поля параметров (без перестройки панели) */
-function полеПараметра(key,v){
+function paramField(key,v){
   const d=document.querySelector(`#params .param[data-key="${key}"]`); if(!d) return;
   const inp=d.querySelector('input[data-num]'); if(inp&&document.activeElement!==inp) inp.value=v;
-  const рз=d.querySelector('.p-rng'); if(рз) рз.value=v;
+  const rz=d.querySelector('.p-rng'); if(rz) rz.value=v;
 }
-function применитьИнструмент(a,итог){
-  const т=a.инстр&&a.инстр.тронуто; if(!т||!т.size) return;
-  for(const k of т) полеПараметра(k,a.params[k]);
-  if(итог){ restart(a); pushUndo(a); т.clear();
+function applyTool(a,totalOf){
+  const t=a.tools_&&a.tools_.touched; if(!t||!t.size) return;
+  for(const k of t) paramField(k,a.params[k]);
+  if(totalOf){ restart(a); pushUndo(a); t.clear();
     document.querySelectorAll('#params .param').forEach(d=>{ const pd=(a.def.params||[]).find(x=>x.key===d.dataset.key);
-      if(pd) d.classList.toggle('changed',String(a.params[pd.key])!==String(исходное(a.def,pd))); }); }
+      if(pd) d.classList.toggle('changed',String(a.params[pd.key])!==String(initialOf(a.def,pd))); }); }
   else { a.state=a.def.init(a.params); a.hist=[]; a.tick=0; }
 }
 
@@ -4053,18 +4053,18 @@ function renderSimTools(){
   const box=$('#simtools'), sep=$('#grp-build'); if(!box) return;
   const a=A();
   const items=(a&&a.def.ctxTools)? a.def.ctxTools(a.params) : [];
-  const свои=a?инструментыМодели(a):[];
-  box.innerHTML=''; sep.style.display=(items.length||свои.length)?'':'none';
-  for(const т of свои){
+  const own=a?modelTools(a):[];
+  box.innerHTML=''; sep.style.display=(items.length||own.length)?'':'none';
+  for(const t of own){
     const b=document.createElement('button');
-    b.className='iconbtn tool simtool simtool-m'+(S.tool==='sim:'+т.id?' on':''); b.dataset.tool='sim:'+т.id;
-    b.title=т.name+(т.hint?' — '+т.hint:''); b.setAttribute('aria-label',т.name);
-    b.innerHTML=`<svg viewBox="0 0 24 24">${т.icon||'<circle cx="12" cy="12" r="5"/>'}</svg>`;
-    b.onclick=()=>setTool('sim:'+т.id);
+    b.className='iconbtn tool simtool simtool-m'+(S.tool==='sim:'+t.id?' on':''); b.dataset.tool='sim:'+t.id;
+    b.title=t.name+(t.hint?' — '+t.hint:''); b.setAttribute('aria-label',t.name);
+    b.innerHTML=`<svg viewBox="0 0 24 24">${t.icon||'<circle cx="12" cy="12" r="5"/>'}</svg>`;
+    b.onclick=()=>setTool('sim:'+t.id);
     box.appendChild(b);
   }
   // выбранный инструмент модели остался от другой сцены — возвращаемся к перемещению
-  if(/^sim:/.test(S.tool||'')&&!свои.some(т=>'sim:'+т.id===S.tool)) setTool('pan');
+  if(/^sim:/.test(S.tool||'')&&!own.some(t2=>'sim:'+t2.id===S.tool)) setTool('pan');
   items.forEach((it,i)=>{
     const b=document.createElement('button');
     b.className='iconbtn simtool';
@@ -4122,18 +4122,18 @@ $$('#tab-search').onclick=()=>{ tabOn('#tab-search'); $('#sidebar').classList.re
    Раньше режим закладок включался навсегда: на «стенде» панель с ними нельзя
    было закрыть кнопкой, а «Содержание» потом открывалось всё с теми же
    закладками вместо курса. */
-function режимЗакладок(вкл){
-  S.markMode=!!вкл; tabOn(вкл?'#tab-marks':'#tab-topics');
-  if(!вкл&&$('#search').value&&document.documentElement.dataset.lay==='bench') $('#search').value='';
+function bookmarkMode(on){
+  S.markMode=!!on; tabOn(on?'#tab-marks':'#tab-topics');
+  if(!on&&$('#search').value&&document.documentElement.dataset.lay==='bench') $('#search').value='';
   renderTree($('#search').value);
-  const з=$('#tab-marks'); if(з) з.setAttribute('aria-pressed',String(!!вкл));
-  document.querySelectorAll('#side-seg button').forEach(b=>b.classList.toggle('on',(b.dataset.m==='1')===!!вкл));
-  if(typeof отметить9==='function') отметить9();
+  const z=$('#tab-marks'); if(z) z.setAttribute('aria-pressed',String(!!on));
+  document.querySelectorAll('#side-seg button').forEach(b=>b.classList.toggle('on',(b.dataset.m==='1')===!!on));
+  if(typeof mark9==='function') mark9();
 }
-document.querySelectorAll('#side-seg button').forEach(b=>b.onclick=()=>режимЗакладок(b.dataset.m==='1'));
+document.querySelectorAll('#side-seg button').forEach(b=>b.onclick=()=>bookmarkMode(b.dataset.m==='1'));
 $$('#tab-marks').onclick=()=>{
-  const открыты=S.markMode&&!$('#sidebar').classList.contains('hidden');
-  режимЗакладок(!открыты);
+  const openList=S.markMode&&!$('#sidebar').classList.contains('hidden');
+  bookmarkMode(!openList);
 };
 $$('#search').oninput=e=>{ S.markMode=false; renderTree(e.target.value); };
 $$('#search').onkeydown=e=>e.stopPropagation();
@@ -4171,9 +4171,9 @@ $$('#btn-simfull').onclick=()=>{
   /* входя в полный экран, прячем список тем; выходя — возвращаем.
      Кнопкой ☰ (или клавишей B) его можно открыть поверх симуляции в любой момент. */
   const sb=$('#sidebar');
-  const закрыть= on || $('#app').classList.contains('mid');   // на средней ширине панель поверх и так закрыта
-  sb.classList.toggle('hidden',закрыть);
-  $('#btn-rail').setAttribute('aria-pressed',String(!закрыть));
+  const closeIt= on || $('#app').classList.contains('mid');   // на средней ширине панель поверх и так закрыта
+  sb.classList.toggle('hidden',closeIt);
+  $('#btn-rail').setAttribute('aria-pressed',String(!closeIt));
   if(on) toast('Список тем — кнопка слева вверху или клавиша B');
   requestAnimationFrame(resize);
 };
@@ -4202,7 +4202,7 @@ function doReset(){ const a=A(); if(!a) return; restart(a); toast('Симуля�
 $$('#btn-reset').onclick=()=>{ if(!A()) return;
   if(prefGet('confirmReset')) askConfirm('Сбросить симуляцию к начальному состоянию?',doReset);
   else doReset(); };
-$$('#btn-undo').onclick=общаяОтмена; $('#btn-redo').onclick=redo;
+$$('#btn-undo').onclick=globalUndo; $('#btn-redo').onclick=redo;
 $$('#btn-makeout').onclick=()=>{
   const a=A(); if(!a||!a.def.makeOutput) return;
   a.def.makeOutput(a.params); a.state=a.def.init(a.params);
@@ -4226,46 +4226,46 @@ $$('#btn-graph').onclick=()=>{ S.graphOn=!S.graphOn; $('#gbox').classList.toggle
       раскладка пересчитывается один раз в кадр.
 
    Двойной клик по разделителю сворачивает панель — на это не влияет. */
-function тянуть(ручка, начать, вести){
-  let тяга=null, ждёт=false;
-  const кадр=()=>{ if(ждёт) return; ждёт=true;
-    requestAnimationFrame(()=>{ ждёт=false; if(тяга) resize(); }); };
-  ручка.addEventListener('pointerdown',e=>{
+function drag_(grip, begin_, lead){
+  let thrust=null, waits=false;
+  const frame=()=>{ if(waits) return; waits=true;
+    requestAnimationFrame(()=>{ waits=false; if(thrust) resize(); }); };
+  grip.addEventListener('pointerdown',e=>{
     if(e.button!==undefined && e.button!==0) return;
-    тяга=начать(e); ручка.classList.add('drag');
-    try{ ручка.setPointerCapture(e.pointerId); }catch(_){}
+    thrust=begin_(e); grip.classList.add('drag');
+    try{ grip.setPointerCapture(e.pointerId); }catch(_){}
     e.preventDefault();
   });
-  ручка.addEventListener('pointermove',e=>{ if(!тяга) return; вести(e,тяга); кадр(); });
-  const конец=e=>{
-    if(!тяга) return;
-    тяга=null; ручка.classList.remove('drag');
-    try{ ручка.releasePointerCapture(e.pointerId); }catch(_){}
+  grip.addEventListener('pointermove',e=>{ if(!thrust) return; lead(e,thrust); frame(); });
+  const end=e=>{
+    if(!thrust) return;
+    thrust=null; grip.classList.remove('drag');
+    try{ grip.releasePointerCapture(e.pointerId); }catch(_){}
     requestAnimationFrame(resize);
   };
-  ручка.addEventListener('pointerup',конец);
-  ручка.addEventListener('pointercancel',конец);   // браузер отобрал жест
-  ручка.addEventListener('lostpointercapture',конец);
+  grip.addEventListener('pointerup',end);
+  grip.addEventListener('pointercancel',end);   // браузер отобрал жест
+  grip.addEventListener('lostpointercapture',end);
 }
 
 /* нижняя панель симуляции: перетаскивание высоты + сворачивание двойным кликом */
 const bottom=$('#simbottom'), hsplit=$('#hsplit');
-тянуть(hsplit,
+drag_(hsplit,
   e=>({y:e.clientY,h:bottom.getBoundingClientRect().height}),
-  (e,т)=>{
+  (e,t)=>{
     const max=$('#simpane').getBoundingClientRect().height-180;
-    const h=clamp(т.h-(e.clientY-т.y),0,Math.max(60,max));
+    const h=clamp(t.h-(e.clientY-t.y),0,Math.max(60,max));
     bottom.classList.toggle('collapsed',h<24);
-    высотаНиза=h; LS.set('bottomH',h);
+    bottomHeight=h; LS.set('bottomH',h);
     bottom.style.height=h+'px';
   });
 hsplit.addEventListener('dblclick',()=>{
   const col=bottom.classList.toggle('collapsed');
-  if(!col){ высотаНиза=300; LS.set('bottomH',300); bottom.style.height='300px'; }
+  if(!col){ bottomHeight=300; LS.set('bottomH',300); bottom.style.height='300px'; }
   requestAnimationFrame(resize);
 });
 
-тянуть($('#splitter'),
+drag_($('#splitter'),
   ()=>({}),
   e=>{
     /* Запоминаем долю, а не пиксели: пиксели, выставленные в альбомной
@@ -4275,10 +4275,10 @@ hsplit.addEventListener('dblclick',()=>{
       const w=clamp(e.clientX-$('#content').getBoundingClientRect().left,340,Math.max(340,innerWidth-560));
       LS.set('b9NotesW',w); $('#content').style.setProperty('--b9-nw',w+'px'); return;
     }
-    const к=колонки(); if(!к) return;
-    const w=clamp(innerWidth-e.clientX-к.справа,300,Math.max(300,к.доступно-360));
-    LS.set('simFrac',w/к.доступно);
-    разложитьКолонки();
+    const k=columnsOf(); if(!k) return;
+    const w=clamp(innerWidth-e.clientX-k.справа,300,Math.max(300,k.available-360));
+    LS.set('simFrac',w/k.available);
+    layoutColumns();
   });
 // на средней ширине панель тем лежит поверх текста: касание по тексту её убирает
 $$('#content').addEventListener('pointerdown',()=>{
@@ -4299,47 +4299,47 @@ $$('#splitter').addEventListener('dblclick',()=>{ LS.set('simFrac',null); reques
    Ширину пишем в style только здесь и только в компьютерной раскладке: в
    телефонной style очищается, иначе он перебил бы её правила (так и было
    после поворота планшета). */
-let высотаНиза=LS.get('bottomH',null);
-function колонки(){
-  const тело=document.querySelector('.body'); if(!тело) return null;
-  const рейка=$('#rail'), бок=$('#sidebar'), разд=$('#splitter');
-  const виден=el=>el&&!el.classList.contains('hidden')&&getComputedStyle(el).display!=='none';
-  const поверх=$('#app').classList.contains('mid')||$('#app').classList.contains('simfull');
-  const занято=(виден(рейка)?рейка.offsetWidth:0)+(виден(бок)&&!поверх?бок.offsetWidth:0)
-              +(виден(разд)?разд.offsetWidth:0);
-  const справа= document.documentElement.dataset.rail==='right'&&виден(рейка)? рейка.offsetWidth : 0;
-  return {доступно:Math.max(0,тело.clientWidth-занято), справа};
+let bottomHeight=LS.get('bottomH',null);
+function columnsOf(){
+  const body_=document.querySelector('.body'); if(!body_) return null;
+  const rail_=$('#rail'), side=$('#sidebar'), sec=$('#splitter');
+  const isVisibleNow=el=>el&&!el.classList.contains('hidden')&&getComputedStyle(el).display!=='none';
+  const overTop=$('#app').classList.contains('mid')||$('#app').classList.contains('simfull');
+  const occupied=(isVisibleNow(rail_)?rail_.offsetWidth:0)+(isVisibleNow(side)&&!overTop?side.offsetWidth:0)
+              +(isVisibleNow(sec)?sec.offsetWidth:0);
+  const onRight= document.documentElement.dataset.rail==='right'&&isVisibleNow(rail_)? rail_.offsetWidth : 0;
+  return {available:Math.max(0,body_.clientWidth-occupied), справа: onRight};
 }
-function разложитьКолонки(){
+function layoutColumns(){
   const app=$('#app'), sp=$('#simpane'); if(!app||!sp) return;
   /* стенд 9.0: стенд тянется сам, ширину конспекта задаёт bench.js, высоту
      деки — разделитель над ней (как в колонках) */
   if(document.documentElement.dataset.lay==='bench'){
     app.classList.remove('mid'); sp.style.flex=''; sp.style.width='';
-    const н=$('#simbottom'); if(н&&!н.classList.contains('collapsed')) н.style.height=Math.round(clamp(высотаНиза||Math.max(220,innerHeight*0.3),150,Math.max(160,innerHeight-360)))+'px';
+    const n=$('#simbottom'); if(n&&!n.classList.contains('collapsed')) n.style.height=Math.round(clamp(bottomHeight||Math.max(220,innerHeight*0.3),150,Math.max(160,innerHeight-360)))+'px';
     return;
   }
-  const средняя=!isNarrow()&&innerWidth<1200;
-  if(app.classList.contains('mid')!==средняя){
-    app.classList.toggle('mid',средняя);
+  const mean=!isNarrow()&&innerWidth<1200;
+  if(app.classList.contains('mid')!==mean){
+    app.classList.toggle('mid',mean);
     /* на средней ширине панель тем по умолчанию закрыта, на широкой открыта.
        В телефонной раскладке ею управляет ящик — не трогаем. */
-    if(!isNarrow()&&!app.classList.contains('simfull')) toggleSidebar(средняя);
+    if(!isNarrow()&&!app.classList.contains('simfull')) toggleSidebar(mean);
   }
-  const низ=$('#simbottom');
+  const bottomPart=$('#simbottom');
   if(isNarrow()||app.classList.contains('simfull')||sp.classList.contains('hidden')){
     sp.style.flex=''; sp.style.width='';
-    if(isNarrow()&&низ) низ.style.height='';
+    if(isNarrow()&&bottomPart) bottomPart.style.height='';
     return;
   }
-  const к=колонки(); if(!к||!к.доступно) return;
-  const доля=LS.get('simFrac',null);
-  let w= доля? доля*к.доступно : Math.min(470,Math.max(320,к.доступно*0.42));
-  w=Math.round(Math.max(300,Math.min(w,к.доступно-360)));
+  const k=columnsOf(); if(!k||!k.available) return;
+  const shareOf=LS.get('simFrac',null);
+  let w= shareOf? shareOf*k.available : Math.min(470,Math.max(320,k.available*0.42));
+  w=Math.round(Math.max(300,Math.min(w,k.available-360)));
   sp.style.flex=`0 0 ${w}px`; sp.style.width=w+'px';
-  if(низ&&высотаНиза!=null&&!низ.classList.contains('collapsed')){
+  if(bottomPart&&bottomHeight!=null&&!bottomPart.classList.contains('collapsed')){
     const max=Math.max(60,sp.getBoundingClientRect().height-180);
-    низ.style.height=Math.min(высотаНиза,max)+'px';
+    bottomPart.style.height=Math.min(bottomHeight,max)+'px';
   }
 }
 
@@ -4350,7 +4350,7 @@ function popup(btn,pop){
     if(!pop.classList.contains('hidden')){ pop.classList.add('hidden'); return; }
     // содержимое — до замера: иначе размер считается по старой разметке,
     // а меню сцены открывалось вообще без вкладок
-    if(pop.id==='pop-simmenu') собратьМенюСцены();
+    if(pop.id==='pop-simmenu') buildSceneMenu();
     const r=btn.getBoundingClientRect();
     pop.style.visibility='hidden'; pop.classList.remove('hidden');
     const h=pop.offsetHeight,w=pop.offsetWidth;
@@ -4370,33 +4370,33 @@ $$('#mi-copyout').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); copyR
    выгружают, чтобы перенести на другое устройство или раздать классу. */
 $$('#mi-notes-save').onclick=async()=>{
   $('#pop-simmenu').classList.add('hidden');
-  const a=A(); if(!a||!заметки(a).length){ toast('В этой симуляции заметок нет'); return; }
-  const данные={вид:'phy.sim/заметки',версия:1,симуляция:S.active,заметки:заметки(a)};
-  await сохранитьФайл(`${S.active}-заметки.json`,
-    new Blob([JSON.stringify(данные,null,1)],{type:'application/json'}));
+  const a=A(); if(!a||!notesList(a).length){ toast('В этой симуляции заметок нет'); return; }
+  const data={viewKind:'phy.sim/заметки',versionOf:1,симуляция:S.active,notesList:notesList(a)};
+  await saveToFile(`${S.active}-заметки.json`,
+    new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
 };
 $$('#mi-notes-load').onclick=()=>{
   $('#pop-simmenu').classList.add('hidden');
   const a=A(); if(!a){ toast('Сначала откройте симуляцию'); return; }
-  const вход=document.createElement('input');
-  вход.type='file'; вход.accept='.json,application/json';
-  вход.onchange=async()=>{
-    const f=вход.files&&вход.files[0]; if(!f) return;
+  const input=document.createElement('input');
+  input.type='file'; input.accept='.json,application/json';
+  input.onchange=async()=>{
+    const f=input.files&&input.files[0]; if(!f) return;
     try{
-      const д=JSON.parse(await текстФайла(f));
-      const список=Array.isArray(д)?д:д.заметки;
-      if(!Array.isArray(список)) throw new Error('это не файл заметок');
+      const d=migrateKeys(JSON.parse(await fileText(f)));
+      const listOf=Array.isArray(d)?d:d.notesList;
+      if(!Array.isArray(listOf)) throw new Error('это не файл заметок');
       /* Идентификаторы перевыдаём: иначе загруженные заметки склеились бы
          связями с теми, что уже лежат в этой симуляции. */
-      const карта={};
-      const свежие=список.map(n=>{ const ч=чистаяЗаметка(n); карта[n&&n.id]=ч.id=новыйИд(); return ч; });
-      for(const n of свежие) n.links=(n.links||[]).map(x=>карта[x]).filter(Boolean);
-      a.notes=[...заметки(a),...свежие];
-      сохранитьЗаметки(); renderNotes();
-      toast('Загружено заметок: '+свежие.length);
+      const mapOf={};
+      const freshOnes=listOf.map(n=>{ const h=cleanNote(n); mapOf[n&&n.id]=h.id=newId(); return h; });
+      for(const n of freshOnes) n.links=(n.links||[]).map(x=>mapOf[x]).filter(Boolean);
+      a.notes=[...notesList(a),...freshOnes];
+      saveNotes(); renderNotes();
+      toast('Загружено заметок: '+freshOnes.length);
     }catch(e){ toast('Не вышло: '+(e&&e.message||e)); }
   };
-  вход.click();
+  input.click();
 };
 $$('#mi-fitv').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); if(A()) fitView(); };
 $$('#mi-clear').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); $('#btn-clear').click(); };
@@ -4415,7 +4415,7 @@ function savePresetAs(a,name){
 };
 $$('#mi-reset').onclick=()=>{
   const a=A(); if(!a) return;
-  a.params={}; for(const p of a.def.params) if(p.type!=='group') a.params[p.key]=исходное(a.def,p);
+  a.params={}; for(const p of a.def.params) if(p.type!=='group') a.params[p.key]=initialOf(a.def,p);
   restart(a); a.annos=[];
   renderParams(); buildGraphs(); fitView(); toast('Всё сброшено');
 };
@@ -4426,7 +4426,7 @@ $$('#mi-png').onclick=()=>{
   c.drawImage(scene,0,0); c.drawImage(overlay,0,0);
   /* Через общий путь сохранения, а не ссылкой: в Android-обёртке ссылка
      молчит, и «снимок кадра» там никогда не работал. */
-  o.toBlob(b=>{ if(b) сохранитьФайл(S.active+'.png',b); else toast('Не вышло собрать снимок'); },'image/png');
+  o.toBlob(b=>{ if(b) saveToFile(S.active+'.png',b); else toast('Не вышло собрать снимок'); },'image/png');
 };
 const VQ={low:{b:2.5e6,fps:24,k:1},med:{b:8e6,fps:30,k:1},high:{b:16e6,fps:60,k:1},max:{b:40e6,fps:60,k:2}};
 $$('#mi-rec').onclick=()=>{
@@ -4446,7 +4446,7 @@ $$('#mi-rec').onclick=()=>{
   const chunks=[];
   rec.ondataavailable=e=>chunks.push(e.data);
   rec.onstop=()=>{ alive=false; S.rec=null; $('#rec-label').textContent='Записать симуляцию (WebM)';
-    сохранитьФайл(S.active+'.webm',new Blob(chunks,{type:'video/webm'})); };
+    saveToFile(S.active+'.webm',new Blob(chunks,{type:'video/webm'})); };
   rec.start(); S.rec=rec; $('#rec-label').textContent='Остановить запись'; toast('Идёт запись…');
 };
 function loadPreset(values){
@@ -4478,7 +4478,7 @@ function renderPresets(){
     h.textContent='Примеры из учебника'; box.append(h);
     built.forEach(pr=>{
       const d=document.createElement('div'); d.className='preset';
-      const b=document.createElement('button'); b.innerHTML=векторыHTML(esc(pr.name)); b.title=pr.note||'';
+      const b=document.createElement('button'); b.innerHTML=vectorsHTML(esc(pr.name)); b.title=pr.note||'';
       b.onclick=()=>loadPreset(pr.values);
       const t=document.createElement('span'); t.className='del'; t.style.cursor='default';
       t.textContent='§'; t.title='Готовый пример, удалить нельзя';
@@ -4762,10 +4762,10 @@ function prefSet(k,v){ S.settings[k]=v; applySettings(); renderPrefs(); renderPr
 function renderPrefsSide(){
   const box=$('#prefs-side'); if(!box) return;
   // сколько настроек раздела отличается от исходных — видно, где вы уже что-то меняли
-  const изменено=id=>PREFS.filter(p=>p.cat===id&&String(prefGet(p.key))!==String(p.def)).length;
+  const changed=id=>PREFS.filter(p=>p.cat===id&&String(prefGet(p.key))!==String(p.def)).length;
   // на телефоне список разделов — отдельный экран, и у него свой заголовок и крестик
   box.innerHTML=`<div class="prefs-side-top"><h3>Настройки</h3><button class="iconbtn" id="prefs-close2" title="Закрыть" aria-label="Закрыть настройки"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`+
-    '<div class="grp">Разделы</div>'+PREF_CATS.map(c=>{ const n=изменено(c.id);
+    '<div class="grp">Разделы</div>'+PREF_CATS.map(c=>{ const n=changed(c.id);
     return `<button class="prefs-cat${c.id===prefCat?' on':''}" data-cat="${c.id}">
        <svg viewBox="0 0 24 24">${c.icon}</svg><span>${c.name}</span>${n?`<b class="pc-n" title="Изменено настроек: ${n}">${n}</b>`:''}</button>`; }).join('');
   box.querySelectorAll('.prefs-cat').forEach(b=>b.onclick=()=>{
@@ -4774,11 +4774,11 @@ function renderPrefsSide(){
     // поэтому сам список разделов иначе остался бы со старой отметкой
     box.querySelectorAll('.prefs-cat').forEach(x=>x.classList.toggle('on',x===b));
     $('#prefs-search').value=''; renderPrefs();
-    настройкиЭкран('main');
+    prefsScreen('main');
   });
-  const кр=box.querySelector('#prefs-close2'); if(кр) кр.onclick=closePrefs;
+  const kr=box.querySelector('#prefs-close2'); if(kr) kr.onclick=closePrefs;
 }
-function сегментами(p){
+function bySegments(p){
   return p.options.length<=4 && p.options.every(o=>String(o[1]).length<=15) && p.options.reduce((a,o)=>a+String(o[1]).length,0)<=40;
 }
 function prefRow(p){
@@ -4786,7 +4786,7 @@ function prefRow(p){
   let ctl='';
   if(p.type==='toggle')
     ctl=`<label class="sw-t"><input type="checkbox" data-k="${p.key}" ${v?'checked':''}><i></i></label>`;
-  else if(p.type==='select'&&сегментами(p))
+  else if(p.type==='select'&&bySegments(p))
     /* Два-четыре коротких варианта видны сразу и выбираются одним нажатием:
        выпадающий список прятал их и требовал двух. */
     ctl=`<div class="seg" role="radiogroup" data-seg="${p.key}">${p.options.map(([ov,ot])=>
@@ -4830,8 +4830,8 @@ function renderPrefs(){
         keys.map(([k,v])=>`<div class="kb"><span>${v}</span><kbd>${k}</kbd></div>`).join('')+`</div>`;
     body.innerHTML = html || `<div class="prefs-empty">Ничего не найдено по запросу «${q}».</div>`;
   } else if(prefCat==='quick'){
-    body.innerHTML=страницаГлавное();
-    подключитьГлавное(body);
+    body.innerHTML=mainPrefsPage();
+    attachMainPrefs(body);
   } else if(prefCat==='keys'){
     body.innerHTML=`<div class="pset-h">Клавиши и мышь</div><div class="prefs-keys">`+
       KEYS.map(([k,v])=>`<div class="kb"><span>${v}</span><kbd>${k}</kbd></div>`).join('')+`</div>`;
@@ -4874,7 +4874,7 @@ function renderPrefs(){
       LS.set('presets',{}); renderPrefs(); toast('Наборы удалены');
     },'Удалить свои наборы?',{ok:'Удалить',danger:true});
     $('#pref-clear-all').onclick=()=>askConfirm('Настройки, прогресс по задачам и «Моему пути», наборы, заметки и пометки будут стёрты, а сохранённая офлайн-копия пособия — очищена. Отменить это нельзя: если прогресс нужен, сначала «Сохранить всё в файл».',
-      ()=>очиститьВсё(),'Очистить всё?',{ok:'Очистить всё',danger:true});
+      ()=>clearAll(),'Очистить всё?',{ok:'Очистить всё',danger:true});
     /* В файл идёт ВСЁ, что пользователь нажил, а не одни настройки. Раньше
        отметки о решённых задачах (solved) в него не попадали: человек делал
        резервную копию, восстанавливал её и обнаруживал, что 380 задач снова
@@ -4886,7 +4886,7 @@ function renderPrefs(){
         presets:LS.get('presets',{}),marks:S.marks,
         solved:S.solved,favs:S.favs,tstyle:S.tstyle,recent:S.recent,
         journal:LS.get('journal',null)},null,1);
-      сохранитьФайл('physim-данные.json',new Blob([data],{type:'application/json'}));
+      saveToFile('physim-данные.json',new Blob([data],{type:'application/json'}));
       toast(`Сохранено: решённых задач ${solved}`);
     };
     $('#pref-import').onclick=()=>$('#pref-import-file').click();
@@ -4895,7 +4895,7 @@ function renderPrefs(){
       const rd=new FileReader();
       rd.onload=()=>{
         try{
-          const j=JSON.parse(rd.result);
+          const j=migrateKeys(JSON.parse(rd.result));
           if(j.app!=='physim') throw 0;
           if(j.settings) S.settings=Object.assign({}, PREF_DEFAULTS, j.settings);
           if(j.presets)  LS.set('presets',j.presets);
@@ -4905,11 +4905,11 @@ function renderPrefs(){
           /* Файл мог быть сделан прежней версией, где отметка хранилась по
              порядковому номеру задачи. Переводим тем же кодом, что и при
              запуске, иначе загруженный архив расставил бы галочки мимо. */
-          if(j.solved){ S.solved=Object.assign({}, S.solved, перевестиОтметки(j.solved)); LS.set('solved',S.solved); }
+          if(j.solved){ S.solved=Object.assign({}, S.solved, convertMarks(j.solved)); LS.set('solved',S.solved); }
           if(j.favs){ S.favs=[...new Set([...(S.favs||[]),...j.favs])]; LS.set('favs',S.favs); }
           if(j.tstyle){ S.tstyle=Object.assign({}, S.tstyle, j.tstyle); LS.set('tstyle',S.tstyle); }
           if(j.recent){ S.recent=j.recent; LS.set('recent',S.recent); }
-          if(j.journal&&typeof слитьЖурнал==='function') слитьЖурнал(j.journal);
+          if(j.journal&&typeof mergeJournal==='function') mergeJournal(j.journal);
           applySettings(); renderPrefs(); renderTree(); renderPane();
           toast(j.solved?`Загружено, решённых задач ${Object.keys(S.solved).length}`:'Данные загружены');
         }catch(_){ toast('Это не файл настроек Phy.Sim'); }
@@ -4952,8 +4952,8 @@ function renderPrefs(){
     });
     body.querySelectorAll('.op-row').forEach(r=>r.onclick=e=>{
       e.stopPropagation();
-      if(r.classList.contains('on')){ закрытьПриём(); return; }
-      открытьПриём(r.dataset.op,null,r);
+      if(r.classList.contains('on')){ closeTechnique(); return; }
+      openTechnique(r.dataset.op,null,r);
     });
   } else {
     const list=PREFS.filter(p=>p.cat===prefCat);
@@ -4993,81 +4993,81 @@ function renderPrefs(){
    тема — карточками с живым образцом, акцент — образцами цвета, размер
    текста — кнопками. Ниже — профили: готовые наборы («Проектор», «Чтение»)
    и свои, которые можно сохранить и передать другому кодом. */
-const ТЕМЫ_ОФОРМЛЕНИЯ=[
-  {id:'light', имя:'Бумага',   theme:'light',palette:'std',     c:['#ecead9','#fbfaf6','#1c1b18','#2346c8']},
-  {id:'dark',  имя:'Графит',   theme:'dark', palette:'std',     c:['#121211','#1b1b19','#ebe8e0','#8ea4ff']},
-  {id:'auto',  имя:'Как в системе',theme:'auto',palette:'std',  c:['#ecead9','#1b1b19','#1c1b18','#2346c8']},
-  {id:'sepia', имя:'Сепия',   theme:'light',palette:'sepia',   c:['#f3eee3','#fbf8f0','#2a2318','#8a5a2b']},
-  {id:'mint',  имя:'Мята',     theme:'light',palette:'mint',    c:['#eef4f1','#fbfdfc','#14211b','#0d9488']},
-  {id:'nord',  имя:'Северная', theme:'dark', palette:'nord',    c:['#1f2530','#262e3b','#e6ebf2','#88c0d0']},
-  {id:'oled',  имя:'Полночь',  theme:'dark', palette:'oled',    c:['#000000','#0a0a0d','#f0f0f4','#9184d9']},
-  {id:'contrast',имя:'Контраст',theme:'light',palette:'contrast',c:['#ffffff','#ffffff','#000000','#3b2fb3']},
+const THEMES=[
+  {id:'light', name_:'Бумага',   theme:'light',palette:'std',     c:['#ecead9','#fbfaf6','#1c1b18','#2346c8']},
+  {id:'dark',  name_:'Графит',   theme:'dark', palette:'std',     c:['#121211','#1b1b19','#ebe8e0','#8ea4ff']},
+  {id:'auto',  name_:'Как в системе',theme:'auto',palette:'std',  c:['#ecead9','#1b1b19','#1c1b18','#2346c8']},
+  {id:'sepia', name_:'Сепия',   theme:'light',palette:'sepia',   c:['#f3eee3','#fbf8f0','#2a2318','#8a5a2b']},
+  {id:'mint',  name_:'Мята',     theme:'light',palette:'mint',    c:['#eef4f1','#fbfdfc','#14211b','#0d9488']},
+  {id:'nord',  name_:'Северная', theme:'dark', palette:'nord',    c:['#1f2530','#262e3b','#e6ebf2','#88c0d0']},
+  {id:'oled',  name_:'Полночь',  theme:'dark', palette:'oled',    c:['#000000','#0a0a0d','#f0f0f4','#9184d9']},
+  {id:'contrast',name_:'Контраст',theme:'light',palette:'contrast',c:['#ffffff','#ffffff','#000000','#3b2fb3']},
   // темы на движке themes.js — из пяти цветов
-  ...Object.keys(typeof ТЕМЫ_ДВИЖКА!=='undefined'?ТЕМЫ_ДВИЖКА:{}).map(id=>карточкаТемы(id,ТЕМЫ_ДВИЖКА[id]))
+  ...Object.keys(typeof ENGINE_THEMES!=='undefined'?ENGINE_THEMES:{}).map(id=>themeCard(id,ENGINE_THEMES[id]))
 ];
-const АКЦЕНТЫ={ink:'#2346c8',violet:'#5b48e8',blue:'#3b82f6',teal:'#0d9488',amber:'#d97706',rose:'#e11d48',
+const ACCENTS={ink:'#2346c8',violet:'#5b48e8',blue:'#3b82f6',teal:'#0d9488',amber:'#d97706',rose:'#e11d48',
   green:'#16a34a',indigo:'#4f46e5',orange:'#ea580c',pink:'#db2777',graphite:'#475569'};
-const ГОТОВЫЕ_ПРОФИЛИ=[
-  {имя:'Проектор',что:'крупный текст, толстые линии, контраст',
+const PRESET_PROFILES=[
+  {name_:'Проектор',whatIs:'крупный текст, толстые линии, контраст',
    н:{fs:15,density:'roomy',lineW:1.6,labelSize:14,hudScale:1.4,theme:'light',palette:'contrast',arrowScale:1.4}},
-  {имя:'Чтение',что:'бумажная палитра, засечки, узкая колонка',
+  {name_:'Чтение',whatIs:'бумажная палитра, засечки, узкая колонка',
    н:{theme:'light',palette:'sepia',serifNotes:true,fs:13,lineH:1.85,readW:'narrow'}},
-  {имя:'Вечер',что:'тёмная северная палитра, тёплый акцент, спокойные анимации',
+  {name_:'Вечер',whatIs:'тёмная северная палитра, тёплый акцент, спокойные анимации',
    н:{theme:'dark',palette:'nord',accent:'amber',motion:'calm'}},
-  {имя:'Экономия',что:'для слабых устройств: без анимаций, теней и лишней чёткости',
+  {name_:'Экономия',whatIs:'для слабых устройств: без анимаций, теней и лишней чёткости',
    н:{quality:'low',fps:30,motion:'off',ripple:false,shadows:'none',dprCap:1}}
 ];
-function темаСейчас(){
+function currentTheme(){
   const t=prefGet('theme'), p=prefGet('palette');
-  if(p==='mine'){ const м=S.settings.mine; return м&&м.id?м.id:''; }
-  const x=ТЕМЫ_ОФОРМЛЕНИЯ.find(y=>y.theme===t&&y.palette===p);
+  if(p==='mine'){ const m=S.settings.mine; return m&&m.id?m.id:''; }
+  const x=THEMES.find(y=>y.theme===t&&y.palette===p);
   return x?x.id:'';
 }
-function страницаГлавное(){
-  const тм=темаСейчас(), ак=prefGet('accent')||'ink', fs=prefGet('fs');
-  const свои=LS.get('profiles',{});
-  const сег=(k,опции)=>`<div class="seg" data-seg="${k}">${опции.map(([v,t])=>
+function mainPrefsPage(){
+  const th=currentTheme(), ac=prefGet('accent')||'ink', fs=prefGet('fs');
+  const own=LS.get('profiles',{});
+  const seg=(k,options)=>`<div class="seg" data-seg="${k}">${options.map(([v,t])=>
     `<button class="${String(prefGet(k))===String(v)?'on':''}" data-v="${v}">${t}</button>`).join('')}</div>`;
-  const мои=typeof моиТемы==='function'?моиТемы():[];
-  const все=ТЕМЫ_ОФОРМЛЕНИЯ.concat(мои.map(т=>карточкаТемы(т.id,т)));
-  const р=S.settings.sched||{};
-  const выбор=(имя,зн)=>`<select class="q-sel" data-sched="${имя}">${все.filter(x=>x.id!=='auto').map(x=>
-    `<option value="${x.id}"${x.id===зн?' selected':''}>${esc(x.имя)}</option>`).join('')}</select>`;
-  const часы=(имя,зн)=>`<select class="q-sel q-h" data-sched="${имя}">${Array.from({length:24},(_,h)=>
-    `<option value="${h}"${h===+зн?' selected':''}>${String(h).padStart(2,'0')}:00</option>`).join('')}</select>`;
+  const mine=typeof myThemes==='function'?myThemes():[];
+  const all=THEMES.concat(mine.map(t=>themeCard(t.id,t)));
+  const r=S.settings.sched||{};
+  const choice=(name_,sign)=>`<select class="q-sel" data-sched="${name_}">${all.filter(x=>x.id!=='auto').map(x=>
+    `<option value="${x.id}"${x.id===sign?' selected':''}>${esc(x.name_)}</option>`).join('')}</select>`;
+  const clockOf=(name_,sign)=>`<select class="q-sel q-h" data-sched="${name_}">${Array.from({length:24},(_,h)=>
+    `<option value="${h}"${h===+sign?' selected':''}>${String(h).padStart(2,'0')}:00</option>`).join('')}</select>`;
   return `<div class="q">
-  <section class="q-s"><h4>Тема</h4><div class="q-themes">${все.map(x=>
-    `<div class="q-tcell"><button class="q-theme${x.id===тм?' on':''}" data-theme-id="${x.id}" title="${esc(x.имя)}">
+  <section class="q-s"><h4>Тема</h4><div class="q-themes">${all.map(x=>
+    `<div class="q-tcell"><button class="q-theme${x.id===th?' on':''}" data-theme-id="${x.id}" title="${esc(x.name_)}">
        <span class="q-prev" style="background:${x.c[0]}">${x.id==='auto'?`<span class="q-half" style="background:${x.c[1]}"></span>`:''}
          <span class="q-win" style="background:${x.c[1]}"><i style="background:${x.c[2]}"></i><i style="background:${x.c[2]};width:55%"></i><b style="background:${x.c[3]}"></b>${x.c[4]?`<em style="background:${x.c[4]}"></em>`:''}</span></span>
-       <span class="q-name">${esc(x.имя)}</span></button>${/^my-/.test(x.id)?`<span class="q-tact"><button class="iconbtn" data-th-edit="${x.id}" title="Изменить тему">✎</button><button class="iconbtn" data-th-del="${x.id}" title="Удалить тему">×</button></span>`:''}</div>`).join('')}
+       <span class="q-name">${esc(x.name_)}</span></button>${/^my-/.test(x.id)?`<span class="q-tact"><button class="iconbtn" data-th-edit="${x.id}" title="Изменить тему">✎</button><button class="iconbtn" data-th-del="${x.id}" title="Удалить тему">×</button></span>`:''}</div>`).join('')}
     <button class="q-theme q-new" id="q-th-new" title="Собрать свою тему из пяти цветов"><span class="q-prev q-plus">＋</span><span class="q-name">Своя тема</span></button></div>
     <div class="q-ed hidden" id="q-ed"></div>
     <div class="q-th-io"><label class="btn ghost">Открыть тему из файла<input type="file" id="q-th-file" accept=".json,application/json" hidden></label>
       <span class="q-help">Тему можно передать кодом: «Код темы» в конструкторе, «Вставить код» в профилях ниже.</span></div>
     <div class="q-sched">
-      <label class="chk"><input type="checkbox" id="q-sched-on"${р.вкл?' checked':''}> <span>День и ночь: менять тему по часам</span></label>
-      <div class="q-sched-row${р.вкл?'':' off'}">днём ${выбор('день',р.день||'light')} ночью ${выбор('ночь',р.ночь||'dark')} с ${часы('с',р.с==null?21:р.с)} до ${часы('до',р.до==null?7:р.до)}</div>
+      <label class="chk"><input type="checkbox" id="q-sched-on"${r.вкл?' checked':''}> <span>День и ночь: менять тему по часам</span></label>
+      <div class="q-sched-row${r.вкл?'':' off'}">днём ${choice('день',r.день||'light')} ночью ${choice('ночь',r.ночь||'dark')} с ${clockOf('с',r.с==null?21:r.с)} до ${clockOf('до',r.до==null?7:r.до)}</div>
     </div></section>
-  <section class="q-s"><h4>Акцентный цвет</h4><div class="q-acc">${Object.keys(АКЦЕНТЫ).map(k=>
-    `<button class="q-sw${ак===k?' on':''}" data-acc="${k}" style="--c:${АКЦЕНТЫ[k]}" title="${(PREFS.find(p=>p.key==='accent').options.find(o=>o[0]===k)||[0,k])[1]}"></button>`).join('')}
-    <label class="q-sw q-own${ак==='custom'?' on':''}" title="Свой цвет" style="--c:${prefGet('accentCustom')}"><input type="color" id="q-own" value="${prefGet('accentCustom')}"></label></div></section>
+  <section class="q-s"><h4>Акцентный цвет</h4><div class="q-acc">${Object.keys(ACCENTS).map(k=>
+    `<button class="q-sw${ac===k?' on':''}" data-acc="${k}" style="--c:${ACCENTS[k]}" title="${(PREFS.find(p=>p.key==='accent').options.find(o=>o[0]===k)||[0,k])[1]}"></button>`).join('')}
+    <label class="q-sw q-own${ac==='custom'?' on':''}" title="Свой цвет" style="--c:${prefGet('accentCustom')}"><input type="color" id="q-own" value="${prefGet('accentCustom')}"></label></div></section>
   <section class="q-s"><h4>Текст</h4>
     <div class="q-row"><div class="q-fs"><button class="btn" data-fs="-0.5" title="Мельче">A−</button><b>${fs} pt</b><button class="btn" data-fs="0.5" title="Крупнее">A+</button></div>
-      ${сег('serifNotes',[[true,'Книжный (Literata)'],[false,'Рубленый (Plex)']])}</div>
+      ${seg('serifNotes',[[true,'Книжный (Literata)'],[false,'Рубленый (Plex)']])}</div>
     <p class="q-sample">Сила, действующая на тело, равна произведению массы на ускорение: $F=ma$.</p></section>
   <section class="q-s"><h4>Интерфейс</h4>
     <div class="q-grid">
-      ${document.documentElement.dataset.ui==='desktop'?`<span>Раскладка</span>${сег('deskLayout',[['bench','Стенд: конспект и прибор'],['classic','Колонки']])}`:''}
-      <span>Плотность</span>${сег('density',[['compact','Плотно'],['cozy','Обычно'],['roomy','Просторно']])}
-      <span>Анимации</span>${сег('motion',[['auto','Авто'],['full','Все'],['calm','Спокойно'],['off','Нет']])}
+      ${document.documentElement.dataset.ui==='desktop'?`<span>Раскладка</span>${seg('deskLayout',[['bench','Стенд: конспект и прибор'],['classic','Колонки']])}`:''}
+      <span>Плотность</span>${seg('density',[['compact','Плотно'],['cozy','Обычно'],['roomy','Просторно']])}
+      <span>Анимации</span>${seg('motion',[['auto','Авто'],['full','Все'],['calm','Спокойно'],['off','Нет']])}
       <span>Углы</span><div class="q-rad"><input type="range" min="0" max="14" step="1" value="${prefGet('radius')}" id="q-rad"><b>${prefGet('radius')} px</b></div>
     </div></section>
   <section class="q-s"><h4>Профили</h4>
     <p class="q-help">Профиль — набор настроек одним нажатием. Применение запоминает, как было, — его можно вернуть.</p>
-    <div class="q-prof">${ГОТОВЫЕ_ПРОФИЛИ.map((x,i)=>`<button class="pt-card" data-prof="${i}"><b>${x.имя}</b><span>${x.что}</span></button>`).join('')}
-      ${Object.keys(свои).map(имя=>`<div class="pt-card q-mine"><b>${esc(имя)}</b><span>ваш профиль · ${Object.keys(свои[имя]).length} настроек</span>
-        <div class="q-mine-a"><button class="btn primary" data-mine="${esc(имя)}">Применить</button><button class="btn ghost" data-mine-del="${esc(имя)}" title="Удалить профиль">Удалить</button></div></div>`).join('')}</div>
+    <div class="q-prof">${PRESET_PROFILES.map((x,i)=>`<button class="pt-card" data-prof="${i}"><b>${x.name_}</b><span>${x.whatIs}</span></button>`).join('')}
+      ${Object.keys(own).map(name_=>`<div class="pt-card q-mine"><b>${esc(name_)}</b><span>ваш профиль · ${Object.keys(own[name_]).length} настроек</span>
+        <div class="q-mine-a"><button class="btn primary" data-mine="${esc(name_)}">Применить</button><button class="btn ghost" data-mine-del="${esc(name_)}" title="Удалить профиль">Удалить</button></div></div>`).join('')}</div>
     <div class="q-act">
       ${LS.get('prefsUndo',null)?'<button class="btn" id="q-undo">Вернуть как было</button>':''}
       <button class="btn" id="q-save">Сохранить текущие как профиль…</button>
@@ -5079,48 +5079,48 @@ function страницаГлавное(){
   </section></div>`;
 }
 /* какие настройки несёт профиль и код: всё, что отличается от исходного */
-function изменённыеНастройки(){
+function changedSettings(){
   const out={};
   for(const p of PREFS){ const v=prefGet(p.key); if(String(v)!==String(p.def)) out[p.key]=v; }
   return out;
 }
-function применитьПрофиль(н,имя){
+function applyProfile(n,name_){
   LS.set('prefsUndo',Object.assign({},S.settings));
-  S.settings=Object.assign({},S.settings,н);
+  S.settings=Object.assign({},S.settings,n);
   applySettings(); renderPrefs(); renderPrefsSide();
-  toast(`Профиль «${имя}» применён`);
+  toast(`Профиль «${name_}» применён`);
 }
-function кодНастроек(){
-  const json=JSON.stringify(изменённыеНастройки());
+function settingsCode(){
+  const json=JSON.stringify(changedSettings());
   return 'PHYSIM1:'+btoa(unescape(encodeURIComponent(json)));
 }
-function разобратьКод(код){
-  const m=/PHYSIM1:([A-Za-z0-9+/=]+)/.exec(String(код).replace(/\s+/g,''));
+function parseCode(code){
+  const m=/PHYSIM1:([A-Za-z0-9+/=]+)/.exec(String(code).replace(/\s+/g,''));
   if(!m) throw new Error('это не код настроек Phy.Sim');
-  const н=JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+  const n=migrateKeys(JSON.parse(decodeURIComponent(escape(atob(m[1])))));
   // только известные ключи известных типов: код пришёл снаружи
   const out={};
-  for(const k in н){ const p=PREFS.find(x=>x.key===k); if(!p) continue;
-    const v=н[k];
+  for(const k in n){ const p=PREFS.find(x=>x.key===k); if(!p) continue;
+    const v=n[k];
     if(p.type==='toggle'&&typeof v==='boolean') out[k]=v;
     else if(p.type==='range'&&typeof v==='number'&&isFinite(v)) out[k]=Math.min(p.max,Math.max(p.min,v));
     else if(p.type==='select'&&p.options.some(o=>String(o[0])===String(v))) out[k]=typeof p.def==='number'?+v:v;
     else if(p.type==='color'&&/^#[0-9a-f]{6}$/i.test(v)) out[k]=v; }
   return out;
 }
-function подключитьГлавное(body){
+function attachMainPrefs(body){
   typeset(body);
   body.querySelectorAll('[data-theme-id]').forEach(b=>b.onclick=()=>{
-    const id=b.dataset.themeId, x=typeof разобратьИдТемы==='function'?разобратьИдТемы(id):ТЕМЫ_ОФОРМЛЕНИЯ.find(y=>y.id===id);
+    const id=b.dataset.themeId, x=typeof parseThemeId==='function'?parseThemeId(id):THEMES.find(y=>y.id===id);
     if(!x) return;
-    сменитьТемуПлавно(()=>{ S.settings.theme=x.theme; S.settings.palette=x.palette;
+    changeThemeSmoothly(()=>{ S.settings.theme=x.theme; S.settings.palette=x.palette;
       if(x.palette==='mine') S.settings.mine=x.seed;
       // выбрали тему руками — расписание больше не спорит с выбором
       if(S.settings.sched&&S.settings.sched.вкл){ S.settings.sched.вкл=false; toast('Смена по часам выключена: тема выбрана вручную'); }
       applySettings(); });
     renderPrefs(); renderPrefsSide();
   });
-  подключитьКонструкторТем(body);
+  attachThemeBuilder(body);
   body.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>prefSet('accent',b.dataset.acc));
   const own=body.querySelector('#q-own');
   own.oninput=()=>{ S.settings.accentCustom=own.value; S.settings.accent='custom'; own.parentElement.style.setProperty('--c',own.value); applySettings(); };
@@ -5130,54 +5130,54 @@ function подключитьГлавное(body){
   body.querySelectorAll('[data-seg]').forEach(g=>{ const k=g.dataset.seg;
     g.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const v=b.dataset.v;
       prefSet(k, v==='true'?true:v==='false'?false:v); }); });
-  const рад=body.querySelector('#q-rad');
-  рад.oninput=()=>{ S.settings.radius=+рад.value; рад.nextElementSibling.textContent=рад.value+' px'; applySettings(); };
-  рад.onchange=()=>renderPrefsSide();
-  body.querySelectorAll('[data-prof]').forEach(b=>b.onclick=()=>{ const x=ГОТОВЫЕ_ПРОФИЛИ[+b.dataset.prof]; применитьПрофиль(x.н,x.имя); });
-  body.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>{ const свои=LS.get('profiles',{}); if(свои[b.dataset.mine]) применитьПрофиль(свои[b.dataset.mine],b.dataset.mine); });
+  const rad=body.querySelector('#q-rad');
+  rad.oninput=()=>{ S.settings.radius=+rad.value; rad.nextElementSibling.textContent=rad.value+' px'; applySettings(); };
+  rad.onchange=()=>renderPrefsSide();
+  body.querySelectorAll('[data-prof]').forEach(b=>b.onclick=()=>{ const x=PRESET_PROFILES[+b.dataset.prof]; applyProfile(x.н,x.name_); });
+  body.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>{ const own=LS.get('profiles',{}); if(own[b.dataset.mine]) applyProfile(own[b.dataset.mine],b.dataset.mine); });
   body.querySelectorAll('[data-mine-del]').forEach(b=>b.onclick=()=>askConfirm(`Удалить профиль «${b.dataset.mineDel}»?`,()=>{
-    const свои=LS.get('profiles',{}); delete свои[b.dataset.mineDel]; LS.set('profiles',свои); renderPrefs(); }));
+    const own=LS.get('profiles',{}); delete own[b.dataset.mineDel]; LS.set('profiles',own); renderPrefs(); }));
   const undo=body.querySelector('#q-undo');
-  if(undo) undo.onclick=()=>{ const было=LS.get('prefsUndo',null); if(!было) return;
-    S.settings=было; LS.set('prefsUndo',null); applySettings(); renderPrefs(); renderPrefsSide(); toast('Настройки возвращены'); };
-  const коробка=body.querySelector('#q-codebox'), текст=body.querySelector('#q-codetext'), го=body.querySelector('#q-code-go');
-  текст.addEventListener('keydown',e=>e.stopPropagation());
+  if(undo) undo.onclick=()=>{ const wasBefore=LS.get('prefsUndo',null); if(!wasBefore) return;
+    S.settings=wasBefore; LS.set('prefsUndo',null); applySettings(); renderPrefs(); renderPrefsSide(); toast('Настройки возвращены'); };
+  const box=body.querySelector('#q-codebox'), text_=body.querySelector('#q-codetext'), go=body.querySelector('#q-code-go');
+  text_.addEventListener('keydown',e=>e.stopPropagation());
   body.querySelector('#q-save').onclick=()=>{
-    коробка.classList.remove('hidden'); текст.value=''; текст.placeholder='Название профиля, например «Мой вечерний»';
-    текст.rows=1; го.textContent='Сохранить профиль'; текст.focus();
-    го.onclick=()=>{ const имя=текст.value.trim().slice(0,40); if(!имя){ текст.focus(); return; }
-      const свои=LS.get('profiles',{}); свои[имя]=изменённыеНастройки(); LS.set('profiles',свои);
-      toast(`Профиль «${имя}» сохранён`); renderPrefs(); };
+    box.classList.remove('hidden'); text_.value=''; text_.placeholder='Название профиля, например «Мой вечерний»';
+    text_.rows=1; go.textContent='Сохранить профиль'; text_.focus();
+    go.onclick=()=>{ const name_=text_.value.trim().slice(0,40); if(!name_){ text_.focus(); return; }
+      const own=LS.get('profiles',{}); own[name_]=changedSettings(); LS.set('profiles',own);
+      toast(`Профиль «${name_}» сохранён`); renderPrefs(); };
   };
   body.querySelector('#q-code').onclick=()=>{
-    коробка.classList.remove('hidden'); текст.rows=3; текст.value=кодНастроек(); текст.select();
-    го.textContent='Скопировать';
-    го.onclick=()=>{ текст.select(); let ок=false; try{ ок=document.execCommand('copy'); }catch(_){}
-      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(текст.value).then(()=>toast('Код скопирован'),()=>{});
-      else toast(ок?'Код скопирован':'Выделите код и скопируйте'); };
+    box.classList.remove('hidden'); text_.rows=3; text_.value=settingsCode(); text_.select();
+    go.textContent='Скопировать';
+    go.onclick=()=>{ text_.select(); let ok_=false; try{ ok_=document.execCommand('copy'); }catch(_){}
+      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text_.value).then(()=>toast('Код скопирован'),()=>{});
+      else toast(ok_?'Код скопирован':'Выделите код и скопируйте'); };
   };
   body.querySelector('#q-paste').onclick=()=>{
-    коробка.classList.remove('hidden'); текст.rows=3; текст.value=''; текст.placeholder='Вставьте код настроек PHYSIM1:… или темы PHYTHEME1:…';
-    го.textContent='Применить код'; текст.focus();
-    го.onclick=()=>{ try{
-        if(/PHYTHEME1:|"формат"\s*:\s*"physim-theme"/.test(текст.value)&&typeof темаИзКода==='function'){ принятьТему(темаИзКода(текст.value)); return; }
-        const н=разобратьКод(текст.value);
-        if(!Object.keys(н).length){ toast('В коде нет знакомых настроек'); return; }
-        применитьПрофиль(н,'из кода'); }catch(e){ toast('Не получилось: '+e.message); } };
+    box.classList.remove('hidden'); text_.rows=3; text_.value=''; text_.placeholder='Вставьте код настроек PHYSIM1:… или темы PHYTHEME1:…';
+    go.textContent='Применить код'; text_.focus();
+    go.onclick=()=>{ try{
+        if(/PHYTHEME1:|"формат"\s*:\s*"physim-theme"/.test(text_.value)&&typeof themeFromCode==='function'){ acceptTheme(themeFromCode(text_.value)); return; }
+        const n=parseCode(text_.value);
+        if(!Object.keys(n).length){ toast('В коде нет знакомых настроек'); return; }
+        applyProfile(n,'из кода'); }catch(e){ toast('Не получилось: '+e.message); } };
   };
-  body.querySelector('#q-code-x').onclick=()=>коробка.classList.add('hidden');
+  body.querySelector('#q-code-x').onclick=()=>box.classList.add('hidden');
 }
 
 /* ======================= ОТКЛИК ИНТЕРФЕЙСА =======================
    Волна от точки нажатия, быстрые подсказки с горячей клавишей вместо
    системных (те появляются через секунду и без клавиши), подписи у
    кнопок верхней панели. Всё отключается в настройках. */
-const ВОЛНА='.btn,.iconbtn,.tbtn,.pt-card,.pt-chip,.pop .item,.tabs button,.path-tabs button,.sk-i,.aq-i,.dg-t,.prefs-cat,.seg button,.q-theme,.pr-grp,.topic-item';
-function подключитьВолну(){
+const WAVE='.btn,.iconbtn,.tbtn,.pt-card,.pt-chip,.pop .item,.tabs button,.path-tabs button,.sk-i,.aq-i,.dg-t,.prefs-cat,.seg button,.q-theme,.pr-grp,.topic-item';
+function attachWave(){
   document.addEventListener('pointerdown',e=>{
     const root=document.documentElement;
     if(root.dataset.motion==='off'||root.dataset.motion==='calm'||root.dataset.ripple==='0') return;
-    const el=e.target.closest&&e.target.closest(ВОЛНА); if(!el||el.disabled) return;
+    const el=e.target.closest&&e.target.closest(WAVE); if(!el||el.disabled) return;
     const r=el.getBoundingClientRect(); if(r.width<8||r.height<8) return;
     if(getComputedStyle(el).position==='static') el.style.position='relative';
     let box=el.querySelector(':scope>.rpl');
@@ -5189,21 +5189,21 @@ function подключитьВолну(){
     setTimeout(()=>{ w.remove(); if(!box.childNodes.length) box.remove(); },600);
   },{passive:true});
 }
-let подсказка=null, подсказкаТаймер=0;
-function подключитьПодсказки(){
+let hintText=null, hintTimer=0;
+function attachHints(){
   const tip=document.createElement('div'); tip.className='tip'; tip.setAttribute('role','tooltip'); document.body.append(tip);
-  подсказка=tip;
-  const спрятать=()=>{ clearTimeout(подсказкаТаймер); tip.classList.remove('on'); };
+  hintText=tip;
+  const hide=()=>{ clearTimeout(hintTimer); tip.classList.remove('on'); };
   document.addEventListener('pointerover',e=>{
     if(e.pointerType!=='mouse') return;
-    const режим=prefGet('tips'); if(режим==='native') return;
+    const mode=prefGet('tips'); if(mode==='native') return;
     const el=e.target.closest&&e.target.closest('.iconbtn,.tbtn,.btn,.op-chip,.f-solve');
     if(!el) return;
     // заголовок могли поменять после прошлого наведения — забираем свежий
     if(el.hasAttribute('title')){ el.dataset.tip=el.getAttribute('title'); el.removeAttribute('title'); }
-    const t=el.dataset.tip; if(!t||режим==='off') return;
-    clearTimeout(подсказкаТаймер);
-    подсказкаТаймер=setTimeout(()=>{
+    const t=el.dataset.tip; if(!t||mode==='off') return;
+    clearTimeout(hintTimer);
+    hintTimer=setTimeout(()=>{
       const m=/^(.*?)\s*\(([^()]*(?:Ctrl|Shift|Alt|Tab|Esc|Space|F\d+|^[A-Z0-9,.\[\]`+−-]$)[^()]*)\)\s*$/.exec(t);
       tip.innerHTML=m?`${esc(m[1])}<kbd>${esc(m[2])}</kbd>`:esc(t);
       tip.classList.add('on');
@@ -5214,12 +5214,12 @@ function подключитьПодсказки(){
       tip.style.left=x+'px'; tip.style.top=y+'px';
     },320);
   });
-  document.addEventListener('pointerout',e=>{ if(e.target.closest&&e.target.closest('.iconbtn,.tbtn,.btn,.op-chip,.f-solve')) спрятать(); });
-  document.addEventListener('pointerdown',спрятать,true);
-  addEventListener('scroll',спрятать,true);
-  addEventListener('blur',спрятать);
+  document.addEventListener('pointerout',e=>{ if(e.target.closest&&e.target.closest('.iconbtn,.tbtn,.btn,.op-chip,.f-solve')) hide(); });
+  document.addEventListener('pointerdown',hide,true);
+  addEventListener('scroll',hide,true);
+  addEventListener('blur',hide);
 }
-function подключитьПодписи(){
+function attachLabels(){
   for(const b of document.querySelectorAll('.topbar .iconbtn[data-label]')){
     if(b.querySelector('.lbl')) continue;
     const s=document.createElement('span'); s.className='lbl'; s.textContent=b.dataset.label; b.append(s);
@@ -5227,7 +5227,7 @@ function подключитьПодписи(){
 }
 /* оттенки акцента: -300 (текст), -700 (заливка), -800 (тихая граница) — из
    одного цвета, иначе у «своего» акцента они оставались фиолетовыми */
-function смешать(a,b,t){
+function blend(a,b,t){
   const h=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));
   const A=h(a),B=h(b);
   return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('');
@@ -5237,35 +5237,35 @@ function смешать(a,b,t){
    (прогресс, журнал, заметки) тут же записывалось обратно при следующем
    сохранении — и «очищенное» возвращалось. Теперь: хранилище, кэш
    офлайн-копии, служебный поток — и перезапуск страницы с чистого листа. */
-function очиститьВсё(){
+function clearAll(){
   try{ const del=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i);
     if(k&&k.startsWith('physim.')) del.push(k); } del.forEach(k=>localStorage.removeItem(k)); }catch(_){}
   try{ sessionStorage.clear(); }catch(_){}
   // пока страница перезапускается, ничего не должно успеть записаться обратно
   LS.set=()=>{};
-  const ждать=[];
-  try{ if(window.caches&&caches.keys) ждать.push(caches.keys().then(ks=>Promise.all(ks.filter(k=>/physim/i.test(k)).map(k=>caches.delete(k))))); }catch(_){}
+  const wait=[];
+  try{ if(window.caches&&caches.keys) wait.push(caches.keys().then(ks=>Promise.all(ks.filter(k=>/physim/i.test(k)).map(k=>caches.delete(k))))); }catch(_){}
   try{ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)
-    ждать.push(navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister())))); }catch(_){}
+    wait.push(navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister())))); }catch(_){}
   toast('Всё очищено — пособие перезапускается');
-  const дальше=()=>setTimeout(()=>location.reload(),600);
-  Promise.all(ждать).then(дальше,дальше);
+  const next=()=>setTimeout(()=>location.reload(),600);
+  Promise.all(wait).then(next,next);
 }
 /* Телефон: настройки в два шага — список разделов, затем раздел.
    На широком экране оба видны рядом, атрибут ни на что не влияет. */
-function настройкиЭкран(m){ const p=$('#prefs'); if(p) p.dataset.m=m; }
+function prefsScreen(m){ const p=$('#prefs'); if(p) p.dataset.m=m; }
 function openPrefs(cat){
   if(cat) prefCat=cat;
-  скрытьТостСцены();
+  hideSceneToast();
   $('#prefs').classList.remove('hidden');
-  настройкиЭкран(cat?'main':'list');
+  prefsScreen(cat?'main':'list');
   renderPrefsSide(); renderPrefs();
   // на сенсоре фокус в поле поиска выдвигает клавиатуру ради ничего — не ставим
   if(document.documentElement.dataset.touch!=='1') setTimeout(()=>$('#prefs-search').focus(),30);
 }
 function closePrefs(){ $('#prefs').classList.add('hidden'); resize(); }
 $$('#prefs-close').onclick=closePrefs;
-$$('#prefs-back').onclick=()=>{ $('#prefs-search').value=''; renderPrefs(); настройкиЭкран('list'); };
+$$('#prefs-back').onclick=()=>{ $('#prefs-search').value=''; renderPrefs(); prefsScreen('list'); };
 $$('#prefs-search').oninput=()=>renderPrefs();
 $$('#prefs').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.stopPropagation(); closePrefs(); } });
 
@@ -5294,18 +5294,18 @@ function uiMode(){
      проваливался ниже 560 px, считался телефоном на боку, раскладка
      переключалась — и конспект пропадал. Короткая сторона экрана от
      клавиатуры не зависит. */
-  const экран=window.screen&&screen.width&&screen.height ? Math.min(screen.width,screen.height) : innerHeight;
-  const narrow = matchMedia('(max-width:900px)').matches || экран<=560;
+  const screen_=window.screen&&screen.width&&screen.height ? Math.min(screen.width,screen.height) : innerHeight;
+  const narrow = matchMedia('(max-width:900px)').matches || screen_<=560;
   const uaMob  = /Android|iPhone|iPad|iPod|IEMobile|Mobile Safari|Silk/i.test(navigator.userAgent||'');
   if(!((coarse&&noHover)||uaMob)) return 'desktop';
   /* Планшет: боком — компьютерная раскладка, стоя — телефонная, как бы
      широк он ни был. Раньше решала одна ширина, и iPad Pro или большой
      Android-планшет стоя получали «стенд» в узкую высокую колонку. */
-  return (narrow || портретЭкрана()) ? 'mobile' : 'desktop';
+  return (narrow || screenPortrait()) ? 'mobile' : 'desktop';
 }
 /* Ориентацию берём у экрана, а не у окна: экранная клавиатура делает окно
    планшета стоя «альбомным», и раскладка переключалась бы от каждого поля ввода. */
-function портретЭкрана(){
+function screenPortrait(){
   /* Окно заметно выше, чем шире, — тоже стоя: клавиатура окно только укорачивает,
      а старые Safari на iPad не знают screen.orientation. */
   if(innerHeight>innerWidth*1.1) return true;
@@ -5317,8 +5317,8 @@ function applyUiMode(){
   const m=uiMode(), root=document.documentElement;
   /* Палец в компьютерной раскладке — это планшет боком. Раскладка та же,
      но цели крупнее, а то, что открывалось наведением, видно сразу. */
-  const палец=matchMedia('(pointer:coarse)').matches;
-  if((root.dataset.touch==='1')!==палец) root.dataset.touch=палец?'1':'0';
+  const finger=matchMedia('(pointer:coarse)').matches;
+  if((root.dataset.touch==='1')!==finger) root.dataset.touch=finger?'1':'0';
   if(root.dataset.ui===m) return false;
   root.dataset.ui=m;
   return true;                                             // режим сменился
@@ -5470,9 +5470,9 @@ function fillToolsPop(){
    и все они по-прежнему означают «показать/убрать параметры». */
 function mSheet(open){
   if(!isNarrow()) return;
-  const сейчас = sheetTab()==='params' && detent()!=='peek';
-  const надо = open===undefined ? !сейчас : !!open;
-  if(надо){ LS.set('sheetTab','params'); if(detent()==='peek') setDetent('half',true); }
+  const now = sheetTab()==='params' && detent()!=='peek';
+  const needed_ = open===undefined ? !now : !!open;
+  if(needed_){ LS.set('sheetTab','params'); if(detent()==='peek') setDetent('half',true); }
   else setDetent('peek',true);
   syncSheet();
   requestAnimationFrame(()=>{ resize(); syncBottomInset(); });
@@ -5494,7 +5494,7 @@ window.physimBack=function(){
   if(vis('#cmdk')){ cmdkClose(); return true; }
   if(vis('#modal-kb')){ $('#modal-kb').classList.add('hidden'); return true; }
   if(vis('#prefs')){ closePrefs(); return true; }
-  if(typeof мастерскаяОткрыта==='function'&&мастерскаяОткрыта()){ закрытьМастерскую(); return true; }
+  if(typeof workshopOpen==='function'&&workshopOpen()){ closeWorkshop(); return true; }
   const sb=$('#simbottom');
   if(sb && sb.classList.contains('msheet-open')){ mSheet(false); return true; }
   const side=$('#sidebar');
@@ -5605,10 +5605,10 @@ function syncBottomInset(){
 
    Положение и вкладка — единственное, что добавилось к состоянию приложения;
    всё остальное (тема, параметры, время, масштаб) уже было. */
-const ДЕТЕНТЫ=['peek','half','full'];
+const DETENTS=['peek','half','full'];
 function detent(){ return document.documentElement.dataset.detent||'peek'; }
-function setDetent(d,тихо){
-  if(!ДЕТЕНТЫ.includes(d)) return;
+function setDetent(d,quietly){
+  if(!DETENTS.includes(d)) return;
   // лист на телефоне не открывается — конспект и параметры стали страницами
   if(document.documentElement.dataset.m6==='1') d='peek';
   document.documentElement.dataset.detent=d;
@@ -5617,11 +5617,11 @@ function setDetent(d,тихо){
   /* Сцена получила другую коробку — вписываем её заново. Так и задумано в
      макете: лист отбирает высоту, и то, что было видно, обязано остаться
      видимым; иначе смысл «сцена никогда не уходит с экрана» теряется. */
-  if(!тихо) requestAnimationFrame(()=>{ resize(); fitView(); syncBottomInset(); });
+  if(!quietly) requestAnimationFrame(()=>{ resize(); fitView(); syncBottomInset(); });
 }
-function cycleDetent(вверх){
-  const i=ДЕТЕНТЫ.indexOf(detent());
-  setDetent(ДЕТЕНТЫ[clamp(i+(вверх?1:-1),0,ДЕТЕНТЫ.length-1)]);
+function cycleDetent(up){
+  const i=DETENTS.indexOf(detent());
+  setDetent(DETENTS[clamp(i+(up?1:-1),0,DETENTS.length-1)]);
 }
 /* Какая вкладка листа открыта: параметры, конспект или задачи. */
 function sheetTab(){ return LS.get('sheetTab','params'); }
@@ -5633,15 +5633,15 @@ function setSheetTab(t){
      поэтому полный: на половине в окно помещалось полторы сотни пикселей,
      то есть три строки. Поднимаем только снизу вверх — если человек сам
      оставил лист развёрнутым, не схлопываем. */
-  const надо = t==='params' ? 'half' : 'full';
-  const сейчас=detent();
-  const сменили = сейчас==='peek' || (надо==='full' && сейчас==='half');
-  if(сменили) setDetent(надо,true);
+  const needed_ = t==='params' ? 'half' : 'full';
+  const now=detent();
+  const changedIt = now==='peek' || (needed_==='full' && now==='half');
+  if(changedIt) setDetent(needed_,true);
   syncSheet();
   /* Коробка сцены поменялась — вписываем заново. Раньше в полосе над
      конспектом оставался старый вид, рассчитанный на весь экран, и в 88 px
      попадал случайный обрезок: пара подписей без рисунка. */
-  requestAnimationFrame(()=>{ resize(); if(сменили) fitView(); syncBottomInset(); });
+  requestAnimationFrame(()=>{ resize(); if(changedIt) fitView(); syncBottomInset(); });
 }
 function syncSheet(){
   /* В компьютерной раскладке листа нет — и его инлайновых display тоже не
@@ -5655,10 +5655,10 @@ function syncSheet(){
      Признак выносим в атрибут: от него зависит не только лист, но и то, чем
      сейчас является `#content` — вкладкой листа или самостоятельным экраном
      чтения. Без этого различия конспект прятался вместе с листом. */
-  const есть=!!A() && !$('#simpane').classList.contains('hidden');
-  document.documentElement.dataset.sim = есть ? 'on' : 'off';
-  $('#msheet').classList.toggle('hidden',!есть);
-  if(!есть){
+  const exists=!!A() && !$('#simpane').classList.contains('hidden');
+  document.documentElement.dataset.sim = exists ? 'on' : 'off';
+  $('#msheet').classList.toggle('hidden',!exists);
+  if(!exists){
     document.documentElement.style.setProperty('--foot','0px');
     document.documentElement.style.setProperty('--sheet','0px');
     /* Инлайновый display мог остаться от вкладки «параметры»: там конспект
@@ -5673,25 +5673,25 @@ function syncSheet(){
   document.documentElement.dataset.sheettab=t;
   for(const b of document.querySelectorAll('#msheet-tabs button'))
     b.classList.toggle('on', b.dataset.sheet===t);
-  const пара=d!=='peek' && t==='params';
-  const текст=d!=='peek' && t!=='params';
-  $('#simbottom').style.display = пара ? '' : 'none';
-  $('#content').style.display   = текст ? '' : 'none';
+  const pair=d!=='peek' && t==='params';
+  const text_=d!=='peek' && t!=='params';
+  $('#simbottom').style.display = pair ? '' : 'none';
+  $('#content').style.display   = text_ ? '' : 'none';
   /* Высоту строки транспорта меряем, а не задаём: она разная у пилюли и у
      полноширинной строки, а тело листа обязано кончаться ровно над ней. */
-  const m2=$('#mbar2'), тл=$('#timeline');
+  const m2=$('#mbar2'), tl=$('#timeline');
   /* В полном положении транспорт и перемотка спрятаны — значит и место под
      них резервировать не надо, иначе внизу листа остаётся пустая полоса. */
-  const полный = d==='full';
-  const h=(!полный && m2&&m2.classList.contains('show'))?m2.offsetHeight:0;
-  const ht=(!полный && тл&&!тл.classList.contains('hidden'))?тл.offsetHeight:0;
+  const fullOne = d==='full';
+  const h=(!fullOne && m2&&m2.classList.contains('show'))?m2.offsetHeight:0;
+  const ht=(!fullOne && tl&&!tl.classList.contains('hidden'))?tl.offsetHeight:0;
   /* В альбомной ориентации перемотка стоит в одной строке с транспортом — тогда высоты не складываются. */
-  const водну = h&&ht && innerWidth>innerHeight;
-  document.documentElement.style.setProperty('--mbar2h',(водну?0:h)+'px');
-  document.documentElement.style.setProperty('--foot',(водну?Math.max(h,ht):h+ht)+'px');
+  const oneWay = h&&ht && innerWidth>innerHeight;
+  document.documentElement.style.setProperty('--mbar2h',(oneWay?0:h)+'px');
+  document.documentElement.style.setProperty('--foot',(oneWay?Math.max(h,ht):h+ht)+'px');
   const sh=$('#simhead-h'); void sh;
-  const шапка=document.querySelector('.simhead');
-  if(шапка) document.documentElement.style.setProperty('--simhead-h',(шапка.offsetHeight||36)+'px');
+  const header_=document.querySelector('.simhead');
+  if(header_) document.documentElement.style.setProperty('--simhead-h',(header_.offsetHeight||36)+'px');
   renderSheetReadouts();
 }
 /* Строка показаний в шапке листа: четыре величины, дальше — прокруткой. */
@@ -5699,26 +5699,26 @@ function renderSheetReadouts(){
   const box=$('#msheet-ro'); if(!box||!isNarrow()) return;
   const a=A();
   if(!a||!a.def.readouts){ box.innerHTML=''; return; }
-  box.innerHTML=a.def.readouts(a.state,a.params).map(([l,v,u])=>{ const q=показание(v,u);
-    return `<div class="sr"><span class="sr-l">${векторыHTML(esc(l))}${q.u?', '+esc(q.u):''}</span>` +
+  box.innerHTML=a.def.readouts(a.state,a.params).map(([l,v,u])=>{ const q=reading(v,u);
+    return `<div class="sr"><span class="sr-l">${vectorsHTML(esc(l))}${q.u?', '+esc(q.u):''}</span>` +
     `<span class="sr-v${q.txt?' sr-txt':''}">${esc(q.v)}</span></div>`; }).join('');
 }
 /* Ручка листа: тянут — меняется положение, короткий тап — следующее. */
-(function листРучка(){
+(function sheetHandle(){
   const g=$('#msheet-grab'); if(!g) return;
-  let y0=0,t0=0,двигали=false;
-  g.addEventListener('pointerdown',e=>{ y0=e.clientY; t0=Date.now(); двигали=false; g.setPointerCapture(e.pointerId); });
+  let y0=0,t0=0,movedBy=false;
+  g.addEventListener('pointerdown',e=>{ y0=e.clientY; t0=Date.now(); movedBy=false; g.setPointerCapture(e.pointerId); });
   g.addEventListener('pointermove',e=>{
     if(!g.hasPointerCapture(e.pointerId)) return;
     const dy=y0-e.clientY;
     if(Math.abs(dy)<28) return;
-    двигали=true; y0=e.clientY;
+    movedBy=true; y0=e.clientY;
     cycleDetent(dy>0);                       // вверх — раскрыть, вниз — свернуть
   });
   g.addEventListener('pointerup',e=>{
     if(g.hasPointerCapture(e.pointerId)) g.releasePointerCapture(e.pointerId);
-    if(!двигали && Date.now()-t0<400)
-      setDetent(detent()==='full' ? 'peek' : ДЕТЕНТЫ[ДЕТЕНТЫ.indexOf(detent())+1]);
+    if(!movedBy && Date.now()-t0<400)
+      setDetent(detent()==='full' ? 'peek' : DETENTS[DETENTS.indexOf(detent())+1]);
   });
 })();
 for(const b of document.querySelectorAll('#msheet-tabs button'))
@@ -5739,13 +5739,13 @@ $$('#mb-back2').onclick=()=>mbarRow(false);
 /* Карточка живёт прямо в <body>: панель сцены — свой слой (z-index 70), и
    всё, что внутри неё, оказывалось под листом показаний, как высоко ни ставь. */
 (function(){ const m=document.querySelector('#mbar2 .m2more'); if(m){ m.id='m2more'; document.body.appendChild(m); } })();
-function m2ещё(open){ const m=$('#m2more'), b=$('#mb-more2'); if(!m||!b) return;
+function m2more(open){ const m=$('#m2more'), b=$('#mb-more2'); if(!m||!b) return;
   const now=open===undefined?!m.classList.contains('open'):!!open;
   m.classList.toggle('open',now); b.setAttribute('aria-expanded',String(now)); }
-$$('#mb-more2').onclick=e=>{ e.stopPropagation(); m2ещё(); };
+$$('#mb-more2').onclick=e=>{ e.stopPropagation(); m2more(); };
 document.addEventListener('pointerdown',e=>{ const m=$('#m2more');
-  if(m&&m.classList.contains('open')&&!e.target.closest('#m2more')&&!e.target.closest('#mb-more2')) m2ещё(false); },true);
-for(const id of ['#mb-menu','#mb-settings']){ const el=$(id); if(el) el.addEventListener('click',()=>m2ещё(false)); }
+  if(m&&m.classList.contains('open')&&!e.target.closest('#m2more')&&!e.target.closest('#mb-more2')) m2more(false); },true);
+for(const id of ['#mb-menu','#mb-settings']){ const el=$(id); if(el) el.addEventListener('click',()=>m2more(false)); }
 $$('#mb-reset').onclick=()=>$('#btn-reset').click();
 $$('#mb-zin').onclick=()=>$('#btn-zin').click();
 $$('#mb-zout').onclick=()=>$('#btn-zout').click();
@@ -5756,7 +5756,7 @@ $$('#mb-fast').onclick=()=>stepSpeed(1);
    ровно то же самое. Здесь зовём функции НАПРЯМУЮ, а не проксируем на кнопки
    нижней панели: на телефоне та панель display:none, и любая её особенность
    (попап, который позиционируется по невидимой кнопке) ломалась молча. */
-$$('#mb-undo').onclick=общаяОтмена;
+$$('#mb-undo').onclick=globalUndo;
 $$('#mb-redo').onclick=redo;
 $$('#mb-settings').onclick=()=>openPrefs();
 $$('#mb-menu').onclick=e=>{ const r=e.currentTarget.getBoundingClientRect();
@@ -5796,7 +5796,7 @@ popup($('#mb-tools'),$('#pop-tools'));
 let lastNarrow=isNarrow();
 function onViewportChange(){
   applyUiMode();                       // мышь подключили, окно растянули — режим мог смениться
-  if(typeof обновитьРаскладку==='function') try{ обновитьРаскладку(); }catch(_){}
+  if(typeof updateLayout==='function') try{ updateLayout(); }catch(_){}
   const now=isNarrow();
   syncViewport(); try{ syncMbar(); }catch(_){}
   if(now!==lastNarrow){
@@ -5804,12 +5804,12 @@ function onViewportChange(){
     /* Нижняя панель телефона перекладывается по своему событию resize, а оно
        приходит раньше этого (здесь задержка 90 мс): она ещё видела прежний режим
        и оставалась на «стенде» после поворота планшета боком. */
-    if(typeof м6Разместить==='function') try{ м6Разместить(); }catch(_){}
+    if(typeof m6Place==='function') try{ m6Place(); }catch(_){}
     /* Смена раскладки на лету (планшет повернули): всё временное, открытое
        в прежней, закрываем. Ящик тем, меню и карточки принадлежат своей
        раскладке и в чужой оказывались не на месте или под другими слоями. */
     document.querySelectorAll('.pop').forEach(x=>x.classList.add('hidden'));
-    try{ закрытьПриём(); }catch(_){}
+    try{ closeTechnique(); }catch(_){}
     $('#sidebar').classList.remove('open');
     $$('#drawer-bg').classList.remove('show');
     if(now){
@@ -5827,9 +5827,9 @@ function onViewportChange(){
       }
       // на средней ширине панель тем ложится поверх текста — не распахиваем её;
       // у «стенда» содержание поверх конспекта вплоть до 1600 px
-      const стенд=document.documentElement.dataset.lay==='bench';
-      toggleSidebar(innerWidth<(стенд?1600:1200));
-      if(typeof отметить9==='function') try{ отметить9(); }catch(_){}
+      const benchLayout=document.documentElement.dataset.lay==='bench';
+      toggleSidebar(innerWidth<(benchLayout?1600:1200));
+      if(typeof mark9==='function') try{ mark9(); }catch(_){}
       syncSheet();                      // снять то, что телефонный лист прятал руками
     }
   }
@@ -5840,7 +5840,7 @@ function onViewportChange(){
   // Отключается настройкой «вписывать сцену при повороте».
   const a=A();
   if(prefGet('autoFit')!==false && a && a.def.fit && !$('#simpane').classList.contains('hidden')){
-    const f=видВКадре(a.def,a.params);
+    const f=viewInFrame(a.def,a.params);
     a.view.scale=f.scale; a.view.x=f.x; a.view.y=f.y;
   }
 }
@@ -5854,10 +5854,10 @@ function applySettings(){
   const root=document.documentElement;
   // «как в системе»: слушаем текущее значение prefers-color-scheme
   /* расписание «день — ночь» подменяет тему на время, не трогая настройки */
-  const поРасп=typeof темаПоРасписанию==='function'?темаПоРасписанию(s):null;
-  const тон=поРасп?поРасп.theme:s.theme;
-  root.dataset.theme = тон==='auto'
-    ? (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light') : тон;
+  const bySchedule=typeof themeBySchedule==='function'?themeBySchedule(s):null;
+  const tone=bySchedule?bySchedule.theme:s.theme;
+  root.dataset.theme = tone==='auto'
+    ? (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light') : tone;
   root.dataset.density=s.density||'cozy';
   root.dataset.serif = prefGet('serifNotes') ? '1' : '0';
   root.dataset.dock  = prefGet('dockSize')==='big' ? 'big' : 'norm';
@@ -5865,33 +5865,33 @@ function applySettings(){
   root.style.setProperty('--fs',s.fs+'pt');
   root.style.setProperty('--hudk',String(prefGet('hudScale')||1));
   // палитра поверх тона: бумага, мята, северная, полночь, контраст
-  const палитра=поРасп?поРасп.palette:(prefGet('palette')||'std');
+  const paletteOf=bySchedule?bySchedule.palette:(prefGet('palette')||'std');
   /* темы движка (themes.js) кладут токены инлайном поверх «Бумаги и графита» */
-  const семя=поРасп&&поРасп.seed?поРасп.seed:(typeof семяТемы==='function'?семяТемы(палитра,s):null);
-  root.dataset.palette = семя?'std':палитра;
-  root.dataset.ptheme = семя?(палитра==='mine'?'mine':палитра):'';
+  const seedTheme=bySchedule&&bySchedule.seed?bySchedule.seed:(typeof themeSeed==='function'?themeSeed(paletteOf,s):null);
+  root.dataset.palette = seedTheme?'std':paletteOf;
+  root.dataset.ptheme = seedTheme?(paletteOf==='mine'?'mine':paletteOf):'';
   /* Акцентный цвет. Оттенки -300/-700/-800 выводятся из него же: раньше
      менялся только сам акцент, а подписи и заливки оставались фиолетовыми. */
-  const тёмная=root.dataset.theme==='dark';
-  const ACC=typeof АКЦЕНТЫ!=='undefined'?АКЦЕНТЫ:{};
+  const darkTheme=root.dataset.theme==='dark';
+  const ACC=typeof ACCENTS!=='undefined'?ACCENTS:{};
   /* «Чернила» — не один цвет, а пара из палитры: густо-синие на бумаге и
      светлые на графите; поэтому их оттенки задаёт CSS, а не эта функция */
-  const акц = s.accent==='custom' ? (/^#[0-9a-f]{6}$/i.test(prefGet('accentCustom'))?prefGet('accentCustom'):null) : (s.accent==='ink'?null:ACC[s.accent]);
-  const оттенки=['--accent','--accent-soft','--accent-300','--accent-700','--accent-800','--on-accent'];
-  if(акц){
-    root.style.setProperty('--accent',акц);
-    root.style.setProperty('--accent-soft',акц+(тёмная?'2e':'1f'));
-    root.style.setProperty('--accent-300',тёмная?смешать(акц,'#ffffff',.6):смешать(акц,'#000000',.22));
-    root.style.setProperty('--accent-700',тёмная?смешать(акц,'#000000',.3):смешать(акц,'#ffffff',.2));
-    root.style.setProperty('--accent-800',тёмная?смешать(акц,'#000000',.55):смешать(акц,'#ffffff',.78));
-    if(typeof тмКонтраст==='function') root.style.setProperty('--on-accent',тмКонтраст(акц,'#ffffff')>=3?'#ffffff':'#14130f');
-  } else for(const v of оттенки) root.style.removeProperty(v);
-  if(typeof применитьТокеныТемы==='function') применитьТокеныТемы(root,семя,акц);
+  const accent2 = s.accent==='custom' ? (/^#[0-9a-f]{6}$/i.test(prefGet('accentCustom'))?prefGet('accentCustom'):null) : (s.accent==='ink'?null:ACC[s.accent]);
+  const shades=['--accent','--accent-soft','--accent-300','--accent-700','--accent-800','--on-accent'];
+  if(accent2){
+    root.style.setProperty('--accent',accent2);
+    root.style.setProperty('--accent-soft',accent2+(darkTheme?'2e':'1f'));
+    root.style.setProperty('--accent-300',darkTheme?blend(accent2,'#ffffff',.6):blend(accent2,'#000000',.22));
+    root.style.setProperty('--accent-700',darkTheme?blend(accent2,'#000000',.3):blend(accent2,'#ffffff',.2));
+    root.style.setProperty('--accent-800',darkTheme?blend(accent2,'#000000',.55):blend(accent2,'#ffffff',.78));
+    if(typeof thContrast==='function') root.style.setProperty('--on-accent',thContrast(accent2,'#ffffff')>=3?'#ffffff':'#14130f');
+  } else for(const v of shades) root.style.removeProperty(v);
+  if(typeof applyThemeTokens==='function') applyThemeTokens(root,seedTheme,accent2);
   // форма и типографика
-  const рад=+prefGet('radius'); root.style.setProperty('--radius',рад+'px'); root.style.setProperty('--radius-sm',Math.max(0,Math.round(рад*0.75))+'px');
-  const ШРИФТЫ={sans:'var(--sans)',humanist:'"Segoe UI","Noto Sans","Open Sans","Helvetica Neue",Arial,sans-serif',
+  const rad=+prefGet('radius'); root.style.setProperty('--radius',rad+'px'); root.style.setProperty('--radius-sm',Math.max(0,Math.round(rad*0.75))+'px');
+  const FONTS={sans:'var(--sans)',humanist:'"Segoe UI","Noto Sans","Open Sans","Helvetica Neue",Arial,sans-serif',
     readable:'Verdana,"DejaVu Sans","Tahoma",sans-serif',serif:'Georgia,"Noto Serif","Times New Roman",serif',mono:'var(--mono)'};
-  root.style.setProperty('--ui-font',ШРИФТЫ[prefGet('uiFont')]||ШРИФТЫ.sans);
+  root.style.setProperty('--ui-font',FONTS[prefGet('uiFont')]||FONTS.sans);
   // заголовки: тем же шрифтом, что и текст, только жирнее — как в
   // Obsidian; плотный Inter Tight с 5.0 давал рекламный, «плакатный» вид
   root.style.setProperty('--head','var(--ui-font)');
@@ -5902,13 +5902,13 @@ function applySettings(){
   root.dataset.shadows=prefGet('shadows')||'soft';
   root.dataset.btnstyle=prefGet('btnStyle')||'fill';
   root.dataset.bar=prefGet('bar')==='light'?'light':'ink';
-  const движ=prefGet('motion');
-  root.dataset.motion = движ==='auto' ? (matchMedia('(prefers-reduced-motion: reduce)').matches?'calm':'full') : (движ||'full');
+  const motion2=prefGet('motion');
+  root.dataset.motion = motion2==='auto' ? (matchMedia('(prefers-reduced-motion: reduce)').matches?'calm':'full') : (motion2||'full');
   root.dataset.ripple = prefGet('ripple')===false ? '0' : '1';
   root.dataset.labels = prefGet('labels')||'auto';
   // цвета двух рядов на графиках
-  const ГП={cb:['#0072b2','#e69f00'],vivid:['#e6194b','#3cb44b']}[prefGet('graphPal')];
-  if(ГП){ root.style.setProperty('--g1',ГП[0]); root.style.setProperty('--g2',ГП[1]); }
+  const GRAPH_PALETTE={cb:['#0072b2','#e69f00'],vivid:['#e6194b','#3cb44b']}[prefGet('graphPal')];
+  if(GRAPH_PALETTE){ root.style.setProperty('--g1',GRAPH_PALETTE[0]); root.style.setProperty('--g2',GRAPH_PALETTE[1]); }
   else { root.style.removeProperty('--g1'); root.style.removeProperty('--g2'); }
   /* Кастомизация окружения: стиль фона, насыщенность сетки, шрифт и кегль
      подписей, размер стрелок, прозрачность панелей и сторона панели
@@ -5928,7 +5928,7 @@ function applySettings(){
   // нужно пересчитать, иначе после «покрупнее» формулы снова вылезают
   try{ fitFormulas($('#pane')); }catch(_){}
   try{ applyWindowMode(!S.__ready); }catch(_){}
-  if(typeof обновитьРаскладку==='function') try{ обновитьРаскладку(); }catch(e){ console.error(e); }
+  if(typeof updateLayout==='function') try{ updateLayout(); }catch(e){ console.error(e); }
   LS.set('settings',s); resize();
 }
 // тема «как в системе» реагирует на смену темы устройства на лету
@@ -5936,10 +5936,10 @@ function applySettings(){
    младше 13.1 — пособие показывало картинку и больше ничего. У Safari до 14
    у MediaQueryList есть только addListener. */
 {
-  const тёмная=matchMedia('(prefers-color-scheme: dark)');
-  const сменить=()=>{ if(S.settings.theme==='auto') applySettings(); };
-  if(тёмная.addEventListener) тёмная.addEventListener('change',сменить);
-  else if(тёмная.addListener) тёмная.addListener(сменить);
+  const darkTheme=matchMedia('(prefers-color-scheme: dark)');
+  const change=()=>{ if(S.settings.theme==='auto') applySettings(); };
+  if(darkTheme.addEventListener) darkTheme.addEventListener('change',change);
+  else if(darkTheme.addListener) darkTheme.addListener(change);
 }
 
 $$('#pvhead').onclick=()=>{ $('#pvbox').classList.toggle('collapsed'); $('#pvtoggle').textContent=$('#pvbox').classList.contains('collapsed')?'▸':'▾'; };
@@ -5973,25 +5973,25 @@ addEventListener('keydown',e=>{
   const ck=document.getElementById('cmdk');
   if(ck && !ck.classList.contains('hidden')) return;
   // «Мой путь» поверх всего: клавиши сцены под ним не работают
-  if(typeof путьОткрыт==='function'&&путьОткрыт()&&!(e.ctrlKey||e.metaKey)) return;
+  if(typeof pathOpen==='function'&&pathOpen()&&!(e.ctrlKey||e.metaKey)) return;
   const t=e.target, typing=/INPUT|SELECT|TEXTAREA/.test(t.tagName)||t.isContentEditable;
   const C=e.code, mod=e.ctrlKey||e.metaKey;                 // e.code не зависит от раскладки
   // настройки открыты — гасим все прочие сочетания, чтобы не управлять сценой вслепую
   const prefsOpen=!$('#prefs').classList.contains('hidden');
   // инструмент модели слушает клавиши первым: стрелки двигают выделенное
-  if(!typing&&!prefsOpen&&!mod){ const им=инструментМодели(S.tool), a=A();
-    if(им&&им.key&&a){ const т=контекстИнструмента(a,null,null,e);
-      if(им.key(e.key,т)){ e.preventDefault(); применитьИнструмент(a,true); if(!S.playing) drawAll(); return; } } }
+  if(!typing&&!prefsOpen&&!mod){ const im=modelTool(S.tool), a=A();
+    if(im&&im.key&&a){ const t2=toolContext(a,null,null,e);
+      if(im.key(e.key,t2)){ e.preventDefault(); applyTool(a,true); if(!S.playing) drawAll(); return; } } }
   // командная палитра: Ctrl+P — всё подряд, Ctrl+Shift+P — только команды
   if(mod&&C==='KeyP'){ e.preventDefault(); cmdkOpen(e.shiftKey?'>':''); return; }
   if(mod&&C==='KeyD'){ e.preventDefault(); takeSnapshot(); return; }
-  if(mod&&C==='KeyE'){ e.preventDefault(); вычислительОткрыт()?закрытьВычислитель():открытьВычислитель(); return; }
-  if(mod&&C==='KeyM'&&typeof открытьПуть==='function'){ e.preventDefault(); путьОткрыт()?закрытьПуть():открытьПуть(); return; }
+  if(mod&&C==='KeyE'){ e.preventDefault(); calcOpen()?closeCalc():openCalc(); return; }
+  if(mod&&C==='KeyM'&&typeof openPath==='function'){ e.preventDefault(); pathOpen()?closePathPanel():openPath(); return; }
   if(mod&&C==='KeyL'){ e.preventDefault(); $('#tl-loop').click(); return; }
   if(mod&&C==='Comma'){ e.preventDefault(); prefsOpen? closePrefs() : openPrefs(); return; }
   if(prefsOpen){ if(e.key==='Escape'){ e.preventDefault(); closePrefs(); } return; }
   if(mod&&C==='KeyK'){ e.preventDefault(); $('#tab-search').click(); return; }
-  if(mod&&C==='KeyZ'){ e.preventDefault(); общаяОтмена(); return; }
+  if(mod&&C==='KeyZ'){ e.preventDefault(); globalUndo(); return; }
   if(mod&&C==='KeyY'){ e.preventDefault(); redo(); return; }
   if(mod) return;
   if(typing){ if(C==='Escape') t.blur(); return; }
@@ -6011,16 +6011,16 @@ addEventListener('keydown',e=>{
   if((C==='Delete'||C==='Backspace')&&S.tool==='select'&&S.sel&&S.sel.length){
     const ad=A();
     if(ad){ e.preventDefault(); annSnapshot(ad);
-      const убрать=new Set(S.sel);
-      ad.annos=ad.annos.filter((_,i)=>!убрать.has(i));
+      const remove=new Set(S.sel);
+      ad.annos=ad.annos.filter((_,i)=>!remove.has(i));
       toast('Удалено: '+S.sel.length); S.sel=[]; return; }
   }
   if(C==='Escape'&&S.sel&&S.sel.length){ e.preventDefault(); S.sel=[]; return; }
-  if(C==='Escape'&&связьОт){ e.preventDefault(); включитьСвязь(null); return; }
+  if(C==='Escape'&&linkFrom){ e.preventDefault(); enableLink(null); return; }
   const map={
     KeyV:()=>setTool('pan'), KeyP:()=>setTool('pencil'), KeyL:()=>setTool('ruler'),
     KeyE:()=>setTool('eraser'), KeyQ:()=>setTool('select'),
-    KeyY:()=>вектором(), KeyD:()=>линейкаСВыносками(),
+    KeyY:()=>asVector(), KeyD:()=>rulerWithLeaders(),
     KeyC:()=>setTool('circle'), KeyN:()=>setTool('note'),
     KeyK:()=>$('#btn-coords').click(),
     KeyA:()=>e.shiftKey? setTool('area') : $('#btn-snap').click(),
@@ -6050,15 +6050,15 @@ addEventListener('keydown',e=>{
 /* Вкладки меню сцены. Порядок — по тому, как часто в них заходят:
    сцена (снимок, запись, сброс), данные (график, показания), конструктор
    (только у собираемых мышью), наборы параметров, всё остальное. */
-const МЕНЮ_ВКЛАДКИ=[['scene','Сцена'],['data','Данные'],['build','Конструктор'],
+const MENU_TABS=[['scene','Сцена'],['data','Данные'],['build','Конструктор'],
                     ['sets','Наборы'],['more','Ещё']];
 /* Вкладку помним отдельно для обычной сцены и для конструктора: в конструктор
    заходят за деталями, на обычной сцене — за снимком, и подсовывать одно
    вместо другого каждый раз было бы навязчиво. */
-const менюВкладка={обычная:'scene',конструктор:'build'};
-let менюРежим='обычная';
+const menuTab={обычная:'scene',конструктор:'build'};
+let menuMode='обычная';
 function setMenuTab(id){
-  менюВкладка[менюРежим]=id;
+  menuTab[menuMode]=id;
   document.querySelectorAll('#pop-simmenu .mt-page')
     .forEach(p=>p.classList.toggle('hidden',p.dataset.page!==id));
   document.querySelectorAll('#simmenu-tabs .mt-t')
@@ -6069,15 +6069,15 @@ function setMenuTab(id){
    Вызывать это обязан КАЖДЫЙ путь открытия, включая `popup()`: он только
    снимает класс hidden, и без сборки в меню оставалась одна вкладка «Сцена»,
    потому что остальные страницы лежат в разметке скрытыми. */
-function собратьМенюСцены(){
+function buildSceneMenu(){
   const pop=$('#pop-simmenu');
-  if(typeof обновитьМенюСлоёв==='function') обновитьМенюСлоёв();
+  if(typeof updateLayerMenu==='function') updateLayerMenu();
   // инструменты конструктора (если симуляция их объявляет)
   const tl=$('#simmenu-tools');
   tl.innerHTML='';
   const at=A();
-  const конструктор=!!(at&&at.def.ctxTools);
-  if(конструктор){
+  const builder=!!(at&&at.def.ctxTools);
+  if(builder){
     for(const it of at.def.ctxTools(at.params)){
       const b=document.createElement('button'); b.className='item'; b.textContent=it.label;
       b.onclick=()=>{ it.on(at.params); at.state=at.def.init(at.params); pop.classList.add('hidden'); renderSimTools(); };
@@ -6086,19 +6086,19 @@ function собратьМенюСцены(){
   }
   const tabs=$('#simmenu-tabs');
   tabs.innerHTML='';
-  менюРежим=конструктор?'конструктор':'обычная';
-  const видимые=МЕНЮ_ВКЛАДКИ.filter(([id])=>id!=='build'||конструктор);
-  for(const [id,name] of видимые){
+  menuMode=builder?'конструктор':'обычная';
+  const visibleOnes=MENU_TABS.filter(([id])=>id!=='build'||builder);
+  for(const [id,name] of visibleOnes){
     const b=document.createElement('button');
     b.type='button'; b.className='mt-t'; b.dataset.tab=id; b.textContent=name;
     b.onclick=()=>setMenuTab(id);
     tabs.appendChild(b);
   }
-  setMenuTab(менюВкладка[менюРежим]);
+  setMenuTab(menuTab[menuMode]);
 }
 function openSimMenu(clientX,clientY){
   const pop=$('#pop-simmenu');
-  собратьМенюСцены();
+  buildSceneMenu();
   document.querySelectorAll('.pop').forEach(p=>p.classList.add('hidden'));
   pop.style.visibility='hidden'; pop.classList.remove('hidden');
   const w=pop.offsetWidth, h=pop.offsetHeight;
@@ -6166,7 +6166,7 @@ function askBox(o){
   bg.onclick=e=>{ if(e.target===bg) close(); };
 }
 /* Подтверждение: действие выполняется только по «ОК». */
-function askConfirm(text,onOk,title,опц){ askBox(Object.assign({title:title||'Подтверждение',text,onOk},опц||{})); }
+function askConfirm(text,onOk,title,opts){ askBox(Object.assign({title:title||'Подтверждение',text,onOk},opts||{})); }
 /* Ввод строки: onOk получает введённое, пустая строка не проходит. */
 function askText(title,value,onOk){
   askBox({title,input:true,value,onOk:v=>{ v=(v||'').trim(); if(v) onOk(v); }});
@@ -6175,16 +6175,16 @@ function askText(title,value,onOk){
 /* Сообщение сцены («Тело 1 упало…») относится к рисунку. Пока поверх сцены
    открыто окно — настройки, «Мой путь», Мастерская, поиск, лаборатория, —
    такое сообщение не показываем, а уже показанное убираем при открытии окна: раньше оно висело поверх чужого экрана. Плашка на сцене остаётся. */
-function окноПоверхСцены(){
+function windowOverScene(){
   const root=document.documentElement;
   return root.classList.contains('path-on')||root.classList.contains('wk-on')||
     !!document.querySelector('#prefs:not(.hidden), #cmdk:not(.hidden), .modal-bg:not(.hidden)');
 }
-function скрытьТостСцены(){ const t=$('#toast'); if(t&&t.dataset.scene==='1'){ t.classList.remove('show'); t.dataset.scene=''; } }
-function toast(m,сцена){
+function hideSceneToast(){ const t=$('#toast'); if(t&&t.dataset.scene==='1'){ t.classList.remove('show'); t.dataset.scene=''; } }
+function toast(m,scene_){
   if(prefGet('toasts')===false) return;     // подсказки можно выключить в настройках
-  if(сцена&&окноПоверхСцены()) return;
-  const t=$('#toast'); t.textContent=m; t.classList.add('show'); t.dataset.scene=сцена?'1':'';
+  if(scene_&&windowOverScene()) return;
+  const t=$('#toast'); t.textContent=m; t.classList.add('show'); t.dataset.scene=scene_?'1':'';
   clearTimeout(tt); tt=setTimeout(()=>{ t.classList.remove('show'); t.dataset.scene=''; },2400); }
 
 /* ==================== ПЛАВАЮЩИЕ ПАНЕЛИ НАД СЦЕНОЙ ====================
@@ -6333,25 +6333,25 @@ function resetPanels(){
    Единая строка поиска по темам, симуляциям, настройкам и действиям — как в
    Obsidian и VS Code. «>» в начале запроса оставляет только команды. */
 const CMDS=[
-  {k:'Навигация',t:'Главная',run:()=>открытьГлавную()},
-  {k:'Вид',t:'Режим чтения: только текст',run:()=>режимЧтения()},
-  {k:'Словарь',t:'Словарь терминов: определения с поиском',run:()=>открытьСловарь()},
-  {k:'Опыт',t:'Ссылка на этот опыт: симуляция с текущими параметрами',run:()=>поделитьсяОпытом()},
-  {k:'Урок',t:'Режим урока: тема слайдами рядом со сценой',run:()=>начатьУрок()},
-  {k:'Мой путь',t:'Мой путь: что сегодня',hint:'Ctrl+M',run:()=>открытьПуть('today')},
-  {k:'Мой путь',t:'Карта тем и предпосылок',run:()=>открытьПуть('map')},
-  {k:'Мой путь',t:'Диагностика по всему курсу',run:()=>открытьПуть('diag')},
-  {k:'Мой путь',t:'Тренажёр навыков: ремонт типовых ошибок',run:()=>открытьПуть('skills')},
-  {k:'Мой путь',t:'От вопроса: почему небо голубое и другие',run:()=>открытьПуть('ask')},
-  {k:'Вычислитель',t:'Вычислитель: счёт с единицами', hint:'Ctrl+E', run:()=>открытьВычислитель({вкладка:'expr'})},
-  {k:'Вычислитель',t:'Решить формулу курса относительно величины', run:()=>открытьВычислитель({вкладка:'form'})},
+  {k:'Навигация',t:'Главная',run:()=>openHome()},
+  {k:'Вид',t:'Режим чтения: только текст',run:()=>readingMode()},
+  {k:'Словарь',t:'Словарь терминов: определения с поиском',run:()=>openGlossary()},
+  {k:'Опыт',t:'Ссылка на этот опыт: симуляция с текущими параметрами',run:()=>shareExperiment()},
+  {k:'Урок',t:'Режим урока: тема слайдами рядом со сценой',run:()=>startLesson()},
+  {k:'Мой путь',t:'Мой путь: что сегодня',hint:'Ctrl+M',run:()=>openPath('today')},
+  {k:'Мой путь',t:'Карта тем и предпосылок',run:()=>openPath('map')},
+  {k:'Мой путь',t:'Диагностика по всему курсу',run:()=>openPath('diag')},
+  {k:'Мой путь',t:'Тренажёр навыков: ремонт типовых ошибок',run:()=>openPath('skills')},
+  {k:'Мой путь',t:'От вопроса: почему небо голубое и другие',run:()=>openPath('ask')},
+  {k:'Вычислитель',t:'Вычислитель: счёт с единицами', hint:'Ctrl+E', run:()=>openCalc({вкладка:'expr'})},
+  {k:'Вычислитель',t:'Решить формулу курса относительно величины', run:()=>openCalc({вкладка:'form'})},
   {k:'Симуляция',t:'Пуск / пауза',       hint:'Space', run:()=>$('#btn-play').click()},
   {k:'Симуляция',t:'Сбросить симуляцию', hint:'R',     run:()=>$('#btn-reset').click()},
   {k:'Симуляция',t:'Вписать вид',        hint:'0',     run:fitView},
   {k:'Симуляция',t:'Ускорить время',     hint:']',     run:()=>stepSpeed(1)},
   {k:'Симуляция',t:'Замедлить время',    hint:'[',     run:()=>stepSpeed(-1)},
   {k:'Симуляция',t:'Снимок кадра (PNG)', run:()=>$('#mi-png').click()},
-  {k:'Симуляция',t:'Скомпилировать график (PNG/SVG)', run:()=>открытьКомпиляцию()},
+  {k:'Симуляция',t:'Скомпилировать график (PNG/SVG)', run:()=>openPlotCompile()},
   {k:'Симуляция',t:'Записать видео (WebM)', run:()=>$('#mi-rec').click()},
   {k:'Симуляция',t:'Сохранить параметры как набор', run:()=>$('#mi-save').click()},
   {k:'Симуляция',t:'Снимок для сравнения', hint:'Ctrl+D', run:()=>takeSnapshot()},
@@ -6360,11 +6360,11 @@ const CMDS=[
   {k:'Вид',t:'Режим окна: следующий', hint:'F11', run:()=>cycleWindowMode()},
   {k:'Вид',t:'Во весь экран (браузер)', run:()=>toggleFullscreen()},
   {k:'Вид',t:'Симуляция во весь экран', hint:'F', run:()=>$('#btn-simfull').click()},
-  {k:'Данные',t:'Лаборатория: точки, таблица и прямая', run:()=>открытьЛабу()},
-  {k:'Сцена',t:'Стробоскоп: вкл/выкл', run:()=>переключитьСлой('strobe')},
-  {k:'Сцена',t:'Призрак прошлого прогона: вкл/выкл', run:()=>переключитьСлой('ghost')},
-  {k:'Сцена',t:'Камера за телом: вкл/выкл', run:()=>переключитьСлой('follow')},
-  {k:'Сцена',t:'Легенда сил: вкл/выкл', run:()=>переключитьСлой('forceLegend')},
+  {k:'Данные',t:'Лаборатория: точки, таблица и прямая', run:()=>openLab()},
+  {k:'Сцена',t:'Стробоскоп: вкл/выкл', run:()=>toggleLayer('strobe')},
+  {k:'Сцена',t:'Призрак прошлого прогона: вкл/выкл', run:()=>toggleLayer('ghost')},
+  {k:'Сцена',t:'Камера за телом: вкл/выкл', run:()=>toggleLayer('follow')},
+  {k:'Сцена',t:'Легенда сил: вкл/выкл', run:()=>toggleLayer('forceLegend')},
   {k:'Вид',t:'Скрыть/показать симуляцию', hint:'H', run:()=>$('#btn-simhide').click()},
   {k:'Вид',t:'Скрыть/показать панель тем', hint:'Tab', run:()=>$('#btn-rail').click()},
   {k:'Вид',t:'Светлая тема',  run:()=>prefSet('theme','light')},
@@ -6377,8 +6377,8 @@ const CMDS=[
   {k:'Инструмент',t:'Выделение: выбрать и двигать нарисованное', hint:'Q', run:()=>setTool('select')},
   {k:'Инструмент',t:'Карандаш', hint:'P', run:()=>setTool('pencil')},
   {k:'Инструмент',t:'Линейка', hint:'L', run:()=>setTool('ruler')},
-  {k:'Инструмент',t:'Линейка с выносками', hint:'D', run:()=>линейкаСВыносками()},
-  {k:'Инструмент',t:'Линейка вектором (со стрелкой)', hint:'Y', run:()=>вектором()},
+  {k:'Инструмент',t:'Линейка с выносками', hint:'D', run:()=>rulerWithLeaders()},
+  {k:'Инструмент',t:'Линейка вектором (со стрелкой)', hint:'Y', run:()=>asVector()},
   {k:'Инструмент',t:'Окружность', hint:'C', run:()=>setTool('circle')},
   {k:'Инструмент',t:'Площадь многоугольника', hint:'Shift+A', run:()=>setTool('area')},
   {k:'Инструмент',t:'Заметка на сцене', hint:'N', run:()=>setTool('note')},
@@ -6402,7 +6402,7 @@ const CMDS=[
 let cmdkSel=0, cmdkItems=[];
 function cmdkOpen(prefix){
   const el=$('#cmdk'); if(!el) return;
-  скрытьТостСцены();
+  hideSceneToast();
   el.classList.remove('hidden');
   const inp=$('#cmdk-inp');
   inp.value=prefix||''; cmdkSel=0; cmdkRender();
@@ -6429,11 +6429,11 @@ function cmdkSource(){
       list.push({k:'Тема',t:t.title,hint:t.section,sub:(t.theory||'').slice(0,400),run:()=>openTopic(t.id)});
     for(const id of Object.keys(SIMS))
       list.push({k:'Симуляция',t:SIMS[id].title,hint:'открыть',run:()=>openSim(id)});
-    if(естьПриёмы()) for(const id of Object.keys(ПРИЁМЫ))
-      list.push({k:'Приём',t:ПРИЁМЫ[id].имя,hint:'приём вывода',
-                 sub:ПРИЁМЫ[id].что.replace(/\$[^$]*\$/g,' '),run:()=>открытьПриём(id,null,null)});
-    if(typeof ГЛОССАРИЙ!=='undefined') ГЛОССАРИЙ.forEach((g,i)=>
-      list.push({k:'Термин',t:g.т,hint:'определение',sub:g.о.replace(/\$[^$]*\$/g,' '),run:()=>карточкаТермина(i,null)}));
+    if(hasTechniques()) for(const id of Object.keys(TECHNIQUES))
+      list.push({k:'Приём',t:TECHNIQUES[id].name_,hint:'приём вывода',
+                 sub:TECHNIQUES[id].whatIs.replace(/\$[^$]*\$/g,' '),run:()=>openTechnique(id,null,null)});
+    if(typeof GLOSSARY!=='undefined') GLOSSARY.forEach((g,i)=>
+      list.push({k:'Термин',t:g.tt_,hint:'определение',sub:g.oo_.replace(/\$[^$]*\$/g,' '),run:()=>termCard(i,null)}));
     for(const pr of PREFS)
       list.push({k:'Настройка',t:pr.name,hint:(PREF_CATS.find(c=>c.id===pr.cat)||{}).name||'',
                  sub:pr.desc,run:()=>openPrefs(pr.cat)});
@@ -6523,11 +6523,11 @@ function updateCompare(){
 }
 if($('#energy-close')) $('#energy-close').onclick=()=>{
   const a=A(); if(!a) return;
-  const флаг=a.def.params.some(q=>q.key==='bars');
-  if(флаг){ a.params.bars=false; try{ renderParams(); }catch(_){} }
+  const flag=a.def.params.some(q=>q.key==='bars');
+  if(flag){ a.params.bars=false; try{ renderParams(); }catch(_){} }
   else prefSet('energy',false);
   $('#energybox').classList.add('hidden');
-  toast(флаг?'Диаграмма энергии скрыта — вернуть её можно флажком в параметрах':'Диаграмма энергии скрыта — вернуть её можно в настройках сцены');
+  toast(flag?'Диаграмма энергии скрыта — вернуть её можно флажком в параметрах':'Диаграмма энергии скрыта — вернуть её можно в настройках сцены');
 };
 if($('#cmp-close')) $('#cmp-close').onclick=()=>{ $('#cmpbox').classList.add('hidden'); S.snapshot=null; };
 
@@ -6580,11 +6580,11 @@ function cycleWindowMode(){
    режиме (кнопка, F11 браузера) переключить, например, «Школа | Вуз» —
    сохранённое «в окне» выкидывало из полного экрана. Теперь режим
    применяется, только когда изменилась сама настройка winMode. */
-let _режимОкна=null;
+let _windowMode=null;
 function applyWindowMode(init){
   const m=prefGet('winMode')||'window';
-  if(m===_режимОкна) return;
-  _режимОкна=m;
+  if(m===_windowMode) return;
+  _windowMode=m;
   if(window.physimShell && physimShell.setWindowMode){
     try{ physimShell.setWindowMode(m); }catch(_){}
     return;
@@ -6685,81 +6685,81 @@ function solvableParams(pr, def, rnd){
 }
 
 function buildVariants(o){
-  const пул=[];
+  const pool=[];
   for(const t of ALL){
     if(!o.topics.includes(t.id)) continue;
     (t.problems||[]).forEach((pr,i)=>{
-      if(o.levels.includes(pr.level)&&pr.sim&&SIMS[pr.sim]) пул.push({t,pr,i});
+      if(o.levels.includes(pr.level)&&pr.sim&&SIMS[pr.sim]) pool.push({t,pr,i});
     });
   }
-  if(!пул.length) return [];
-  const варианты=[];
+  if(!pool.length) return [];
+  const variants=[];
   for(let v=0;v<o.count;v++){
     const rnd=seeded(o.seed+v*7919);        // своё зерно на вариант
-    const мешок=пул.slice();
+    const bag=pool.slice();
     // перемешивание Фишера — Йетса тем же датчиком, что и параметры
-    for(let i=мешок.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [мешок[i],мешок[j]]=[мешок[j],мешок[i]]; }
+    for(let i=bag.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [bag[i],bag[j]]=[bag[j],bag[i]]; }
     // задачу без вычислимого ответа (её условие держится на особом наборе) пропускаем
     const items=[];
-    for(const {t,pr} of мешок){
+    for(const {t,pr} of bag){
       if(items.length>=o.per) break;
       const def=SIMS[pr.sim];
       const {params,answer}=solvableParams(pr,def,rnd);
       if(!Number.isFinite(answer)) continue;
       const keys=answerParams(pr,params);
-      const дано=def.params.filter(q=>q.type!=='group'&&keys.includes(q.key)).map(q=>{
+      const given=def.params.filter(q=>q.type!=='group'&&keys.includes(q.key)).map(q=>{
         let v=params[q.key];
         if(q.type==='select'){ const o2=(q.options||[]).find(x=>x.v===v); v=o2?o2.t:v; }
         else if(typeof v==='boolean') v=v?'да':'нет';
         else if(typeof v==='number') v=fmtNice(v);
         return {label:q.label, value:v, unit:q.unit||''};
       });
-      items.push({topic:t.title, sim:def.title, pr, дано, answer, params, keys});
+      items.push({topic:t.title, sim:def.title, pr, given, answer, params, keys});
     }
-    варианты.push({n:v+1, items});
+    variants.push({n:v+1, items});
   }
-  return варианты;
+  return variants;
 }
 
 function renderWorksheet(o){
-  const варианты=buildVariants(o);
-  if(!варианты.length){ toast('В выбранных темах нет задач нужного уровня'); return; }
+  const variants=buildVariants(o);
+  if(!variants.length){ toast('В выбранных темах нет задач нужного уровня'); return; }
   const box=$('#worksheet'), body=$('#ws-body');
-  const дата=new Date().toLocaleDateString('ru-RU');
-  const лист=v=>`
+  const date=new Date().toLocaleDateString('ru-RU');
+  const sheet=v=>`
     <section class="ws-page">
       <header class="ws-head">
         <div><b>${o.title||'Контрольная работа'}</b> · вариант ${v.n}</div>
-        <div class="ws-meta">Фамилия, класс: ______________________  ·  ${дата}</div>
+        <div class="ws-meta">Фамилия, класс: ______________________  ·  ${date}</div>
       </header>
       <ol class="ws-list">${v.items.map(it=>`
         <li>
           <div class="ws-topic">${it.topic} · ${it.sim}</div>
           <div class="ws-st">${it.pr.statement}</div>
-          ${it.дано.length?`<div class="ws-given"><b>Дано:</b> ${it.дано.map(d=>
+          ${it.given.length?`<div class="ws-given"><b>Дано:</b> ${it.given.map(d=>
             `${d.label} = ${d.value}${d.unit?' '+d.unit:''}`).join(';  ')}</div>`:''}
           <div class="ws-ans">Ответ: ______________ ${it.pr.unit}</div>
         </li>`).join('')}</ol>
     </section>`;
-  const ключ=`
+  const key_=`
     <section class="ws-page ws-key">
       <header class="ws-head"><div><b>${o.title||'Контрольная работа'}</b> · лист ответов</div>
-        <div class="ws-meta">только для учителя · ${дата}</div></header>
-      ${варианты.map(v=>`<div class="ws-keycol"><b>Вариант ${v.n}</b><ol>${
+        <div class="ws-meta">только для учителя · ${date}</div></header>
+      ${variants.map(v=>`<div class="ws-keycol"><b>Вариант ${v.n}</b><ol>${
         v.items.map(it=>`<li>${isFinite(it.answer)?fmtNice(it.answer):'события нет'} ${it.pr.unit}</li>`).join('')
       }</ol></div>`).join('')}
     </section>`;
-  body.innerHTML=варианты.map(лист).join('')+(o.key?ключ:'');
+  body.innerHTML=variants.map(sheet).join('')+(o.key?key_:'');
   typeset(body);
   box.classList.remove('hidden');
-  $('#ws-count').textContent=`${plural(варианты.length,'вариант','варианта','вариантов')} `+
-    `по ${plural(варианты[0].items.length,'задаче','задачи','задач')}`;
+  $('#ws-count').textContent=`${plural(variants.length,'вариант','варианта','вариантов')} `+
+    `по ${plural(variants[0].items.length,'задаче','задачи','задач')}`;
 }
 
 function openTeacher(){
-  const темыСзадачами=ALL.filter(t=>(t.problems||[]).length);
+  const topicsWithProblems=ALL.filter(t=>(t.problems||[]).length);
   const box=$('#modal-teacher');
-  $('#tm-topics').innerHTML=темыСзадачами.map(t=>
+  $('#tm-topics').innerHTML=topicsWithProblems.map(t=>
     `<label class="tm-topic"><input type="checkbox" value="${t.id}"${t.id===(S.topic&&S.topic.id)?' checked':''}>
        <span>${t.title}</span><i>${t.problems.length}</i></label>`).join('');
   box.classList.remove('hidden');
@@ -6767,9 +6767,9 @@ function openTeacher(){
 
 function initTeacher(){
   const box=$('#modal-teacher'); if(!box) return;
-  const закрыть=()=>box.classList.add('hidden');
-  $('#tm-cancel').onclick=закрыть;
-  box.addEventListener('click',e=>{ if(e.target===box) закрыть(); });
+  const closeIt=()=>box.classList.add('hidden');
+  $('#tm-cancel').onclick=closeIt;
+  box.addEventListener('click',e=>{ if(e.target===box) closeIt(); });
   $('#tm-all').onclick=()=>box.querySelectorAll('#tm-topics input').forEach(c=>c.checked=true);
   $('#tm-none').onclick=()=>box.querySelectorAll('#tm-topics input').forEach(c=>c.checked=false);
   $('#tm-make').onclick=()=>{
@@ -6777,7 +6777,7 @@ function initTeacher(){
     if(!topics.length){ toast('Выберите хотя бы одну тему'); return; }
     const levels=[...box.querySelectorAll('.tm-lvl input:checked')].map(c=>+c.value);
     if(!levels.length){ toast('Выберите хотя бы один уровень сложности'); return; }
-    закрыть();
+    closeIt();
     renderWorksheet({
       topics, levels,
       count:Math.max(1,Math.min(40,+$('#tm-count').value||4)),
@@ -6857,39 +6857,39 @@ initTeacher();
 
 /* Считаем ряд точек для всех графиков симуляции.
    Возвращает {ts:[…], ys:[график][серия][…], stop:{t,текст}|null, dt}. */
-function собратьРяд(def, params, t0, t1, точек, дробь){
+function buildRow(def, params, t0, t1, pointCount, fraction){
   const st=def.init(params);
-  const dt=DT/Math.max(1,дробь|0);
+  const dt=DT/Math.max(1,fraction|0);
   /* Ограничитель шагов: при промежутке в часы и мелком шаге браузер иначе
      просто встанет. Лучше честно огрубить шаг, чем повесить вкладку. */
-  const МАКС=4e6;
-  const нужно=Math.ceil((t1-(st.t||0))/dt);
-  const шаг = нужно>МАКС ? (t1-(st.t||0))/МАКС : dt;
+  const MAX=4e6;
+  const needed=Math.ceil((t1-(st.t||0))/dt);
+  const step_ = needed>MAX ? (t1-(st.t||0))/MAX : dt;
   const ts=[], ys=def.graphs.map(()=>[[],[],[]]);
   let stop=null;
-  const снять=t=>{
+  const take_=t=>{
     ts.push(t);
     def.graphs.forEach((g,gi)=>{
       const v=g.get(st,params);
       ys[gi][0].push(v[0]); ys[gi][1].push(v.length>1?v[1]:null); ys[gi][2].push(v.length>2?v[2]:null);
     });
   };
-  const шагПоСетке=(t1-t0)/Math.max(1,точек-1);
-  let следующий=t0;
-  if((st.t||0)>=t0-1e-12) { снять(st.t||0); следующий=t0+шагПоСетке; }
+  const gridStep=(t1-t0)/Math.max(1,pointCount-1);
+  let nextOne=t0;
+  if((st.t||0)>=t0-1e-12) { take_(st.t||0); nextOne=t0+gridStep; }
   /* Идём вперёд постоянным шагом и снимаем показания, когда перешли через
      очередной узел сетки. Интерполировать между узлами нельзя: у события
      (удар, падение) состояние меняется скачком. */
-  let охрана=0;
-  while(st.t<t1-1e-12 && охрана++<МАКС+10){
-    def.step(st,шаг,params);
-    if(st.t>=следующий-1e-12 && st.t<=t1+1e-9){
-      снять(st.t);
-      while(следующий<=st.t+1e-12) следующий+=шагПоСетке;
+  let guard=0;
+  while(st.t<t1-1e-12 && guard++<MAX+10){
+    def.step(st,step_,params);
+    if(st.t>=nextOne-1e-12 && st.t<=t1+1e-9){
+      take_(st.t);
+      while(nextOne<=st.t+1e-12) nextOne+=gridStep;
     }
-    if(st.__stop){ stop={t:st.t,текст:String(st.__stop)}; снять(st.t); break; }
+    if(st.__stop){ stop={t:st.t,текст:String(st.__stop)}; take_(st.t); break; }
   }
-  return {ts,ys,stop,dt:шаг};
+  return {ts,ys,stop,dt:step_};
 }
 
 /* То же самое, но кусками по 40 мс, с отдачей управления между ними.
@@ -6897,52 +6897,52 @@ function собратьРяд(def, params, t0, t1, точек, дробь){
    это выглядит как «нажал — ничего не произошло», а Android через несколько
    секунд предлагает закрыть страницу. Теперь между кусками успевает
    отрисоваться прогресс, и жест «отмена» доходит. */
-function собратьРядПостепенно(def, params, t0, t1, точек, дробь, прогресс){
-  return new Promise((готово,беда)=>{
+function buildRowGradually(def, params, t0, t1, pointCount, fraction, progress){
+  return new Promise((isDone,problem)=>{
     const st=def.init(params);
-    const dt=DT/Math.max(1,дробь|0);
-    const МАКС=4e6;
-    const нужно=Math.ceil((t1-(st.t||0))/dt);
-    const шаг = нужно>МАКС ? (t1-(st.t||0))/МАКС : dt;
+    const dt=DT/Math.max(1,fraction|0);
+    const MAX=4e6;
+    const needed=Math.ceil((t1-(st.t||0))/dt);
+    const step_ = needed>MAX ? (t1-(st.t||0))/MAX : dt;
     const ts=[], ys=def.graphs.map(()=>[[],[],[]]);
-    let stop=null, охрана=0;
-    const снять=t=>{
+    let stop=null, guard=0;
+    const take_=t=>{
       ts.push(t);
       def.graphs.forEach((g,gi)=>{
         const v=g.get(st,params);
         ys[gi][0].push(v[0]); ys[gi][1].push(v.length>1?v[1]:null); ys[gi][2].push(v.length>2?v[2]:null);
       });
     };
-    const шагПоСетке=(t1-t0)/Math.max(1,точек-1);
-    let следующий=t0;
-    if((st.t||0)>=t0-1e-12){ снять(st.t||0); следующий=t0+шагПоСетке; }
-    const начало=t0;
-    const кусок=()=>{
-      const край=performance.now()+40;
+    const gridStep=(t1-t0)/Math.max(1,pointCount-1);
+    let nextOne=t0;
+    if((st.t||0)>=t0-1e-12){ take_(st.t||0); nextOne=t0+gridStep; }
+    const begin=t0;
+    const chunk=()=>{
+      const edge=performance.now()+40;
       try{
-        while(st.t<t1-1e-12 && охрана++<МАКС+10){
-          def.step(st,шаг,params);
-          if(st.t>=следующий-1e-12 && st.t<=t1+1e-9){
-            снять(st.t);
-            while(следующий<=st.t+1e-12) следующий+=шагПоСетке;
+        while(st.t<t1-1e-12 && guard++<MAX+10){
+          def.step(st,step_,params);
+          if(st.t>=nextOne-1e-12 && st.t<=t1+1e-9){
+            take_(st.t);
+            while(nextOne<=st.t+1e-12) nextOne+=gridStep;
           }
-          if(st.__stop){ stop={t:st.t,текст:String(st.__stop)}; снять(st.t); break; }
-          if(performance.now()>край) break;
+          if(st.__stop){ stop={t:st.t,текст:String(st.__stop)}; take_(st.t); break; }
+          if(performance.now()>edge) break;
         }
-      }catch(e){ беда(e); return; }
-      if(st.t<t1-1e-12 && !stop && охрана<МАКС+10){
-        if(прогресс) прогресс((st.t-начало)/Math.max(1e-9,t1-начало));
-        setTimeout(кусок,0);
-      } else готово({ts,ys,stop,dt:шаг});
+      }catch(e){ problem(e); return; }
+      if(st.t<t1-1e-12 && !stop && guard<MAX+10){
+        if(progress) progress((st.t-begin)/Math.max(1e-9,t1-begin));
+        setTimeout(chunk,0);
+      } else isDone({ts,ys,stop,dt:step_});
     };
-    кусок();
+    chunk();
   });
 }
 
 /* Рисование не знает, куда рисует: два движка (холст и SVG) отвечают на один
    и тот же набор вызовов. Иначе пришлось бы держать две копии одной разметки
    и чинить отступы дважды. */
-function холстовыйДвижок(ctx,k){
+function canvasEngine(ctx,k){
   const S=v=>v*k;
   return {
     rect:(x,y,w,h,c)=>{ ctx.fillStyle=c; ctx.fillRect(S(x),S(y),S(w),S(h)); },
@@ -6960,19 +6960,19 @@ function холстовыйДвижок(ctx,k){
       ctx.fillText(s,S(x),S(y)); ctx.textAlign='left'; },
   };
 }
-function svgДвижок(куски){
+function svgEngine(pieces){
   const q=s=>esc(s);
   const n=v=>Math.round(v*100)/100;
   return {
-    rect:(x,y,w,h,c)=>куски.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${c}"/>`),
-    line:(x1,y1,x2,y2,c,w,dash)=>куски.push(
+    rect:(x,y,w,h,c)=>pieces.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${c}"/>`),
+    line:(x1,y1,x2,y2,c,w,dash)=>pieces.push(
       `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${c}" stroke-width="${w}"`+
       (dash&&dash.length?` stroke-dasharray="${dash.join(' ')}"`:'')+`/>`),
     poly:(pts,c,w,dash)=>{ if(pts.length<2) return;
-      куски.push(`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`+
+      pieces.push(`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`+
         (dash&&dash.length?` stroke-dasharray="${dash.join(' ')}"`:'')+
         ` points="${pts.map(([x,y])=>n(x)+','+n(y)).join(' ')}"/>`); },
-    text:(s,x,y,c,px,ank,mono)=>куски.push(
+    text:(s,x,y,c,px,ank,mono)=>pieces.push(
       `<text x="${n(x)}" y="${n(y)}" fill="${c}" font-size="${px}"`+
       ` font-family="${mono?'ui-monospace, Menlo, monospace':'Inter, system-ui, sans-serif'}"`+
       (ank==='end'?' text-anchor="end"':ank==='center'?' text-anchor="middle"':'')+`>${q(s)}</text>`),
@@ -6981,11 +6981,11 @@ function svgДвижок(куски){
 
 /* Красивые деления: 1, 2, 5 на порядок. Иначе на оси появляются подписи
    вида 0.31 / 0.62 / 0.93, по которым ничего не прочитать. */
-function делениеОси(размах, сколько){
-  const грубо=размах/Math.max(1,сколько);
-  const порядок=Math.pow(10,Math.floor(Math.log10(грубо)));
-  const m=грубо/порядок;
-  return (m<1.5?1:m<3?2:m<7?5:10)*порядок;
+function axisTick(span, howMany){
+  const rough=span/Math.max(1,howMany);
+  const order=Math.pow(10,Math.floor(Math.log10(rough)));
+  const m=rough/order;
+  return (m<1.5?1:m<3?2:m<7?5:10)*order;
 }
 
 /* Одна картинка: рамка, оси с делениями, кривые, легенда, подпись.
@@ -6993,13 +6993,13 @@ function делениеОси(размах, сколько){
    никогда не касается края картинки, а подписи осей не срезаются. Раньше
    график на панели рисовался с отступом в два пикселя, и крайняя точка
    сливалась с рамкой. */
-function рисоватьГрафик(dr, o){
-  const {W,H,график,ряд,gi,подпись,светлая}=o;
+function drawGraph(dr, o){
+  const {W,H,graphOf,row,gi,caption_,lightTheme}=o;
   // ось X — время либо параметр развёртки; подпись приходит с рядом
-  const xlab=ряд.xlab||'t, с';
-  const C = светлая
-    ? {фон:'#ffffff',сетка:'#e7e3d8',ось:'#8a867b',текст:'#1c1b18',тихий:'#6f6b61',линия:'#2346c8',вторая:'#1f7a6d',третья:'#8a3a9e',событие:'#b4561b'}
-    : {фон:'#141413',сетка:'#2a2a27',ось:'#8f8b80',текст:'#ebe8e0',тихий:'#8f8b80',линия:'#8ea4ff',вторая:'#59c4b3',третья:'#d59ae6',событие:'#ee9a5a'};
+  const xlab=row.xlab||'t, с';
+  const C = lightTheme
+    ? {фон:'#ffffff',сетка:'#e7e3d8',ось:'#8a867b',текст:'#1c1b18',quiet:'#6f6b61',lineSeg:'#2346c8',secondOne:'#1f7a6d',thirdOne:'#8a3a9e',event_:'#b4561b'}
+    : {фон:'#141413',сетка:'#2a2a27',ось:'#8f8b80',текст:'#ebe8e0',quiet:'#8f8b80',lineSeg:'#8ea4ff',secondOne:'#59c4b3',thirdOne:'#d59ae6',event_:'#ee9a5a'};
   /* Поля: слева место числам оси Y, снизу — оси времени, сверху — заголовку
      с легендой, справа — последней подписи на оси времени. */
   const M={l:82,r:34,t:56,b:60};
@@ -7007,62 +7007,62 @@ function рисоватьГрафик(dr, o){
 
   dr.rect(0,0,W,H,C.фон);
 
-  const ts=ряд.ts;
+  const ts=row.ts;
   const t0=ts[0], t1=ts[ts.length-1];
   const tSpan=Math.max(t1-t0,1e-9);
   let lo=Infinity, hi=-Infinity;
-  for(const серия of ряд.ys[gi]) for(const y of серия)
+  for(const series2 of row.ys[gi]) for(const y of series2)
     if(y!==null&&isFinite(y)){ if(y<lo)lo=y; if(y>hi)hi=y; }
   if(!isFinite(lo)){ lo=0; hi=1; }
   if(hi-lo<1e-9){ hi+=0.5; lo-=0.5; }
-  const запас=(hi-lo)*0.08; lo-=запас; hi+=запас;   // кривая не липнет к рамке
+  const margin=(hi-lo)*0.08; lo-=margin; hi+=margin;   // кривая не липнет к рамке
 
   const X=t=>px+(t-t0)/tSpan*pw;
   const Y=y=>py+ph-(y-lo)/(hi-lo)*ph;
 
   // сетка и деления
-  const шагY=делениеОси(hi-lo,5), шагX=делениеОси(tSpan,6);
-  for(let v=Math.ceil(lo/шагY)*шагY; v<=hi+1e-9; v+=шагY){
+  const stepY=axisTick(hi-lo,5), stepX=axisTick(tSpan,6);
+  for(let v=Math.ceil(lo/stepY)*stepY; v<=hi+1e-9; v+=stepY){
     dr.line(px,Y(v),px+pw,Y(v),C.сетка,1);
-    dr.text(fmt(v),px-10,Y(v)+4,C.тихий,12,'end',true);
+    dr.text(fmt(v),px-10,Y(v)+4,C.quiet,12,'end',true);
   }
-  for(let v=Math.ceil(t0/шагX)*шагX; v<=t1+1e-9; v+=шагX){
+  for(let v=Math.ceil(t0/stepX)*stepX; v<=t1+1e-9; v+=stepX){
     dr.line(X(v),py,X(v),py+ph,C.сетка,1);
-    dr.text(fmt(v),X(v),py+ph+22,C.тихий,12,'center',true);
+    dr.text(fmt(v),X(v),py+ph+22,C.quiet,12,'center',true);
   }
   if(lo<0&&hi>0) dr.line(px,Y(0),px+pw,Y(0),C.ось,1.4);
   dr.line(px,py,px,py+ph,C.ось,1.4);
   dr.line(px,py+ph,px+pw,py+ph,C.ось,1.4);
 
   // кривые
-  const имена=график.series||['тело 1','тело 2','тело 3'];
-  const цв=s=>s===2?C.третья:s?C.вторая:C.линия, шт=s=>s===2?[2,4]:s?[7,5]:null;
-  for(let s=0;s<ряд.ys[gi].length&&s<3;s++){
-    const серия=ряд.ys[gi][s];
-    if(!серия.some(y=>y!==null&&isFinite(y))) continue;
+  const names=graphOf.series||['тело 1','тело 2','тело 3'];
+  const colOf=s=>s===2?C.thirdOne:s?C.secondOne:C.lineSeg, pcs=s=>s===2?[2,4]:s?[7,5]:null;
+  for(let s=0;s<row.ys[gi].length&&s<3;s++){
+    const series2=row.ys[gi][s];
+    if(!series2.some(y=>y!==null&&isFinite(y))) continue;
     const pts=[];
-    серия.forEach((y,i)=>{ if(y!==null&&isFinite(y)) pts.push([X(ts[i]),Y(y)]); });
-    dr.poly(pts,цв(s),s?2:2.4,шт(s));
+    series2.forEach((y,i)=>{ if(y!==null&&isFinite(y)) pts.push([X(ts[i]),Y(y)]); });
+    dr.poly(pts,colOf(s),s?2:2.4,pcs(s));
   }
   // отметка события (падение, удар): дальше кривой просто нет
-  if(ряд.stop && ряд.stop.t<=t1+1e-9){
-    dr.line(X(ряд.stop.t),py,X(ряд.stop.t),py+ph,C.событие,1.4,[5,4]);
-    dr.text(ряд.stop.текст,X(ряд.stop.t)-8,py+14,C.событие,11.5,'end');
+  if(row.stop && row.stop.t<=t1+1e-9){
+    dr.line(X(row.stop.t),py,X(row.stop.t),py+ph,C.event_,1.4,[5,4]);
+    dr.text(row.stop.текст,X(row.stop.t)-8,py+14,C.event_,11.5,'end');
   }
 
   // заголовок, легенда и подпись под осью
-  dr.text(`${график.label}, ${график.unit}`,px,py-26,C.текст,17);
+  dr.text(`${graphOf.label}, ${graphOf.unit}`,px,py-26,C.текст,17);
   let lx=px;
-  for(let s=0;s<ряд.ys[gi].length&&s<3;s++){
-    const серия=ряд.ys[gi][s];
-    if(!серия.some(y=>y!==null&&isFinite(y))) continue;
-    if(!имена[s]) continue;            // у развёртки кривая одна, легенда ей ни к чему
-    dr.line(lx,py-9,lx+22,py-9,цв(s),2.4,шт(s));
-    dr.text(имена[s],lx+28,py-5,C.тихий,12);
-    lx+=28+имена[s].length*7+18;
+  for(let s=0;s<row.ys[gi].length&&s<3;s++){
+    const series2=row.ys[gi][s];
+    if(!series2.some(y=>y!==null&&isFinite(y))) continue;
+    if(!names[s]) continue;            // у развёртки кривая одна, легенда ей ни к чему
+    dr.line(lx,py-9,lx+22,py-9,colOf(s),2.4,pcs(s));
+    dr.text(names[s],lx+28,py-5,C.quiet,12);
+    lx+=28+names[s].length*7+18;
   }
-  dr.text(xlab,px+pw,py+ph+42,C.тихий,12,'end',true);
-  dr.text(подпись,px,H-16,C.тихий,11);
+  dr.text(xlab,px+pw,py+ph+42,C.quiet,12,'end',true);
+  dr.text(caption_,px,H-16,C.quiet,11);
 }
 
 /* ======================== ЗАМЕТКИ-КАРТОЧКИ ========================
@@ -7080,116 +7080,116 @@ function рисоватьГрафик(dr, o){
    размера окна или повороте телефона карточки оказывались бы за краем.
 
    Старые пометки типа note продолжают рисоваться на холсте как раньше. */
-const ЗАМ_КЛЮЧ='notes';
-function заметки(a){ if(a&&!a.notes) a.notes=[]; return a?a.notes:[]; }
+const NOTES_KEY='notes';
+function notesList(a){ if(a&&!a.notes) a.notes=[]; return a?a.notes:[]; }
 /* Заметка из хранилища или из файла: поля приводим к ожидаемому виду.
    Файл мог прийти с чужого устройства или быть поправлен руками — без этого
    карточка без x вставала в NaN, а сохранённое «правится» открывало её
    после перезапуска сразу в режиме правки. */
-function чистаяЗаметка(n){
+function cleanNote(n){
   n=n&&typeof n==='object'?n:{};
-  const число=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;
-  return {id:typeof n.id==='string'&&n.id?n.id:новыйИд(),
-    x:clamp(число(n.x,0.1),0,1), y:clamp(число(n.y,0.1),0,1),
-    w:clamp(число(n.w,230),150,700), h:clamp(число(n.h,175),80,700),
+  const num=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;
+  return {id:typeof n.id==='string'&&n.id?n.id:newId(),
+    x:clamp(num(n.x,0.1),0,1), y:clamp(num(n.y,0.1),0,1),
+    w:clamp(num(n.w,230),150,700), h:clamp(num(n.h,175),80,700),
     title:String(n.title||'').slice(0,200), text:String(n.text||'').slice(0,20000),
     open:n.open!==false, tucked:!!n.tucked, links:Array.isArray(n.links)?n.links.filter(x=>typeof x==='string'):[],
     edit:false};
 }
-function загрузитьЗаметки(a,id){
-  const все=LS.get(ЗАМ_КЛЮЧ,{})||{};
-  a.notes=Array.isArray(все[id])?все[id].map(чистаяЗаметка):[];
+function loadNotes(a,id){
+  const all=LS.get(NOTES_KEY,{})||{};
+  a.notes=Array.isArray(all[id])?all[id].map(cleanNote):[];
 }
-function сохранитьЗаметки(){
+function saveNotes(){
   const a=A(); if(!a||!S.active) return;
-  const все=LS.get(ЗАМ_КЛЮЧ,{})||{};
+  const all=LS.get(NOTES_KEY,{})||{};
   // «правится» и «какая связанная открыта» — состояние экрана, не заметки
-  if(a.notes&&a.notes.length) все[S.active]=a.notes.map(n=>{ const c=Object.assign({},n); delete c.edit; delete c.показ; return c; });
-  else delete все[S.active];
-  LS.set(ЗАМ_КЛЮЧ,все);
+  if(a.notes&&a.notes.length) all[S.active]=a.notes.map(n=>{ const c=Object.assign({},n); delete c.edit; delete c.display_; return c; });
+  else delete all[S.active];
+  LS.set(NOTES_KEY,all);
 }
-let заметкаСчёт=0;
-const новыйИд=()=>'n'+(Date.now().toString(36))+(++заметкаСчёт).toString(36);
+let noteCount=0;
+const newId=()=>'n'+(Date.now().toString(36))+(++noteCount).toString(36);
 
 /* Разметка тела: «#» — чуть крупнее, «##» — совсем крупно. Порядок именно
    такой, как просили; в обычном маркдауне он обратный, поэтому подсказка в
    редакторе говорит об этом прямо. */
-function заметкаВHTML(text){
-  return String(text||'').split('\n').map(с=>{
-    const t=с.trim();
+function noteToHTML(text){
+  return String(text||'').split('\n').map(s=>{
+    const t=s.trim();
     if(!t) return '<p>&nbsp;</p>';
     if(t.startsWith('##')) return `<p class="h2">${esc(t.slice(2).trim())}</p>`;
     if(t.startsWith('#'))  return `<p class="h1">${esc(t.slice(1).trim())}</p>`;
     return `<p>${esc(t)}</p>`;
   }).join('');
 }
-function новаяЗаметка(px,py){
+function newNote(px,py){
   const a=A(); if(!a) return;
   const W=Math.max(1,CW), H=Math.max(1,CH);
-  const n={id:новыйИд(), x:clamp((px-110)/W,0,1), y:clamp((py-20)/H,0,1),
+  const n={id:newId(), x:clamp((px-110)/W,0,1), y:clamp((py-20)/H,0,1),
            w:isNarrow()?250:230, h:175, title:'', text:'', open:true, tucked:false, links:[], edit:true};
-  заметки(a).push(n);
-  сохранитьЗаметки(); renderNotes();
+  notesList(a).push(n);
+  saveNotes(); renderNotes();
   // сразу в правку: карточку заводят, чтобы что-то написать
   setTimeout(()=>{ const t=document.querySelector(`.ncard[data-id="${n.id}"] .nc-ti`); if(t) t.focus(); },30);
 }
-function заметкаПоИд(a,id){ return заметки(a).find(n=>n.id===id); }
-function убратьЗаметку(a,id){
-  a.notes=заметки(a).filter(n=>n.id!==id);
+function noteById(a,id){ return notesList(a).find(n=>n.id===id); }
+function removeNote(a,id){
+  a.notes=notesList(a).filter(n=>n.id!==id);
   for(const n of a.notes) n.links=(n.links||[]).filter(x=>x!==id);
-  сохранитьЗаметки(); renderNotes();
+  saveNotes(); renderNotes();
 }
 /* Связывание: точка в центре каждой карточки. Щелчок по чужой — связать
    или развязать, по своей — выйти из режима. */
-let связьОт=null;
-function включитьСвязь(id){
-  связьОт = связьОт===id ? null : id;
-  document.querySelector('#notelayer').classList.toggle('linking',!!связьОт);
+let linkFrom=null;
+function enableLink(id){
+  linkFrom = linkFrom===id ? null : id;
+  document.querySelector('#notelayer').classList.toggle('linking',!!linkFrom);
   renderNotes();
-  if(связьОт) toast('Нажмите кружок в середине другой карточки — свяжет или развяжет');
+  if(linkFrom) toast('Нажмите кружок в середине другой карточки — свяжет или развяжет');
 }
-function переключитьСвязь(a,из,куда){
-  if(из===куда){ включитьСвязь(null); return; }
-  const n1=заметкаПоИд(a,из), n2=заметкаПоИд(a,куда); if(!n1||!n2) return;
+function toggleLink(a,from,whereTo){
+  if(from===whereTo){ enableLink(null); return; }
+  const n1=noteById(a,from), n2=noteById(a,whereTo); if(!n1||!n2) return;
   n1.links=n1.links||[]; n2.links=n2.links||[];
-  const было=n1.links.includes(куда);
-  if(было){ n1.links=n1.links.filter(x=>x!==куда); n2.links=n2.links.filter(x=>x!==из); toast('Связь убрана'); }
-  else { n1.links.push(куда); n2.links.push(из); toast('Связано: '+n1.title+' ↔ '+n2.title); }
-  сохранитьЗаметки(); renderNotes();
+  const wasBefore=n1.links.includes(whereTo);
+  if(wasBefore){ n1.links=n1.links.filter(x=>x!==whereTo); n2.links=n2.links.filter(x=>x!==from); toast('Связь убрана'); }
+  else { n1.links.push(whereTo); n2.links.push(from); toast('Связано: '+n1.title+' ↔ '+n2.title); }
+  saveNotes(); renderNotes();
 }
 
 function renderNotes(){
-  const слой=$('#notelayer'); if(!слой) return;
+  const layer_=$('#notelayer'); if(!layer_) return;
   const a=A();
   /* Слой пересобирается целиком — и на каждом пересчёте раскладки тоже.
      Если в этот момент в карточке что-то печатали, узел с фокусом исчезал
      вместе со всеми, и набор молча уходил в никуда. Поэтому запоминаем, где
      стоял курсор, и возвращаем его после сборки. */
-  let фокус=null;
-  { const e=document.activeElement, к=e&&e.closest&&e.closest('.ncard');
-    if(к&&(e.classList.contains('nc-ti')||e.tagName==='TEXTAREA'))
-      фокус={id:к.dataset.id, поле:e.classList.contains('nc-ti')?'.nc-ti':'textarea',
+  let focus_=null;
+  { const e=document.activeElement, k=e&&e.closest&&e.closest('.ncard');
+    if(k&&(e.classList.contains('nc-ti')||e.tagName==='TEXTAREA'))
+      focus_={id:k.dataset.id, fieldOf:e.classList.contains('nc-ti')?'.nc-ti':'textarea',
              s:e.selectionStart, e2:e.selectionEnd}; }
-  [...слой.querySelectorAll('.ncard')].forEach(e=>e.remove());
-  if(!a){ рисоватьСвязи(); return; }
+  [...layer_.querySelectorAll('.ncard')].forEach(e=>e.remove());
+  if(!a){ drawLinks(); return; }
   const W=Math.max(1,CW), H=Math.max(1,CH);
-  for(const n of заметки(a)){
+  for(const n of notesList(a)){
     const el=document.createElement('div');
-    el.className='ncard'+(n.open===false?' closed':'')+(n.tucked?' tucked':'')+(связьОт===n.id?' sel':'');
+    el.className='ncard'+(n.open===false?' closed':'')+(n.tucked?' tucked':'')+(linkFrom===n.id?' sel':'');
     el.dataset.id=n.id;
     /* Карточка целиком в пределах сцены: доля от ширины сама по себе не
        держит правый край — после сужения окна или поворота телефона
        карточка у края уезжала за сцену и доставалась только прокруткой. */
-    const ширина=n.tucked?150:Math.min(n.w||230,W), высота=n.tucked||n.open===false?40:Math.min(n.h||150,H);
-    el.style.left=Math.round(clamp(clamp(n.x,0,1)*W,0,Math.max(0,W-ширина)))+'px';
-    el.style.top=Math.round(clamp(clamp(n.y,0,1)*H,0,Math.max(0,H-высота)))+'px';
-    if(!n.tucked){ el.style.width=ширина+'px'; if(n.open!==false) el.style.height=высота+'px'; }
+    const widthOf=n.tucked?150:Math.min(n.w||230,W), height2=n.tucked||n.open===false?40:Math.min(n.h||150,H);
+    el.style.left=Math.round(clamp(clamp(n.x,0,1)*W,0,Math.max(0,W-widthOf)))+'px';
+    el.style.top=Math.round(clamp(clamp(n.y,0,1)*H,0,Math.max(0,H-height2)))+'px';
+    if(!n.tucked){ el.style.width=widthOf+'px'; if(n.open!==false) el.style.height=height2+'px'; }
 
-    const показ=n.показ&&заметкаПоИд(a,n.показ)?n.показ:null;   // какая связанная открыта внутри
-    const тек=показ?заметкаПоИд(a,показ):n;
+    const display_=n.display_&&noteById(a,n.display_)?n.display_:null;   // какая связанная открыта внутри
+    const cur=display_?noteById(a,display_):n;
 
-    const шапка=document.createElement('div'); шапка.className='nc-head';
-    шапка.innerHTML=
+    const header_=document.createElement('div'); header_.className='nc-head';
+    header_.innerHTML=
       `<button class="nc-b nc-chev" title="Свернуть/раскрыть">▾</button>`+
       `<span class="nc-t"></span>`+
       (n.tucked?'':
@@ -7197,11 +7197,11 @@ function renderNotes(){
         `<button class="nc-b act-link" title="Связать с другой заметкой">⚯</button>`+
         `<button class="nc-b act-tuck" title="Убрать в ярлычок">–</button>`+
         `<button class="nc-b del act-del" title="Удалить заметку">✕</button>`);
-    шапка.querySelector('.nc-t').textContent=тек.title||'Заметка';
-    el.appendChild(шапка);
+    header_.querySelector('.nc-t').textContent=cur.title||'Заметка';
+    el.appendChild(header_);
 
-    const тело=document.createElement('div'); тело.className='nc-body';
-    if(n.edit&&!показ){
+    const body_=document.createElement('div'); body_.className='nc-body';
+    if(n.edit&&!display_){
       /* Заголовок правится тут же, отдельной строкой: он виден всегда, в том
          числе у свёрнутой карточки, и искать для него двойной щелчок по
          шапке — лишняя загадка. */
@@ -7209,44 +7209,44 @@ function renderNotes(){
       ti.className='nc-ti'; ti.value=n.title||''; ti.placeholder='Заголовок';
       ti.onkeydown=e=>{ e.stopPropagation();
         if(e.key==='Enter'){ e.preventDefault(); const t=el.querySelector('textarea'); if(t) t.focus(); }
-        if(e.key==='Escape'){ n.edit=false; сохранитьЗаметки(); renderNotes(); } };
-      ti.oninput=()=>{ n.title=ti.value; шапка.querySelector('.nc-t').textContent=ti.value||'Заметка'; };
-      ti.onchange=()=>сохранитьЗаметки();
-      тело.appendChild(ti);
+        if(e.key==='Escape'){ n.edit=false; saveNotes(); renderNotes(); } };
+      ti.oninput=()=>{ n.title=ti.value; header_.querySelector('.nc-t').textContent=ti.value||'Заметка'; };
+      ti.onchange=()=>saveNotes();
+      body_.appendChild(ti);
       const ta=document.createElement('textarea');
       ta.value=n.text||'';
       ta.placeholder='Текст заметки.\n# строка чуть крупнее\n## строка совсем крупная';
       ta.onkeydown=e=>{ e.stopPropagation();
-        if(e.key==='Escape'){ n.edit=false; сохранитьЗаметки(); renderNotes(); } };
+        if(e.key==='Escape'){ n.edit=false; saveNotes(); renderNotes(); } };
       /* Текст сохраняем по ходу набора (с паузой), а не только при уходе:
          закрыли вкладку посреди фразы — фраза осталась. */
-      let пауза=0;
-      ta.oninput=()=>{ n.text=ta.value; clearTimeout(пауза); пауза=setTimeout(сохранитьЗаметки,600); };
+      let pause=0;
+      ta.oninput=()=>{ n.text=ta.value; clearTimeout(pause); pause=setTimeout(saveNotes,600); };
       ta.onfocus=()=>{ n.title=ti.value; };
-      тело.appendChild(ta);
-      const подсказка=document.createElement('div'); подсказка.className='nc-hint';
-      подсказка.textContent='# — крупнее, ## — совсем крупно';
-      тело.appendChild(подсказка);
+      body_.appendChild(ta);
+      const hintText=document.createElement('div'); hintText.className='nc-hint';
+      hintText.textContent='# — крупнее, ## — совсем крупно';
+      body_.appendChild(hintText);
     } else {
-      тело.innerHTML=заметкаВHTML(тек.text)||'<p style="color:var(--ink-3)">Пусто. Нажмите ✎, чтобы написать.</p>';
+      body_.innerHTML=noteToHTML(cur.text)||'<p style="color:var(--ink-3)">Пусто. Нажмите ✎, чтобы написать.</p>';
     }
-    el.appendChild(тело);
+    el.appendChild(body_);
 
     /* Связанные заметки читаются прямо здесь: полоска снизу переключает
        содержимое карточки, не открывая вторую поверх сцены. */
-    const связи=(n.links||[]).filter(id=>заметкаПоИд(a,id));
-    if(связи.length&&!n.tucked){
+    const links2=(n.links||[]).filter(id=>noteById(a,id));
+    if(links2.length&&!n.tucked){
       const pg=document.createElement('div'); pg.className='nc-pager';
-      if(показ){
+      if(display_){
         const b=document.createElement('button'); b.className='nc-back'; b.textContent='← назад';
-        b.onclick=()=>{ n.показ=null; renderNotes(); };
+        b.onclick=()=>{ n.display_=null; renderNotes(); };
         pg.appendChild(b);
       }
-      for(const id of связи){
-        const m=заметкаПоИд(a,id);
+      for(const id of links2){
+        const m=noteById(a,id);
         const b=document.createElement('button');
-        b.className='nc-p'+(показ===id?' on':''); b.textContent=m.title||'Заметка';
-        b.onclick=()=>{ n.показ = n.показ===id ? null : id; n.edit=false; renderNotes(); };
+        b.className='nc-p'+(display_===id?' on':''); b.textContent=m.title||'Заметка';
+        b.onclick=()=>{ n.display_ = n.display_===id ? null : id; n.edit=false; renderNotes(); };
         pg.appendChild(b);
       }
       el.appendChild(pg);
@@ -7255,33 +7255,33 @@ function renderNotes(){
     if(!n.tucked&&n.open!==false){
       const grip=document.createElement('div'); grip.className='nc-grip'; grip.title='Потяните — изменится размер';
       el.appendChild(grip);
-      тянутьРазмер(grip,n,el);
+      dragSize(grip,n,el);
     }
-    const точка=document.createElement('button');
-    точка.className='nc-dot'+(связьОт===n.id?' from':'');
-    точка.textContent=связьОт===n.id?'●':'○';
-    точка.title=связьОт===n.id?'Это начало связи':'Связать с началом';
-    точка.onclick=e=>{ e.stopPropagation();
-      if(!связьОт) включитьСвязь(n.id); else переключитьСвязь(a,связьОт,n.id); };
-    el.appendChild(точка);
+    const point=document.createElement('button');
+    point.className='nc-dot'+(linkFrom===n.id?' from':'');
+    point.textContent=linkFrom===n.id?'●':'○';
+    point.title=linkFrom===n.id?'Это начало связи':'Связать с началом';
+    point.onclick=e=>{ e.stopPropagation();
+      if(!linkFrom) enableLink(n.id); else toggleLink(a,linkFrom,n.id); };
+    el.appendChild(point);
 
     // действия шапки
-    шапка.querySelector('.nc-chev').onclick=e=>{ e.stopPropagation();
-      n.open=n.open===false; n.edit=false; сохранитьЗаметки(); renderNotes(); };
-    const кн=s=>шапка.querySelector(s);
-    if(кн('.act-edit')) кн('.act-edit').onclick=e=>{ e.stopPropagation();
-      n.показ=null; n.open=true; n.edit=!n.edit; renderNotes();
+    header_.querySelector('.nc-chev').onclick=e=>{ e.stopPropagation();
+      n.open=n.open===false; n.edit=false; saveNotes(); renderNotes(); };
+    const btnOf=s=>header_.querySelector(s);
+    if(btnOf('.act-edit')) btnOf('.act-edit').onclick=e=>{ e.stopPropagation();
+      n.display_=null; n.open=true; n.edit=!n.edit; renderNotes();
       if(n.edit) setTimeout(()=>{ const t=el.querySelector('.nc-ti'); if(t) t.focus(); },20); };
-    if(кн('.act-link')) кн('.act-link').onclick=e=>{ e.stopPropagation(); включитьСвязь(n.id); };
-    if(кн('.act-tuck')) кн('.act-tuck').onclick=e=>{ e.stopPropagation();
-      n.tucked=true; n.edit=false; сохранитьЗаметки(); renderNotes(); toast('Заметка убрана в ярлычок — нажмите на него, чтобы вернуть'); };
-    if(кн('.act-del')) кн('.act-del').onclick=e=>{ e.stopPropagation();
+    if(btnOf('.act-link')) btnOf('.act-link').onclick=e=>{ e.stopPropagation(); enableLink(n.id); };
+    if(btnOf('.act-tuck')) btnOf('.act-tuck').onclick=e=>{ e.stopPropagation();
+      n.tucked=true; n.edit=false; saveNotes(); renderNotes(); toast('Заметка убрана в ярлычок — нажмите на него, чтобы вернуть'); };
+    if(btnOf('.act-del')) btnOf('.act-del').onclick=e=>{ e.stopPropagation();
       askConfirm(`Удалить заметку «${n.title||'Заметка'}»? Это не отменить.`,
-        ()=>убратьЗаметку(a,n.id),'Удаление заметки'); };
-    if(n.tucked) шапка.ondblclick=()=>{ n.tucked=false; сохранитьЗаметки(); renderNotes(); };
+        ()=>removeNote(a,n.id),'Удаление заметки'); };
+    if(n.tucked) header_.ondblclick=()=>{ n.tucked=false; saveNotes(); renderNotes(); };
     // заголовок правится двойным щелчком по нему
-    if(!n.tucked) шапка.querySelector('.nc-t').ondblclick=e=>{ e.stopPropagation();
-      askText('Заголовок заметки',n.title||'',v=>{ n.title=v; сохранитьЗаметки(); renderNotes(); }); };
+    if(!n.tucked) header_.querySelector('.nc-t').ondblclick=e=>{ e.stopPropagation();
+      askText('Заголовок заметки',n.title||'',v=>{ n.title=v; saveNotes(); renderNotes(); }); };
 
     /* Правка кончается, когда фокус ушёл из КАРТОЧКИ, а не из поля текста.
        Раньше blur у текста сразу пересобирал карточку: щелчок по заголовку
@@ -7289,27 +7289,27 @@ function renderNotes(){
        исчезала между mousedown и click. Нажатие внутри карточки помечаем,
        и такой уход фокуса правку не закрывает. */
     if(n.edit){
-      let внутри=0;
-      el.addEventListener('pointerdown',()=>{ внутри=Date.now(); },true);
+      let insideOf=0;
+      el.addEventListener('pointerdown',()=>{ insideOf=Date.now(); },true);
       el.addEventListener('focusout',e=>{
-        const куда=e.relatedTarget;
-        if(куда&&el.contains(куда)) return;
-        if(Date.now()-внутри<700) return;
+        const whereTo=e.relatedTarget;
+        if(whereTo&&el.contains(whereTo)) return;
+        if(Date.now()-insideOf<700) return;
         setTimeout(()=>{ if(!n.edit) return;
-          const ф=document.activeElement; if(ф&&el.contains(ф)) return;
+          const f=document.activeElement; if(f&&el.contains(f)) return;
           const t=el.querySelector('textarea'), h=el.querySelector('.nc-ti');
           if(t) n.text=t.value; if(h) n.title=h.value;
-          n.edit=false; сохранитьЗаметки(); renderNotes(); },0);
+          n.edit=false; saveNotes(); renderNotes(); },0);
       });
     }
-    тянутьЗаметку(шапка,n,el);
-    слой.appendChild(el);
+    dragNote(header_,n,el);
+    layer_.appendChild(el);
   }
-  if(фокус){
-    const e=слой.querySelector(`.ncard[data-id="${фокус.id}"] ${фокус.поле}`);
-    if(e){ e.focus(); try{ e.setSelectionRange(фокус.s,фокус.e2); }catch(_){} }
+  if(focus_){
+    const e=layer_.querySelector(`.ncard[data-id="${focus_.id}"] ${focus_.fieldOf}`);
+    if(e){ e.focus(); try{ e.setSelectionRange(focus_.s,focus_.e2); }catch(_){} }
   }
-  рисоватьСвязи();
+  drawLinks();
 }
 /* Нажатие мимо карточки закрывает правку, даже если фокус к этому моменту
    уже ушёл (например, в диалог «удалить?», который потом отменили): без
@@ -7317,94 +7317,94 @@ function renderNotes(){
 document.addEventListener('pointerdown',e=>{
   const a=A(); if(!a||!a.notes||!a.notes.some(n=>n.edit)) return;
   if(e.target.closest&&(e.target.closest('.modal-bg')||e.target.closest('#toast'))) return;
-  let было=false;
+  let wasBefore=false;
   for(const n of a.notes){
     if(!n.edit) continue;
     const el=document.querySelector(`.ncard[data-id="${n.id}"]`);
     if(el&&el.contains(e.target)) continue;
     if(el){ const t=el.querySelector('textarea'), h=el.querySelector('.nc-ti'); if(t) n.text=t.value; if(h) n.title=h.value; }
-    n.edit=false; было=true;
+    n.edit=false; wasBefore=true;
   }
-  if(было){ сохранитьЗаметки(); setTimeout(renderNotes,0); }
+  if(wasBefore){ saveNotes(); setTimeout(renderNotes,0); }
 },true);
 /* Перенос карточки за шапку. Позиция пересчитывается в долю сцены сразу:
    тогда она переживёт и поворот телефона, и изменение окна. */
-function тянутьЗаметку(ручка,n,el){
-  ручка.addEventListener('pointerdown',e=>{
+function dragNote(grip,n,el){
+  grip.addEventListener('pointerdown',e=>{
     if(e.target.closest('button')) return;
     e.preventDefault(); e.stopPropagation();
-    const r=el.getBoundingClientRect(), сл=$('#notelayer').getBoundingClientRect();
+    const r=el.getBoundingClientRect(), sl=$('#notelayer').getBoundingClientRect();
     const dx=e.clientX-r.left, dy=e.clientY-r.top, x0=e.clientX, y0=e.clientY;
-    let двигали=false;
-    try{ ручка.setPointerCapture(e.pointerId); }catch(_){}
-    const вести=q=>{
-      if(!двигали&&Math.hypot(q.clientX-x0,q.clientY-y0)<5) return;
-      двигали=true;
-      const x=clamp(q.clientX-сл.left-dx,0,Math.max(0,сл.width-r.width));
-      const y=clamp(q.clientY-сл.top-dy,0,Math.max(0,сл.height-r.height));
+    let movedBy=false;
+    try{ grip.setPointerCapture(e.pointerId); }catch(_){}
+    const lead=q=>{
+      if(!movedBy&&Math.hypot(q.clientX-x0,q.clientY-y0)<5) return;
+      movedBy=true;
+      const x=clamp(q.clientX-sl.left-dx,0,Math.max(0,sl.width-r.width));
+      const y=clamp(q.clientY-sl.top-dy,0,Math.max(0,sl.height-r.height));
       el.style.left=Math.round(x)+'px'; el.style.top=Math.round(y)+'px';
-      n.x=x/Math.max(1,сл.width); n.y=y/Math.max(1,сл.height);
-      рисоватьСвязи();
+      n.x=x/Math.max(1,sl.width); n.y=y/Math.max(1,sl.height);
+      drawLinks();
     };
-    const кончили=ev=>{ ручка.removeEventListener('pointermove',вести);
-      ручка.removeEventListener('pointerup',кончили);
-      ручка.removeEventListener('pointercancel',кончили);
+    const finished=ev=>{ grip.removeEventListener('pointermove',lead);
+      grip.removeEventListener('pointerup',finished);
+      grip.removeEventListener('pointercancel',finished);
       /* Ярлычок возвращается касанием: подсказка так и говорит «нажмите».
          Раньше нужен был двойной щелчок, которого на телефоне нет. */
-      if(!двигали&&ev&&ev.type==='pointerup'&&n.tucked){ n.tucked=false; renderNotes(); }
-      сохранитьЗаметки(); };
-    ручка.addEventListener('pointermove',вести);
-    ручка.addEventListener('pointerup',кончили);
-    ручка.addEventListener('pointercancel',кончили);
+      if(!movedBy&&ev&&ev.type==='pointerup'&&n.tucked){ n.tucked=false; renderNotes(); }
+      saveNotes(); };
+    grip.addEventListener('pointermove',lead);
+    grip.addEventListener('pointerup',finished);
+    grip.addEventListener('pointercancel',finished);
   });
 }
-function тянутьРазмер(grip,n,el){
+function dragSize(grip,n,el){
   grip.addEventListener('pointerdown',e=>{
     e.preventDefault(); e.stopPropagation();
     const r=el.getBoundingClientRect(), x0=e.clientX, y0=e.clientY, w0=r.width, h0=r.height;
     try{ grip.setPointerCapture(e.pointerId); }catch(_){}
-    const вести=q=>{
+    const lead=q=>{
       n.w=Math.round(clamp(w0+(q.clientX-x0),150,700));
       n.h=Math.round(clamp(h0+(q.clientY-y0),80,700));
       el.style.width=n.w+'px'; el.style.height=n.h+'px';
-      рисоватьСвязи();
+      drawLinks();
     };
-    const кончили=()=>{ grip.removeEventListener('pointermove',вести);
-      grip.removeEventListener('pointerup',кончили);
-      grip.removeEventListener('pointercancel',кончили);
-      сохранитьЗаметки(); };
-    grip.addEventListener('pointermove',вести);
-    grip.addEventListener('pointerup',кончили);
-    grip.addEventListener('pointercancel',кончили);
+    const finished=()=>{ grip.removeEventListener('pointermove',lead);
+      grip.removeEventListener('pointerup',finished);
+      grip.removeEventListener('pointercancel',finished);
+      saveNotes(); };
+    grip.addEventListener('pointermove',lead);
+    grip.addEventListener('pointerup',finished);
+    grip.addEventListener('pointercancel',finished);
   });
 }
 /* Связи рисуем от края до края карточек, а не от центра до центра: иначе
    линия проходила бы прямо по тексту обеих. Слой лежит ПОД карточками и
    полупрозрачен — сцену он не закрывает. */
-function рисоватьСвязи(){
+function drawLinks(){
   const svg=$('#notelinks'); if(!svg) return;
   const a=A();
   svg.innerHTML='';
-  if(!a||!заметки(a).length) return;
-  const сл=$('#notelayer').getBoundingClientRect();
-  const кор={};
+  if(!a||!notesList(a).length) return;
+  const sl=$('#notelayer').getBoundingClientRect();
+  const core={};
   for(const el of document.querySelectorAll('#notelayer .ncard')){
     const r=el.getBoundingClientRect();
-    кор[el.dataset.id]={x:r.left-сл.left+r.width/2, y:r.top-сл.top+r.height/2,
+    core[el.dataset.id]={x:r.left-sl.left+r.width/2, y:r.top-sl.top+r.height/2,
                         w:r.width/2, h:r.height/2};
   }
-  const край=(c,кx,кy)=>{          // точка выхода отрезка из прямоугольника
-    const dx=кx-c.x, dy=кy-c.y;
+  const edge=(c,kx,ky)=>{          // точка выхода отрезка из прямоугольника
+    const dx=kx-c.x, dy=ky-c.y;
     if(!dx&&!dy) return [c.x,c.y];
     const t=Math.min(Math.abs(dx)>1e-6?c.w/Math.abs(dx):Infinity,
                      Math.abs(dy)>1e-6?c.h/Math.abs(dy):Infinity);
     return [c.x+dx*t, c.y+dy*t];
   };
-  const было=new Set();
-  for(const n of заметки(a)) for(const id of (n.links||[])){
-    const ключ=[n.id,id].sort().join('|'); if(было.has(ключ)) continue; было.add(ключ);
-    const c1=кор[n.id], c2=кор[id]; if(!c1||!c2) continue;
-    const [x1,y1]=край(c1,c2.x,c2.y), [x2,y2]=край(c2,c1.x,c1.y);
+  const wasBefore=new Set();
+  for(const n of notesList(a)) for(const id of (n.links||[])){
+    const key_=[n.id,id].sort().join('|'); if(wasBefore.has(key_)) continue; wasBefore.add(key_);
+    const c1=core[n.id], c2=core[id]; if(!c1||!c2) continue;
+    const [x1,y1]=edge(c1,c2.x,c2.y), [x2,y2]=edge(c2,c1.x,c1.y);
     const l=document.createElementNS('http://www.w3.org/2000/svg','line');
     l.setAttribute('x1',x1); l.setAttribute('y1',y1);
     l.setAttribute('x2',x2); l.setAttribute('y2',y2);
@@ -7430,7 +7430,7 @@ function рисоватьСвязи(){
 
    Считаем кусками по 40 мс: сотня прогонов подряд подвешивала бы вкладку,
    а на телефоне это выглядит как «нажал — ничего не произошло». */
-function показателиСимуляции(def,params){
+function simReadings(def,params){
   try{
     const st=def.init(params);
     return (def.readouts(st,params)||[])
@@ -7438,68 +7438,68 @@ function показателиСимуляции(def,params){
       .filter(r=>r.число);
   }catch(_){ return []; }
 }
-function числовыеПараметры(def){
+function numericParams(def){
   return (def.params||[]).filter(p=>p.type!=='group'&&p.type!=='check'&&p.type!=='select'
     && typeof p.default==='number' && isFinite(p.min) && isFinite(p.max) && p.max>p.min);
 }
-function собратьРазвёртку(def, params, ключ, от, до, точек, тДо, дробь, какие, прогресс){
-  return new Promise((готово,беда)=>{
-    const xs=[], ys=какие.map(()=>[[],[]]);
-    const dt=DT/Math.max(1,дробь|0);
-    const шагП=(до-от)/Math.max(1,точек-1);
-    let i=0, остановок=0;
-    const одна=v=>{
-      const p=Object.assign({}, params, {[ключ]:v});
+function buildSweep(def, params, key_, from_, to, pointCount, tBefore, fraction, whichOnes, progress){
+  return new Promise((isDone,problem)=>{
+    const xs=[], ys=whichOnes.map(()=>[[],[]]);
+    const dt=DT/Math.max(1,fraction|0);
+    const stepP=(to-from_)/Math.max(1,pointCount-1);
+    let i=0, stops=0;
+    const single=v=>{
+      const p=Object.assign({}, params, {[key_]:v});
       const st=def.init(p);
-      if(!def.timeless && тДо>0){
-        let охрана=0;
-        while((st.t||0)<тДо-1e-12 && охрана++<4e6){
+      if(!def.timeless && tBefore>0){
+        let guard=0;
+        while((st.t||0)<tBefore-1e-12 && guard++<4e6){
           def.step(st,dt,p);
-          if(st.__stop){ остановок++; break; }
+          if(st.__stop){ stops++; break; }
         }
       }
       const r=def.readouts(st,p)||[];
-      какие.forEach((gi,k)=>{
+      whichOnes.forEach((gi,k)=>{
         const v2=r[gi] && typeof r[gi][1]==='number' && isFinite(r[gi][1]) ? r[gi][1] : null;
         ys[k][0].push(v2); ys[k][1].push(null);
       });
       xs.push(v);
     };
-    const кусок=()=>{
-      const край=performance.now()+40;
+    const chunk=()=>{
+      const edge=performance.now()+40;
       try{
-        while(i<точек){
-          одна(от+i*шагП); i++;
-          if(performance.now()>край) break;
+        while(i<pointCount){
+          single(from_+i*stepP); i++;
+          if(performance.now()>edge) break;
         }
-      }catch(e){ беда(e); return; }
-      if(прогресс) прогресс(i/точек);
-      if(i<точек){ setTimeout(кусок,0); return; }
-      готово({ts:xs,ys,dt,stop:null,развёртка:true,остановок});
+      }catch(e){ problem(e); return; }
+      if(progress) progress(i/pointCount);
+      if(i<pointCount){ setTimeout(chunk,0); return; }
+      isDone({ts:xs,ys,dt,stop:null,sweepOf:true,stops});
     };
-    setTimeout(кусок,0);
+    setTimeout(chunk,0);
   });
 }
 
 /* Собрать картинку целиком: несколько графиков — один под другим. */
-function графикВКартинку(o){
-  const {a,ряд,какие,W,Hодного,формат,светлая}=o;
-  const графики=o.графики||a.def.graphs;
-  const N=какие.length;
-  const H=Hодного*N;
-  const подпись=ряд.подпись || (`${a.def.title} · шаг ${ряд.dt.toFixed(5)} с · `+
-    `${ряд.ts.length} точек · ${ряд.ts[0].toFixed(2)}…${ряд.ts[ряд.ts.length-1].toFixed(2)} с`);
-  if(формат==='svg'){
-    const куски=[];
-    куски.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`);
-    какие.forEach((gi,k)=>{
-      куски.push(`<g transform="translate(0 ${k*Hодного})">`);
-      рисоватьГрафик(svgДвижок(куски),
-        {W,H:Hодного,график:графики[gi],ряд,gi,подпись,светлая});
-      куски.push('</g>');
+function graphToImage(o){
+  const {a,row,whichOnes,W,Hsingle,format_,lightTheme}=o;
+  const graphList=o.graphList||a.def.graphs;
+  const N=whichOnes.length;
+  const H=Hsingle*N;
+  const caption_=row.caption_ || (`${a.def.title} · шаг ${row.dt.toFixed(5)} с · `+
+    `${row.ts.length} точек · ${row.ts[0].toFixed(2)}…${row.ts[row.ts.length-1].toFixed(2)} с`);
+  if(format_==='svg'){
+    const pieces=[];
+    pieces.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`);
+    whichOnes.forEach((gi,k)=>{
+      pieces.push(`<g transform="translate(0 ${k*Hsingle})">`);
+      drawGraph(svgEngine(pieces),
+        {W,H:Hsingle,graphOf:graphList[gi],row,gi,caption_,lightTheme});
+      pieces.push('</g>');
     });
-    куски.push('</svg>');
-    return {текст:куски.join('\n'),mime:'image/svg+xml',ext:'svg'};
+    pieces.push('</svg>');
+    return {текст:pieces.join('\n'),mime:'image/svg+xml',ext:'svg'};
   }
   /* ПРЕДЕЛ ХОЛСТА. Браузер не отдаёт ошибку, если холст слишком велик, — он
      молча рисует пустоту. На телефоне предел заметно ниже, чем на компьютере
@@ -7510,29 +7510,29 @@ function графикВКартинку(o){
      Поэтому масштаб подбираем под площадь: сперва пробуем вдвое крупнее,
      не влезло — рисуем один к одному, не влезло и это — ужимаем картинку
      целиком. Лучше отдать график помельче, чем белый лист. */
-  const пределМпикс = matchMedia('(pointer:coarse)').matches ? 6 : 16;
-  const предел=пределМпикс*1e6;
-  let k=2, масштаб=1;
-  if(W*H*k*k>предел) k=1;
-  if(W*H>предел) масштаб=Math.sqrt(предел/(W*H));
-  const cw=Math.max(1,Math.round(W*k*масштаб)), ch=Math.max(1,Math.round(H*k*масштаб));
+  const mpixLimit = matchMedia('(pointer:coarse)').matches ? 6 : 16;
+  const limitOf=mpixLimit*1e6;
+  let k=2, scaleOf=1;
+  if(W*H*k*k>limitOf) k=1;
+  if(W*H>limitOf) scaleOf=Math.sqrt(limitOf/(W*H));
+  const cw=Math.max(1,Math.round(W*k*scaleOf)), ch=Math.max(1,Math.round(H*k*scaleOf));
   const cv=document.createElement('canvas');
   cv.width=cw; cv.height=ch;
   const ctx=cv.getContext('2d');
-  const s=k*масштаб;
-  какие.forEach((gi,idx)=>{
-    ctx.save(); ctx.translate(0,idx*Hодного*s);
-    рисоватьГрафик(холстовыйДвижок(ctx,s),
-      {W,H:Hодного,график:графики[gi],ряд,gi,подпись,светлая});
+  const s=k*scaleOf;
+  whichOnes.forEach((gi,idx)=>{
+    ctx.save(); ctx.translate(0,idx*Hsingle*s);
+    drawGraph(canvasEngine(ctx,s),
+      {W,H:Hsingle,graphOf:graphList[gi],row,gi,caption_,lightTheme});
     ctx.restore();
   });
-  return {холст:cv,масштаб:+s.toFixed(3),
-          mime:формат==='jpeg'?'image/jpeg':'image/png',ext:формат==='jpeg'?'jpg':'png'};
+  return {canvas_:cv,scaleOf:+s.toFixed(3),
+          mime:format_==='jpeg'?'image/jpeg':'image/png',ext:format_==='jpeg'?'jpg':'png'};
 }
 
 /* Холст мог не нарисоваться: браузер молча отдаёт прозрачный. Проверяем по
    углу — там заведомо лежит фон, а не пустота. */
-function холстНеПустой(cv){
+function canvasNotEmpty(cv){
   try{
     const d=cv.getContext('2d').getImageData(2,2,1,1).data;
     return d[3]>0;
@@ -7554,31 +7554,31 @@ function холстНеПустой(cv){
    открыть в новой вкладке, чтобы человек сохранил вручную. Каждый шаг
    честно сообщает, чем кончилось. */
 /* Blob.text() появился в Chrome 76 и Safari 14 — читаем по-старому. */
-function текстФайла(blob){
+function fileText(blob){
   return new Promise((r,j)=>{ const f=new FileReader();
     f.onload=()=>r(String(f.result||''));
     f.onerror=()=>j(new Error('не прочитался')); f.readAsText(blob); });
 }
-function blobВBase64(blob){
+function blobToBase64(blob){
   return new Promise((r,j)=>{ const f=new FileReader();
     f.onload=()=>r(String(f.result).split(',')[1]||'');
     f.onerror=()=>j(new Error('не прочитался')); f.readAsDataURL(blob); });
 }
-async function сохранитьФайл(имя,blob){
-  const мост = typeof window!=='undefined' && window.PhySim && window.PhySim.saveFile;
-  if(мост){
+async function saveToFile(name_,blob){
+  const bridge = typeof window!=='undefined' && window.PhySim && window.PhySim.saveFile;
+  if(bridge){
     try{
-      const где=window.PhySim.saveFile(имя,blob.type||'application/octet-stream',
-                                       await blobВBase64(blob));
-      if(где){ toast('Сохранено: '+где); return 'мост'; }
+      const where=window.PhySim.saveFile(name_,blob.type||'application/octet-stream',
+                                       await blobToBase64(blob));
+      if(where){ toast('Сохранено: '+where); return 'мост'; }
     }catch(e){ /* мост есть, но не сработал — идём дальше */ }
   }
   /* Системный лист «Поделиться»: на телефоне это и есть «сохранить в файлы». */
   try{
     if(navigator.canShare && navigator.share){
-      const f=new File([blob],имя,{type:blob.type||'application/octet-stream'});
+      const f=new File([blob],name_,{type:blob.type||'application/octet-stream'});
       if(navigator.canShare({files:[f]})){
-        await navigator.share({files:[f],title:имя});
+        await navigator.share({files:[f],title:name_});
         return 'поделиться';
       }
     }
@@ -7588,7 +7588,7 @@ async function сохранитьФайл(имя,blob){
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
   if('download' in a){
-    a.href=url; a.download=имя; a.rel='noopener'; a.click();
+    a.href=url; a.download=name_; a.rel='noopener'; a.click();
     setTimeout(()=>URL.revokeObjectURL(url),8000);
     return 'ссылка';
   }
@@ -7600,65 +7600,65 @@ async function сохранитьФайл(имя,blob){
   return 'вкладка';
 }
 /* Старое имя оставлено: им пользуются снимок кадра, запись и выгрузка данных. */
-function скачать(имя,blob){ сохранитьФайл(имя,blob); }
+function downloadFile(name_,blob){ saveToFile(name_,blob); }
 
 /* Какие режимы компиляции доступны этой симуляции. По времени — только там,
    где от времени что-то зависит; по параметру — везде, где есть числовой
    параметр и хоть один числовой показатель, то есть практически везде. */
-function режимыКомпиляции(a){
+function compileModes(a){
   return {
     time: !!(a.def.graphs && a.def.graphs.length && !a.def.timeless),
-    sweep: числовыеПараметры(a.def).length>0 && показателиСимуляции(a.def,a.params).length>0,
+    sweep: numericParams(a.def).length>0 && simReadings(a.def,a.params).length>0,
   };
 }
-function открытьКомпиляцию(){
+function openPlotCompile(){
   const a=A();
   if(!a){ toast('Сначала откройте симуляцию'); return; }
-  if(a.def.самодельная){ toast('Компиляция пересчитывает модель заново, а самодельная живёт в песочнице — снимите кадр или графики с экрана'); return; }
-  const можно=режимыКомпиляции(a);
-  if(!можно.time&&!можно.sweep){
+  if(a.def.homemadeOne){ toast('Компиляция пересчитывает модель заново, а самодельная живёт в песочнице — снимите кадр или графики с экрана'); return; }
+  const allowed=compileModes(a);
+  if(!allowed.time&&!allowed.sweep){
     toast('Этой симуляции нечего компилировать: ни времени, ни числовых показателей'); return;
   }
   /* Режим помним между запусками, но не вопреки симуляции: у безвременных
      по времени строить нечего, и подсовывать им пустой режим незачем. */
   const modeSel=$('#pl-mode');
-  [...modeSel.options].forEach(o=>o.disabled=!можно[o.value]);
-  let режим=LS.get('plotMode','time');
-  if(!можно[режим]) режим=можно.time?'time':'sweep';
-  modeSel.value=режим;
-  const пар=числовыеПараметры(a.def);
-  const парSel=$('#pl-par'); парSel.innerHTML='';
-  пар.forEach(pp=>{ const x=document.createElement('option');
-    x.value=pp.key; x.textContent=pp.label+(pp.unit?`, ${pp.unit}`:''); парSel.append(x); });
-  const прошлый=(LS.get('plotSweep',{})||{})[S.active];
-  if(прошлый&&пар.some(pp=>pp.key===прошлый.key)) парSel.value=прошлый.key;
+  [...modeSel.options].forEach(o=>o.disabled=!allowed[o.value]);
+  let mode2=LS.get('plotMode','time');
+  if(!allowed[mode2]) mode2=allowed.time?'time':'sweep';
+  modeSel.value=mode2;
+  const par=numericParams(a.def);
+  const parSel=$('#pl-par'); parSel.innerHTML='';
+  par.forEach(pp=>{ const x=document.createElement('option');
+    x.value=pp.key; x.textContent=pp.label+(pp.unit?`, ${pp.unit}`:''); parSel.append(x); });
+  const lastRun=(LS.get('plotSweep',{})||{})[S.active];
+  if(lastRun&&par.some(pp=>pp.key===lastRun.key)) parSel.value=lastRun.key;
   /* Границы по умолчанию — весь допустимый диапазон параметра: развёртку
      затевают, чтобы увидеть ход зависимости целиком, а не рядом с текущим
      значением. */
-  const подставитьГраницы=()=>{
-    const pp=пар.find(x=>x.key===парSel.value); if(!pp) return;
+  const applyBounds=()=>{
+    const pp=par.find(x=>x.key===parSel.value); if(!pp) return;
     $('#pl-p0').value=String(pp.min); $('#pl-p1').value=String(pp.max);
   };
-  парSel.onchange=()=>{ подставитьГраницы(); наполнитьЧтоСтроить(); };
-  подставитьГраницы();
-  if(прошлый&&прошлый.key===парSel.value){
-    if(прошлый.p0!==undefined) $('#pl-p0').value=String(прошлый.p0);
-    if(прошлый.p1!==undefined) $('#pl-p1').value=String(прошлый.p1);
-    if(прошлый.at!==undefined) $('#pl-at').value=String(прошлый.at);
+  parSel.onchange=()=>{ applyBounds(); fillBuildList(); };
+  applyBounds();
+  if(lastRun&&lastRun.key===parSel.value){
+    if(lastRun.p0!==undefined) $('#pl-p0').value=String(lastRun.p0);
+    if(lastRun.p1!==undefined) $('#pl-p1').value=String(lastRun.p1);
+    if(lastRun.at!==undefined) $('#pl-at').value=String(lastRun.at);
   }
   // «в момент t» бессмысленно там, где времени нет
   $('#pl-row-at').style.display=a.def.timeless?'none':'';
   $('.pl-acc-row')&&($('.pl-acc-row').style.display='');
-  const наполнитьЧтоСтроить=()=>{
+  const fillBuildList=()=>{
     const sel=$('#pl-which'); sel.innerHTML='';
-    const список = modeSel.value==='sweep'
-      ? показателиСимуляции(a.def,a.params).map(r=>({label:r.label,unit:r.unit,i:r.i}))
+    const listOf = modeSel.value==='sweep'
+      ? simReadings(a.def,a.params).map(r=>({label:r.label,unit:r.unit,i:r.i}))
       : a.def.graphs.map((g,i)=>({label:g.label,unit:g.unit,i}));
-    const о=document.createElement('option'); о.value='all';
-    о.textContent = modeSel.value==='sweep'
+    const o=document.createElement('option'); o.value='all';
+    o.textContent = modeSel.value==='sweep'
       ? 'все показатели, один под другим' : 'все графики, один под другим';
-    sel.append(о);
-    for(const g of список){
+    sel.append(o);
+    for(const g of listOf){
       const x=document.createElement('option'); x.value=String(g.i);
       x.textContent=g.unit?`${g.label}, ${g.unit}`:g.label; sel.append(x);
     }
@@ -7670,18 +7670,18 @@ function открытьКомпиляцию(){
       : 'Симуляция считается заново с начальных условий — не снимок экрана, а пересчёт. Один и тот же промежуток при тех же параметрах всегда даёт одну и ту же картинку.';
     document.querySelector('.modal.plot').dataset.mode=modeSel.value;
   };
-  modeSel.onchange=()=>{ LS.set('plotMode',modeSel.value); наполнитьЧтоСтроить(); };
-  наполнитьЧтоСтроить();
+  modeSel.onchange=()=>{ LS.set('plotMode',modeSel.value); fillBuildList(); };
+  fillBuildList();
   /* Настройки диалога помним между запусками: компилируют обычно не один
      график, а серию — с одним размером и в одном формате. Каждый раз
      перенабирать их заново было бы мелкой, но регулярной пыткой.
      Промежуток — исключение: он свой у каждой симуляции. */
-  const п=LS.get('plotOpts',{});
-  for(const [id,кл] of [['#pl-pts','pts'],['#pl-w','w'],['#pl-h','h']])
-    if(п[кл]!==undefined) $(id).value=String(п[кл]);
-  if(п.acc!==undefined) $('#pl-acc').value=String(п.acc);
-  if(п.fmt!==undefined) $('#pl-fmt').value=String(п.fmt);
-  if(п.light!==undefined) $('#pl-light').checked=!!п.light;
+  const p=LS.get('plotOpts',{});
+  for(const [id,clOf] of [['#pl-pts','pts'],['#pl-w','w'],['#pl-h','h']])
+    if(p[clOf]!==undefined) $(id).value=String(p[clOf]);
+  if(p.acc!==undefined) $('#pl-acc').value=String(p.acc);
+  if(p.fmt!==undefined) $('#pl-fmt').value=String(p.fmt);
+  if(p.light!==undefined) $('#pl-light').checked=!!p.light;
   $('#pl-t0').value='0';
   /* Конец промежутка по умолчанию — сколько уже насчитано, но не меньше
      пяти секунд: на односекундном окне у большинства процессов не видно
@@ -7694,94 +7694,94 @@ function открытьКомпиляцию(){
   setTimeout(()=>{ try{ $('#pl-go').focus(); }catch(_){} },0);
 }
 
-function выполнитьКомпиляцию(){
+function runPlotCompile(){
   const a=A(); if(!a) return;
-  const чис=(id,по)=>{ const v=parseFloat(String($(id).value).replace(',','.')); return isFinite(v)?v:по; };
-  const режим=$('#pl-mode').value;
-  const точек=clamp(Math.round(чис('#pl-pts',режим==='sweep'?120:800)),2,20000);
-  const дробь=+$('#pl-acc').value||1;
-  const W=clamp(Math.round(чис('#pl-w',1200)),320,4000);
-  const Hодного=clamp(Math.round(чис('#pl-h',720)),240,4000);
-  const формат=$('#pl-fmt').value;
-  const светлая=$('#pl-light').checked;
-  LS.set('plotOpts',{pts:точек,w:W,h:Hодного,acc:дробь,fmt:формат,light:светлая});
+  const num_=(id,by)=>{ const v=parseFloat(String($(id).value).replace(',','.')); return isFinite(v)?v:by; };
+  const mode=$('#pl-mode').value;
+  const pointCount=clamp(Math.round(num_('#pl-pts',mode==='sweep'?120:800)),2,20000);
+  const fraction=+$('#pl-acc').value||1;
+  const W=clamp(Math.round(num_('#pl-w',1200)),320,4000);
+  const Hsingle=clamp(Math.round(num_('#pl-h',720)),240,4000);
+  const format_=$('#pl-fmt').value;
+  const lightTheme=$('#pl-light').checked;
+  LS.set('plotOpts',{pts:pointCount,w:W,h:Hsingle,acc:fraction,fmt:format_,light:lightTheme});
 
   /* Развёртка по параметру и прогон по времени отличаются только тем, откуда
      берутся точки: дальше обе идут одной дорогой — картинка, предел холста,
      сохранение файла. */
-  let сбор, графики, какие, имяФайла;
-  if(режим==='sweep'){
-    const ключ=$('#pl-par').value;
-    const pp=числовыеПараметры(a.def).find(x=>x.key===ключ);
+  let collect, graphList, whichOnes, fileName;
+  if(mode==='sweep'){
+    const key_=$('#pl-par').value;
+    const pp=numericParams(a.def).find(x=>x.key===key_);
     if(!pp){ $('#pl-note').textContent='Выберите параметр по оси X.'; return; }
-    const p0=чис('#pl-p0',pp.min), p1=чис('#pl-p1',pp.max);
+    const p0=num_('#pl-p0',pp.min), p1=num_('#pl-p1',pp.max);
     if(!(p1>p0)){ $('#pl-note').textContent='Конечное значение параметра должно быть больше начального.'; return; }
-    const тДо=a.def.timeless?0:Math.max(0,чис('#pl-at',0));
-    const пок=показателиСимуляции(a.def,a.params);
-    какие = $('#pl-which').value==='all' ? пок.map(r=>r.i) : [+$('#pl-which').value];
-    графики=[];
-    const поИндексу={}; for(const r of пок) поИндексу[r.i]=r;
-    какие.forEach(i=>{ const r=поИндексу[i]||{label:'показатель '+i,unit:''};
-      графики[i]={label:r.label,unit:r.unit,series:['']}; });
-    const подпись=`${a.def.title} · ${pp.label} от ${p0} до ${p1}`+
-      (pp.unit?` ${pp.unit}`:'')+` · ${точек} точек`+
-      (тДо>0?` · на момент t = ${тДо} с`:'');
-    LS.set('plotSweep',Object.assign({}, LS.get('plotSweep',{})||{}, {[S.active]:{key:ключ,p0,p1,at:тДо}}));
-    имяФайла=`${S.active}-развёртка-${ключ}`;
-    сбор=собратьРазвёртку(a.def,a.params,ключ,p0,p1,точек,тДо,дробь,какие,
-        д=>{ $('#pl-note').textContent='Считаю… '+Math.round(д*100)+' %'; })
-      .then(ряд=>{
+    const tBefore=a.def.timeless?0:Math.max(0,num_('#pl-at',0));
+    const pok=simReadings(a.def,a.params);
+    whichOnes = $('#pl-which').value==='all' ? pok.map(r=>r.i) : [+$('#pl-which').value];
+    graphList=[];
+    const byIndex={}; for(const r of pok) byIndex[r.i]=r;
+    whichOnes.forEach(i=>{ const r=byIndex[i]||{label:'показатель '+i,unit:''};
+      graphList[i]={label:r.label,unit:r.unit,series:['']}; });
+    const caption_=`${a.def.title} · ${pp.label} от ${p0} до ${p1}`+
+      (pp.unit?` ${pp.unit}`:'')+` · ${pointCount} точек`+
+      (tBefore>0?` · на момент t = ${tBefore} с`:'');
+    LS.set('plotSweep',Object.assign({}, LS.get('plotSweep',{})||{}, {[S.active]:{key:key_,p0,p1,at:tBefore}}));
+    fileName=`${S.active}-развёртка-${key_}`;
+    collect=buildSweep(a.def,a.params,key_,p0,p1,pointCount,tBefore,fraction,whichOnes,
+        d=>{ $('#pl-note').textContent='Считаю… '+Math.round(d*100)+' %'; })
+      .then(row=>{
         // ряд собран по выбранным показателям подряд, а рисуем по их номерам
-        const по={}; какие.forEach((gi,k)=>{ по[gi]=ряд.ys[k]; });
-        return Object.assign({}, ряд, {ys:по, xlab:pp.label+(pp.unit?`, ${pp.unit}`:''), подпись});
+        const by={}; whichOnes.forEach((gi,k)=>{ by[gi]=row.ys[k]; });
+        return Object.assign({}, row, {ys:by, xlab:pp.label+(pp.unit?`, ${pp.unit}`:''), caption_});
       });
   } else {
-    const t0=чис('#pl-t0',0), t1=чис('#pl-t1',10);
+    const t0=num_('#pl-t0',0), t1=num_('#pl-t1',10);
     if(!(t1>t0)){ $('#pl-note').textContent='Конец промежутка должен быть больше начала.'; return; }
-    графики=a.def.graphs;
-    какие = $('#pl-which').value==='all' ? a.def.graphs.map((_,i)=>i) : [+$('#pl-which').value];
-    имяФайла=`${S.active}-график`;
-    сбор=собратьРядПостепенно(a.def,a.params,t0,t1,точек,дробь,
-        д=>{ $('#pl-note').textContent='Считаю… '+Math.round(д*100)+' %'; });
+    graphList=a.def.graphs;
+    whichOnes = $('#pl-which').value==='all' ? a.def.graphs.map((_,i)=>i) : [+$('#pl-which').value];
+    fileName=`${S.active}-график`;
+    collect=buildRowGradually(a.def,a.params,t0,t1,pointCount,fraction,
+        d=>{ $('#pl-note').textContent='Считаю… '+Math.round(d*100)+' %'; });
   }
 
-  const кн=$('#pl-go'); кн.disabled=true;
+  const btnOf=$('#pl-go'); btnOf.disabled=true;
   $('#pl-note').textContent='Считаю…';
-  сбор
-    .then(async ряд=>{
-      if(ряд.ts.length<2) throw new Error('на этом промежутке точек не набралось');
+  collect
+    .then(async row=>{
+      if(row.ts.length<2) throw new Error('на этом промежутке точек не набралось');
       $('#pl-note').textContent='Рисую…';
       await new Promise(r=>requestAnimationFrame(r));
-      const из=графикВКартинку({a,ряд,какие,W,Hодного,формат,светлая,графики});
-      const имя=`${имяФайла}.${из.ext}`;
+      const from=graphToImage({a,row,whichOnes,W,Hsingle,format_,lightTheme,graphList});
+      const name_=`${fileName}.${from.ext}`;
       let blob;
-      if(из.текст) blob=new Blob([из.текст],{type:из.mime});
+      if(from.текст) blob=new Blob([from.текст],{type:from.mime});
       else {
-        if(!холстНеПустой(из.холст))
+        if(!canvasNotEmpty(from.canvas_))
           throw new Error('картинка такого размера не поместилась в память — уменьшите размер или число графиков');
-        blob=await new Promise(r=>из.холст.toBlob(r,из.mime,
-              из.mime==='image/jpeg'?0.94:undefined));
+        blob=await new Promise(r=>from.canvas_.toBlob(r,from.mime,
+              from.mime==='image/jpeg'?0.94:undefined));
         if(!blob) throw new Error('браузер не собрал картинку — уменьшите размер');
       }
       $('#modal-plot').classList.add('hidden');
-      const как=await сохранитьФайл(имя,blob);
-      if(как==='отменено') return;
-      const ужали = из.масштаб && из.масштаб<2 ? ` · ужато до ${Math.round(из.масштаб*100/2)} %` : '';
-      if(как!=='мост'&&как!=='вкладка'&&как!=='нет')
-        toast(ряд.развёртка
-          ? `Развёртка сохранена · ${ряд.ts.length} прогонов`+ужали
-          : `График сохранён · шаг ${ряд.dt.toFixed(5)} с`+(ряд.stop?' · '+ряд.stop.текст:'')+ужали);
+      const how=await saveToFile(name_,blob);
+      if(how==='отменено') return;
+      const shrunk = from.scaleOf && from.scaleOf<2 ? ` · ужато до ${Math.round(from.scaleOf*100/2)} %` : '';
+      if(how!=='мост'&&how!=='вкладка'&&how!=='нет')
+        toast(row.sweepOf
+          ? `Развёртка сохранена · ${row.ts.length} прогонов`+shrunk
+          : `График сохранён · шаг ${row.dt.toFixed(5)} с`+(row.stop?' · '+row.stop.текст:'')+shrunk);
     })
     .catch(e=>{ $('#pl-note').textContent='Не вышло: '+(e&&e.message||e); })
-    .then(()=>{ кн.disabled=false; });          // .finally — только с Chrome 63
+    .then(()=>{ btnOf.disabled=false; });          // .finally — только с Chrome 63
 }
 
-$$('#mi-plot').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); открытьКомпиляцию(); };
+$$('#mi-plot').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); openPlotCompile(); };
 $$('#pl-cancel').onclick=()=>$('#modal-plot').classList.add('hidden');
-$$('#pl-go').onclick=выполнитьКомпиляцию;
+$$('#pl-go').onclick=runPlotCompile;
 $$('#modal-plot').onclick=e=>{ if(e.target.id==='modal-plot') $('#modal-plot').classList.add('hidden'); };
 $$('#modal-plot').addEventListener('keydown',e=>{
-  if(e.key==='Enter' && !$('#pl-go').disabled){ e.preventDefault(); выполнитьКомпиляцию(); }
+  if(e.key==='Enter' && !$('#pl-go').disabled){ e.preventDefault(); runPlotCompile(); }
   if(e.key==='Escape'){ e.preventDefault(); $('#modal-plot').classList.add('hidden'); }
   e.stopPropagation();                      // горячие клавиши сцены тут не нужны
 });
@@ -7792,54 +7792,54 @@ $$('#modal-plot').addEventListener('keydown',e=>{
    решённая относительно любой её величины. Движок — js/calc.js (ВЫЧ), он
    не знает про DOM и проверяется отдельно (npm run calc). Здесь — только
    панель: справа на компьютере, во весь экран на телефоне. */
-function естьВычислитель(){ return typeof ВЫЧ!=='undefined'; }
-const вычСостояние={вкладка:'expr',формула:null,неизвестное:null,значения:{},кэш:null};
+function hasCalc(){ return typeof CALC!=='undefined'; }
+const calcState={вкладка:'expr',formula:null,unknownOne:null,valuesOf:{},cache:null};
 
 /* Все формулы курса, которые разбираются, по равенствам: у одной строки
    «v_x = …, v_y = …» их несколько, и решать нужно каждое отдельно. */
-function формулыКурса(){
-  if(вычСостояние.кэш) return вычСостояние.кэш;
+function courseFormulas(){
+  if(calcState.cache) return calcState.cache;
   const out=[];
   for(const t of ALL) (t.formulas||[]).forEach((f,i)=>{
-    let eqs; try{ eqs=ВЫЧ.изTeX(f.tex); }catch(_){ return; }
-    eqs.forEach((eq,k)=>out.push({тема:t,ф:i,k,eq,tex:ВЫЧ.вTeX(eq),пер:ВЫЧ.переменные(eq)}));
+    let eqs; try{ eqs=CALC.fromTeX(f.tex); }catch(_){ return; }
+    eqs.forEach((eq,k)=>out.push({тема:t,ф:i,k,eq,tex:CALC.toTeX(eq),perUnit:CALC.variables(eq)}));
   });
-  return вычСостояние.кэш=out;
+  return calcState.cache=out;
 }
 // функцией, а не const: её зовёт отрисовка конспекта ещё при запуске, раньше этой строки
-function формулаРешаема(f){ try{ ВЫЧ.изTeX(f.tex); return true; }catch(_){ return false; } }
+function formulaSolvable(f){ try{ CALC.fromTeX(f.tex); return true; }catch(_){ return false; } }
 
 /* Что за величина — из «Справочника»: v → «скорость, м/с». Буква одна на
    разные вещи в разных разделах (k — жёсткость, постоянная Больцмана,
    Кулона), поэтому ищем сначала в разделе темы. */
-const РАЗДЕЛ_СИМВОЛОВ={mech:'Механика',th:'Теплота',el:'Электричество и магнетизм',em:'Электричество и магнетизм',op:'Волны, оптика, кванты',q:'Волны, оптика, кванты'};
-function подсказкаВеличины(имя,тема){
-  const основа=имя.replace(/_\{.*$/,'').replace(/'+$/,'').replace(/^\\Delta /,'\\Delta ');
-  const раздел=РАЗДЕЛ_СИМВОЛОВ[(тема&&тема.id||'').split('.')[0]];
-  const найти=rows=>{ for(const [сим,что,ед] of rows){
-      const варианты=сим.replace(/\$/g,'').split(/,\\?\s*/).map(x=>x.trim());
-      if(варианты.indexOf(основа)>=0) return {что,ед}; } return null; };
-  const свой=СИМВОЛЫ.find(([р])=>р===раздел);
-  return (свой&&найти(свой[1]))||СИМВОЛЫ.reduce((a,[,rows])=>a||найти(rows),null);
+const SYMBOLS_SECTION={mech:'Механика',th:'Теплота',el:'Электричество и магнетизм',em:'Электричество и магнетизм',op:'Волны, оптика, кванты',q:'Волны, оптика, кванты'};
+function quantityHint(name_,topic_){
+  const basis=name_.replace(/_\{.*$/,'').replace(/'+$/,'').replace(/^\\Delta /,'\\Delta ');
+  const sectionOf=SYMBOLS_SECTION[(topic_&&topic_.id||'').split('.')[0]];
+  const find2=rows=>{ for(const [simOf,whatIs,unitOf_] of rows){
+      const variants=simOf.replace(/\$/g,'').split(/,\\?\s*/).map(x=>x.trim());
+      if(variants.indexOf(basis)>=0) return {whatIs,unitOf_}; } return null; };
+  const ownOne=SYMBOLS.find(([r])=>r===sectionOf);
+  return (ownOne&&find2(ownOne[1]))||SYMBOLS.reduce((a,[,rows])=>a||find2(rows),null);
 }
 /* Постоянные подставляем сами, но только там, где буква точно означает её:
    h в механике — высота, а не Планк; c в теплоте — теплоёмкость. */
-function постояннаяДля(имя,тема){
-  const р=(тема&&тема.id||'').split('.')[0];
-  const всегда={'G':'6,674·10⁻¹¹ Н·м²/кг²','\\hbar':'1,0546·10⁻³⁴ Дж·с','N_{A}':'6,022·10²³ 1/моль',
+function constantFor(name_,topic_){
+  const r=(topic_&&topic_.id||'').split('.')[0];
+  const always={'G':'6,674·10⁻¹¹ Н·м²/кг²','\\hbar':'1,0546·10⁻³⁴ Дж·с','N_{A}':'6,022·10²³ 1/моль',
     '\\varepsilon_{0}':'8,854·10⁻¹² Ф/м','\\mu_{0}':'1,2566·10⁻⁶ Гн/м','m_{e}':'9,109·10⁻³¹ кг','k_{\\text {Б}}':'1,381·10⁻²³ Дж/К'};
-  if(всегда[имя]) return всегда[имя];
-  if(имя==='g'&&(р==='mech'||р==='th')) return '9,8 м/с²';
-  if(имя==='c'&&(р==='em'||р==='op'||р==='q')) return '2,998·10⁸ м/с';
-  if(имя==='h'&&р==='q') return '6,626·10⁻³⁴ Дж·с';
-  if(имя==='e'&&(р==='q'||р==='el')) return '1,602·10⁻¹⁹ Кл';
-  if(имя==='k'&&р==='el') return '8,988·10⁹ Н·м²/Кл²';
-  if(имя==='k'&&(р==='th'||р==='q')) return '1,381·10⁻²³ Дж/К';
-  if(имя==='R'&&р==='th') return '8,314 Дж/(моль·К)';
+  if(always[name_]) return always[name_];
+  if(name_==='g'&&(r==='mech'||r==='th')) return '9,8 м/с²';
+  if(name_==='c'&&(r==='em'||r==='op'||r==='q')) return '2,998·10⁸ м/с';
+  if(name_==='h'&&r==='q') return '6,626·10⁻³⁴ Дж·с';
+  if(name_==='e'&&(r==='q'||r==='el')) return '1,602·10⁻¹⁹ Кл';
+  if(name_==='k'&&r==='el') return '8,988·10⁹ Н·м²/Кл²';
+  if(name_==='k'&&(r==='th'||r==='q')) return '1,381·10⁻²³ Дж/К';
+  if(name_==='R'&&r==='th') return '8,314 Дж/(моль·К)';
   return null;
 }
 
-function собратьВычислитель(){
+function buildCalc(){
   let c=document.getElementById('calc'); if(c) return c;
   c=document.createElement('div'); c.id='calc'; c.className='calc hidden';
   c.setAttribute('role','dialog'); c.setAttribute('aria-label','Вычислитель');
@@ -7887,177 +7887,177 @@ function собратьВычислитель(){
       </div>
     </div>`;
   document.body.appendChild(c);
-  c.querySelector('.calc-x').onclick=закрытьВычислитель;
-  c.querySelectorAll('[data-ct]').forEach(b=>b.onclick=()=>вкладкаВычислителя(b.dataset.ct));
-  const вход=c.querySelector('#calc-in');
-  let ждём=null;
-  вход.addEventListener('input',()=>{ clearTimeout(ждём); ждём=setTimeout(посчитатьСтроку,90); });
-  вход.addEventListener('keydown',e=>{
+  c.querySelector('.calc-x').onclick=closeCalc;
+  c.querySelectorAll('[data-ct]').forEach(b=>b.onclick=()=>calcTab(b.dataset.ct));
+  const input=c.querySelector('#calc-in');
+  let expected=null;
+  input.addEventListener('input',()=>{ clearTimeout(expected); expected=setTimeout(evalLine,90); });
+  input.addEventListener('keydown',e=>{
     e.stopPropagation();
-    if(e.key==='Enter'){ посчитатьСтроку(); запомнитьСтроку(вход.value); }
-    if(e.key==='Escape'){ e.preventDefault(); закрытьВычислитель(); }
+    if(e.key==='Enter'){ evalLine(); rememberLine(input.value); }
+    if(e.key==='Escape'){ e.preventDefault(); closeCalc(); }
   });
-  c.querySelectorAll('.calc-chip').forEach(b=>b.onclick=()=>{ вход.value=b.textContent; посчитатьСтроку(); вход.focus(); });
-  const поиск=c.querySelector('#calc-fq');
-  поиск.addEventListener('input',()=>списокФормул(поиск.value));
-  поиск.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'){ e.preventDefault(); закрытьВычислитель(); } });
-  c.querySelector('.calc-back').onclick=()=>{ вычСостояние.формула=null; показатьФормулу(); };
+  c.querySelectorAll('.calc-chip').forEach(b=>b.onclick=()=>{ input.value=b.textContent; evalLine(); input.focus(); });
+  const searchOf=c.querySelector('#calc-fq');
+  searchOf.addEventListener('input',()=>formulaList(searchOf.value));
+  searchOf.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'){ e.preventDefault(); closeCalc(); } });
+  c.querySelector('.calc-back').onclick=()=>{ calcState.formula=null; showFormula(); };
   // клавиши сцены внутри панели не нужны
-  c.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); закрытьВычислитель(); } e.stopPropagation(); });
+  c.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); closeCalc(); } e.stopPropagation(); });
   return c;
 }
-function вкладкаВычислителя(id){
-  вычСостояние.вкладка=id;
-  const c=собратьВычислитель();
+function calcTab(id){
+  calcState.вкладка=id;
+  const c=buildCalc();
   c.querySelectorAll('[data-ct]').forEach(b=>b.classList.toggle('on',b.dataset.ct===id));
   c.querySelectorAll('[data-cp]').forEach(p=>p.classList.toggle('hidden',p.dataset.cp!==id));
-  if(id==='form') показатьФормулу();
-  else { рисоватьИсторию(); setTimeout(()=>{ const i=$('#calc-in'); if(i&&!isNarrow()) i.focus(); },30); }
+  if(id==='form') showFormula();
+  else { drawHistory(); setTimeout(()=>{ const i=$('#calc-in'); if(i&&!isNarrow()) i.focus(); },30); }
 }
-function открытьВычислитель(опции){
-  if(!естьВычислитель()){ toast('Вычислитель не загрузился'); return; }
-  const c=собратьВычислитель();
+function openCalc(options){
+  if(!hasCalc()){ toast('Вычислитель не загрузился'); return; }
+  const c=buildCalc();
   c.classList.remove('hidden');
   document.documentElement.classList.add('calc-on');
-  опции=опции||{};
-  if(опции.формула){ вычСостояние.формула=опции.формула; вычСостояние.неизвестное=null; вкладкаВычислителя('form'); }
-  else вкладкаВычислителя(опции.вкладка||вычСостояние.вкладка);
+  options=options||{};
+  if(options.formula){ calcState.formula=options.formula; calcState.unknownOne=null; calcTab('form'); }
+  else calcTab(options.вкладка||calcState.вкладка);
   requestAnimationFrame(resize);
 }
-function закрытьВычислитель(){
+function closeCalc(){
   const c=document.getElementById('calc'); if(c) c.classList.add('hidden');
   document.documentElement.classList.remove('calc-on');
   requestAnimationFrame(resize);
 }
-const вычислительОткрыт=()=>{ const c=document.getElementById('calc'); return !!c&&!c.classList.contains('hidden'); };
+const calcOpen=()=>{ const c=document.getElementById('calc'); return !!c&&!c.classList.contains('hidden'); };
 
 /* ---------- Счёт ---------- */
-function посчитатьСтроку(){
-  const вход=$('#calc-in'), out=$('#calc-out'); if(!вход||!out) return;
-  const s=вход.value.trim();
+function evalLine(){
+  const input=$('#calc-in'), out=$('#calc-out'); if(!input||!out) return;
+  const s=input.value.trim();
   if(!s){ out.innerHTML=''; return; }
   let r;
-  try{ r=ВЫЧ.считать(s); }
+  try{ r=CALC.countUp(s); }
   catch(e){
-    const п=e.разбор&&typeof e.поз==='number'&&e.поз<s.length ? e.поз : -1;
+    const p2=e.parse_&&typeof e.position_==='number'&&e.position_<s.length ? e.position_ : -1;
     out.innerHTML=`<div class="calc-err">${esc(e.message)}</div>`+
-      (п>=0?`<div class="calc-where">${esc(s.slice(0,п))}<mark>${esc(s.slice(п,п+1)||' ')}</mark>${esc(s.slice(п+1))}</div>`:'');
+      (p2>=0?`<div class="calc-where">${esc(s.slice(0,p2))}<mark>${esc(s.slice(p2,p2+1)||' ')}</mark>${esc(s.slice(p2+1))}</div>`:'');
     return;
   }
-  if(r.вид==='равенство'){
-    out.innerHTML=`<div class="calc-verdict ${r.сходится?'ok':'bad'}">${esc(r.текст)}</div>`+
-      (r.заметки.length?`<div class="calc-note">${r.заметки.map(esc).join('<br>')}</div>`:'');
+  if(r.viewKind==='равенство'){
+    out.innerHTML=`<div class="calc-verdict ${r.converges?'ok':'bad'}">${esc(r.текст)}</div>`+
+      (r.notesList.length?`<div class="calc-note">${r.notesList.map(esc).join('<br>')}</div>`:'');
     return;
   }
   out.innerHTML=`<div class="calc-res">${esc(r.текст)}</div>`+
-    (r.иначе?`<div class="calc-alt">= ${esc(r.иначе)}</div>`:'')+
-    (r.относительная?`<div class="calc-alt">относительная погрешность ${ВЫЧ.число(r.относительная*100,2)} %</div>`:'')+
-    (r.понято.length?`<div class="calc-note">Как понято: ${r.понято.map(p=>`<b>${esc(p.имя)}</b> — ${esc(p.что)}`).join(', ')}</div>`:'')+
-    (r.заметки.length?`<div class="calc-note warn">${r.заметки.map(esc).join('<br>')}</div>`:'');
+    (r.otherwise?`<div class="calc-alt">= ${esc(r.otherwise)}</div>`:'')+
+    (r.relativeOne?`<div class="calc-alt">относительная погрешность ${CALC.число(r.relativeOne*100,2)} %</div>`:'')+
+    (r.understood.length?`<div class="calc-note">Как понято: ${r.understood.map(p=>`<b>${esc(p.name_)}</b> — ${esc(p.whatIs)}`).join(', ')}</div>`:'')+
+    (r.notesList.length?`<div class="calc-note warn">${r.notesList.map(esc).join('<br>')}</div>`:'');
 }
-function запомнитьСтроку(s){
+function rememberLine(s){
   s=String(s||'').trim(); if(!s) return;
-  try{ ВЫЧ.считать(s); }catch(_){ return; }        // в историю — только то, что посчиталось
+  try{ CALC.countUp(s); }catch(_){ return; }        // в историю — только то, что посчиталось
   const h=[s].concat((LS.get('calcHist',[])||[]).filter(x=>x!==s)).slice(0,10);
-  LS.set('calcHist',h); рисоватьИсторию();
+  LS.set('calcHist',h); drawHistory();
 }
-function рисоватьИсторию(){
+function drawHistory(){
   const box=$('#calc-hist'); if(!box) return;
   const h=LS.get('calcHist',[])||[];
-  const заг=document.querySelector('.calc-hist-h'); if(заг) заг.classList.toggle('hidden',!h.length);
+  const head=document.querySelector('.calc-hist-h'); if(head) head.classList.toggle('hidden',!h.length);
   box.innerHTML=h.map(x=>`<button class="calc-hrow">${esc(x)}</button>`).join('');
-  box.querySelectorAll('.calc-hrow').forEach(b=>b.onclick=()=>{ $('#calc-in').value=b.textContent; посчитатьСтроку(); });
+  box.querySelectorAll('.calc-hrow').forEach(b=>b.onclick=()=>{ $('#calc-in').value=b.textContent; evalLine(); });
 }
 
 /* ---------- Формула ---------- */
-function показатьФормулу(){
-  const выбрана=!!вычСостояние.формула;
-  $('#calc-fsel').classList.toggle('hidden',!выбрана);
-  document.querySelector('.calc-fpick').classList.toggle('hidden',выбрана);
-  if(!выбрана){ списокФормул($('#calc-fq').value); return; }
-  const f=вычСостояние.формула;
+function showFormula(){
+  const selected=!!calcState.formula;
+  $('#calc-fsel').classList.toggle('hidden',!selected);
+  document.querySelector('.calc-fpick').classList.toggle('hidden',selected);
+  if(!selected){ formulaList($('#calc-fq').value); return; }
+  const f=calcState.formula;
   const ftex=$('#calc-ftex'); ftex.innerHTML=`$$${f.tex}$$`;
   $('#calc-fwho').textContent=f.тема.title;
-  if(!вычСостояние.неизвестное||f.пер.indexOf(вычСостояние.неизвестное)<0){
+  if(!calcState.unknownOne||f.perUnit.indexOf(calcState.unknownOne)<0){
     // по умолчанию — то, что стоит слева один
-    вычСостояние.неизвестное= f.eq.a.k==='var' ? f.eq.a.имя : f.пер[0];
+    calcState.unknownOne= f.eq.a.k==='var' ? f.eq.a.name_ : f.perUnit[0];
   }
   const unk=$('#calc-unk');
-  unk.innerHTML=f.пер.map(п=>`<button class="calc-v${п===вычСостояние.неизвестное?' on':''}" data-v="${esc(п)}">$${п}$</button>`).join('');
-  unk.querySelectorAll('.calc-v').forEach(b=>b.onclick=()=>{ вычСостояние.неизвестное=b.dataset.v; показатьФормулу(); });
-  const поля=$('#calc-fields');
-  поля.innerHTML=f.пер.filter(п=>п!==вычСостояние.неизвестное).map(п=>{
-    const пм=подсказкаВеличины(п,f.тема), пост=постояннаяДля(п,f.тема);
-    if(вычСостояние.значения[п]===undefined&&пост) вычСостояние.значения[п]=пост;
-    const знач=вычСостояние.значения[п]||'';
-    return `<label class="calc-row"><span class="calc-var">$${п}$</span>
-      <input class="calc-val" data-v="${esc(п)}" type="text" autocomplete="off" spellcheck="false"
-        value="${esc(знач)}" placeholder="${esc(пм&&пм.ед&&пм.ед!=='—'?'например, 2 '+пм.ед.split(/[ ;(]/)[0]:'число')}">
-      <span class="calc-hint">${esc(пм?пм.что:'')}${пост?' · постоянная, подставлена':''}</span></label>`;
+  unk.innerHTML=f.perUnit.map(p=>`<button class="calc-v${p===calcState.unknownOne?' on':''}" data-v="${esc(p)}">$${p}$</button>`).join('');
+  unk.querySelectorAll('.calc-v').forEach(b=>b.onclick=()=>{ calcState.unknownOne=b.dataset.v; showFormula(); });
+  const fields=$('#calc-fields');
+  fields.innerHTML=f.perUnit.filter(p=>p!==calcState.unknownOne).map(p=>{
+    const pm=quantityHint(p,f.тема), post=constantFor(p,f.тема);
+    if(calcState.valuesOf[p]===undefined&&post) calcState.valuesOf[p]=post;
+    const value=calcState.valuesOf[p]||'';
+    return `<label class="calc-row"><span class="calc-var">$${p}$</span>
+      <input class="calc-val" data-v="${esc(p)}" type="text" autocomplete="off" spellcheck="false"
+        value="${esc(value)}" placeholder="${esc(pm&&pm.unitOf_&&pm.unitOf_!=='—'?'например, 2 '+pm.unitOf_.split(/[ ;(]/)[0]:'число')}">
+      <span class="calc-hint">${esc(pm?pm.whatIs:'')}${post?' · постоянная, подставлена':''}</span></label>`;
   }).join('');
-  поля.querySelectorAll('.calc-val').forEach(i=>{
-    i.addEventListener('input',()=>{ вычСостояние.значения[i.dataset.v]=i.value; решитьФормулу(); });
-    i.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'){ e.preventDefault(); закрытьВычислитель(); } });
+  fields.querySelectorAll('.calc-val').forEach(i=>{
+    i.addEventListener('input',()=>{ calcState.valuesOf[i.dataset.v]=i.value; solveFormula(); });
+    i.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'){ e.preventDefault(); closeCalc(); } });
   });
   typeset($('#calc-fsel'));
-  решитьФормулу();
+  solveFormula();
 }
-function решитьФормулу(){
-  const f=вычСостояние.формула, x=вычСостояние.неизвестное, res=$('#calc-fres'); if(!f||!res) return;
+function solveFormula(){
+  const f=calcState.formula, x=calcState.unknownOne, res=$('#calc-fres'); if(!f||!res) return;
   document.querySelectorAll('#calc-fields .calc-val').forEach(i=>i.classList.remove('bad'));
-  const вводы={}; let пусто=0;
-  for(const п of f.пер) if(п!==x){ const v=(вычСостояние.значения[п]||'').trim(); if(!v) пусто++; вводы[п]=v; }
-  if(пусто){ res.innerHTML=`<div class="calc-note">Заполните ${пусто===1?'ещё одно поле':'поля выше'} — с единицами: «2 кг», «9,8 м/с²», «(1,00 ± 0,01) м».</div>`; return; }
+  const inputs={}; let empty=0;
+  for(const p of f.perUnit) if(p!==x){ const v=(calcState.valuesOf[p]||'').trim(); if(!v) empty++; inputs[p]=v; }
+  if(empty){ res.innerHTML=`<div class="calc-note">Заполните ${empty===1?'ещё одно поле':'поля выше'} — с единицами: «2 кг», «9,8 м/с²», «(1,00 ± 0,01) м».</div>`; return; }
   try{
-    const р=ВЫЧ.решить(f.eq,x,вводы);
+    const r=CALC.solveFor(f.eq,x,inputs);
     // формула уже решена относительно x — второй раз её не показываем
-    const ужеВыражено=f.eq.a.k==='var'&&f.eq.a.имя===x;
-    res.innerHTML=(р.tex&&!ужеВыражено?`<div class="calc-ftex">$$${р.tex}$$</div>`:'')+
-      `<div class="calc-res">$${x}$ = ${esc(р.ответ.текст)}</div>`+
-      (р.ответ.иначе?`<div class="calc-alt">= ${esc(р.ответ.иначе)}</div>`:'')+
-      (р.ответ.другие?`<div class="calc-alt">другие корни: ${р.ответ.другие.map(esc).join('; ')}</div>`:'')+
-      (р.ответ.заметки.length?`<div class="calc-note">${р.ответ.заметки.map(esc).join('<br>')}</div>`:'');
+    const alreadyExpressed=f.eq.a.k==='var'&&f.eq.a.name_===x;
+    res.innerHTML=(r.tex&&!alreadyExpressed?`<div class="calc-ftex">$$${r.tex}$$</div>`:'')+
+      `<div class="calc-res">$${x}$ = ${esc(r.ответ.текст)}</div>`+
+      (r.ответ.otherwise?`<div class="calc-alt">= ${esc(r.ответ.otherwise)}</div>`:'')+
+      (r.ответ.others?`<div class="calc-alt">другие корни: ${r.ответ.others.map(esc).join('; ')}</div>`:'')+
+      (r.ответ.notesList.length?`<div class="calc-note">${r.ответ.notesList.map(esc).join('<br>')}</div>`:'');
   }catch(e){
-    if(e.поле){ const i=document.querySelector(`#calc-fields .calc-val[data-v="${CSS&&CSS.escape?CSS.escape(e.поле):e.поле}"]`); if(i) i.classList.add('bad'); }
-    res.innerHTML=`<div class="calc-err">${e.поле?'$'+e.поле+'$: ':''}${esc(e.message)}</div>`;
+    if(e.fieldOf){ const i=document.querySelector(`#calc-fields .calc-val[data-v="${CSS&&CSS.escape?CSS.escape(e.fieldOf):e.fieldOf}"]`); if(i) i.classList.add('bad'); }
+    res.innerHTML=`<div class="calc-err">${e.fieldOf?'$'+e.fieldOf+'$: ':''}${esc(e.message)}</div>`;
   }
   typeset(res);
 }
-function списокФормул(запрос){
+function formulaList(requestOf){
   const box=$('#calc-flist'); if(!box) return;
-  const q=String(запрос||'').trim().toLowerCase();
-  const все=формулыКурса();
-  const подходит=f=>!q||f.тема.title.toLowerCase().indexOf(q)>=0||f.tex.toLowerCase().indexOf(q)>=0||
-    f.пер.some(п=>{ const пм=подсказкаВеличины(п,f.тема); return пм&&пм.что.toLowerCase().indexOf(q)>=0; });
-  const своя=S.topic&&все.filter(f=>f.тема===S.topic&&подходит(f));
-  const прочие=все.filter(f=>(!S.topic||f.тема!==S.topic)&&подходит(f)).slice(0,q?80:40);
-  const ряд=f=>`<button class="calc-frow" data-i="${все.indexOf(f)}"><span class="calc-fw">${esc(f.тема.title)}</span>$${f.tex}$</button>`;
-  box.innerHTML=(своя&&своя.length?`<div class="calc-l">В этой теме</div>${своя.map(ряд).join('')}`:'')+
-    (прочие.length?`<div class="calc-l">${q?'Найдено':'Все формулы курса'}</div>${прочие.map(ряд).join('')}`:'')+
-    (!(своя&&своя.length)&&!прочие.length?'<div class="calc-note">Ничего не нашлось.</div>':'')+
-    `<div class="calc-note">Решаются ${все.length} равенств из формул курса. Векторы, интегралы, производные и
+  const q=String(requestOf||'').trim().toLowerCase();
+  const all=courseFormulas();
+  const fitsIn=f=>!q||f.тема.title.toLowerCase().indexOf(q)>=0||f.tex.toLowerCase().indexOf(q)>=0||
+    f.perUnit.some(p=>{ const pm=quantityHint(p,f.тема); return pm&&pm.whatIs.toLowerCase().indexOf(q)>=0; });
+  const ownItem=S.topic&&all.filter(f=>f.тема===S.topic&&fitsIn(f));
+  const otherItems=all.filter(f=>(!S.topic||f.тема!==S.topic)&&fitsIn(f)).slice(0,q?80:40);
+  const row=f=>`<button class="calc-frow" data-i="${all.indexOf(f)}"><span class="calc-fw">${esc(f.тема.title)}</span>$${f.tex}$</button>`;
+  box.innerHTML=(ownItem&&ownItem.length?`<div class="calc-l">В этой теме</div>${ownItem.map(row).join('')}`:'')+
+    (otherItems.length?`<div class="calc-l">${q?'Найдено':'Все формулы курса'}</div>${otherItems.map(row).join('')}`:'')+
+    (!(ownItem&&ownItem.length)&&!otherItems.length?'<div class="calc-note">Ничего не нашлось.</div>':'')+
+    `<div class="calc-note">Решаются ${all.length} равенств из формул курса. Векторы, интегралы, производные и
       неравенства так не решить — их здесь нет.</div>`;
   box.querySelectorAll('.calc-frow').forEach(b=>b.onclick=()=>{
-    вычСостояние.формула=все[+b.dataset.i]; вычСостояние.неизвестное=null; показатьФормулу();
+    calcState.formula=all[+b.dataset.i]; calcState.unknownOne=null; showFormula();
   });
   typeset(box);
 }
 /* Кнопка «решить» у формулы в конспекте. */
-function решитьФормулуКурса(тема,i){
-  const f=формулыКурса().find(x=>x.тема===тема&&x.ф===i);
-  if(f) открытьВычислитель({формула:f});
+function solveCourseFormula(topic_,i){
+  const f=courseFormulas().find(x=>x.тема===topic_&&x.ф===i);
+  if(f) openCalc({formula:f});
 }
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&typeof путьОткрыт==='function'&&путьОткрыт()&&!приёмОткрыт()){ e.preventDefault(); e.stopPropagation(); закрытьПуть(); return; }
-  if(e.key==='Escape'&&вычислительОткрыт()&&!приёмОткрыт()){ e.preventDefault(); e.stopPropagation(); закрытьВычислитель(); }
+  if(e.key==='Escape'&&typeof pathOpen==='function'&&pathOpen()&&!techniqueOpen()){ e.preventDefault(); e.stopPropagation(); closePathPanel(); return; }
+  if(e.key==='Escape'&&calcOpen()&&!techniqueOpen()){ e.preventDefault(); e.stopPropagation(); closeCalc(); }
 },true);
-$$('#btn-calc').onclick=()=>вычислительОткрыт()?закрытьВычислитель():открытьВычислитель();
-$$('#m-calc').onclick=()=>открытьВычислитель();
-{ const мп=document.getElementById('m-search'); if(мп) мп.onclick=()=>cmdkOpen(); }
-$$('#mi-calc').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); открытьВычислитель(); };
-{ const сс=document.getElementById('mi-share'); if(сс) сс.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); поделитьсяОпытом(); }; }
-{ const у=document.getElementById('mi-lesson'); if(у) у.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); if(isNarrow()) setSheetTab('notes'); начатьУрок(); }; }
-{ const сл=document.getElementById('mi-gloss'); if(сл) сл.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); открытьСловарь(); }; }
+$$('#btn-calc').onclick=()=>calcOpen()?closeCalc():openCalc();
+$$('#m-calc').onclick=()=>openCalc();
+{ const mpp=document.getElementById('m-search'); if(mpp) mpp.onclick=()=>cmdkOpen(); }
+$$('#mi-calc').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); openCalc(); };
+{ const ss=document.getElementById('mi-share'); if(ss) ss.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); shareExperiment(); }; }
+{ const uu_=document.getElementById('mi-lesson'); if(uu_) uu_.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); if(isNarrow()) setSheetTab('notes'); startLesson(); }; }
+{ const sl=document.getElementById('mi-gloss'); if(sl) sl.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); openGlossary(); }; }
 
 /* ================================= СТАРТ ===============================
    Стоит последним, после всех объявлений. Раньше он был в середине файла, и
@@ -8071,18 +8071,18 @@ $$('#mi-calc').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); откр
    Теперь, во-первых, объявлено всё. Во-вторых, неудачное восстановление
    прошлой темы не должно запирать пособие: открываем введение и забываем
    тему, на которой упали. */
-function запуск(){
+function startup(){
   applySettings();
-  if(typeof подключитьПуть==='function') try{ подключитьПуть(); }catch(e){ console.error('Мой путь не подключился',e); }
-  try{ подключитьВолну(); подключитьПодсказки(); подключитьПодписи(); }catch(e){ console.error('отклик интерфейса',e); }
-  if(typeof подключитьГлавную==='function') try{ подключитьГлавную(); }catch(e){ console.error('главная',e); }
-  if(typeof подключитьТермины==='function') try{ подключитьТермины(); }catch(e){ console.error('словарь',e); }
-  if(typeof подключитьМ6==='function') try{ подключитьМ6(); }catch(e){ console.error('телефон 6.0',e); }
-  if(typeof открытьОпытИзСсылки==='function'){ try{ открытьОпытИзСсылки(); }catch(e){ console.error('ссылка на опыт',e); }
-    addEventListener('hashchange',()=>{ try{ открытьОпытИзСсылки(); }catch(_){} }); }
-  if(typeof подключитьСлои==='function') try{ подключитьСлои(); }catch(e){ console.error('слои',e); }
-  if(typeof подключитьЛабу==='function') try{ подключитьЛабу(); }catch(e){ console.error('лаборатория',e); }
-  if(typeof подписатьКнопки==='function') try{ подписатьКнопки(); экономияПриЗапуске(); }catch(e){ console.error('доступность',e); }
+  if(typeof attachPath==='function') try{ attachPath(); }catch(e){ console.error('Мой путь не подключился',e); }
+  try{ attachWave(); attachHints(); attachLabels(); }catch(e){ console.error('отклик интерфейса',e); }
+  if(typeof attachHome==='function') try{ attachHome(); }catch(e){ console.error('главная',e); }
+  if(typeof attachTerms==='function') try{ attachTerms(); }catch(e){ console.error('словарь',e); }
+  if(typeof attachM6==='function') try{ attachM6(); }catch(e){ console.error('телефон 6.0',e); }
+  if(typeof openExperimentFromLink==='function'){ try{ openExperimentFromLink(); }catch(e){ console.error('ссылка на опыт',e); }
+    addEventListener('hashchange',()=>{ try{ openExperimentFromLink(); }catch(_){} }); }
+  if(typeof attachLayers==='function') try{ attachLayers(); }catch(e){ console.error('слои',e); }
+  if(typeof attachLab==='function') try{ attachLab(); }catch(e){ console.error('лаборатория',e); }
+  if(typeof labelButtons==='function') try{ labelButtons(); economyOnStart(); }catch(e){ console.error('доступность',e); }
   // дальше applySettings вызывается уже по действию пользователя
   S.__ready=true;
   setTool('pan'); renderTree(); renderParams();
@@ -8093,24 +8093,24 @@ function запуск(){
   if(isNarrow()) requestAnimationFrame(()=>{ try{ syncSheet(); resize(); fitView(); }catch(_){} });
   if(isNarrow()) closeSimMobile();          // на телефоне начинаем с конспекта
   // при следующем запуске откроем ту же тему, если это разрешено в настройках
-  const прошлая=LS.get('lastTopic',null);
-  const тема=(S.settings.restore!==false && прошлая && ALL.some(t=>t.id===прошлая)) ? прошлая : 'intro';
-  try{ openTopic(тема); }
+  const previousOne=LS.get('lastTopic',null);
+  const topic_=(S.settings.restore!==false && previousOne && ALL.some(t=>t.id===previousOne)) ? previousOne : 'intro';
+  try{ openTopic(topic_); }
   catch(e){
-    console.error('не открылась тема '+тема, e);
+    console.error('не открылась тема '+topic_, e);
     LS.set('lastTopic','intro');
-    if(тема!=='intro') openTopic('intro');
+    if(topic_!=='intro') openTopic('intro');
     else throw e;
   }
   /* Главный экран ложится поверх уже открытой темы: «Продолжить»
      и выбор раздела уводят с него, а тема под ним готова сразу. */
   // ссылка на опыт важнее стартового экрана: по ней пришли за конкретной симуляцией
-  const поСсылке=typeof ПО_ССЫЛКЕ!=='undefined'&&ПО_ССЫЛКЕ;
-  if(typeof открытьГлавную==='function'&&prefGet('startScreen')!=='last'&&!поСсылке) try{ открытьГлавную(); }catch(e){ console.error('главная',e); }
+  const byLink=typeof FROM_LINK!=='undefined'&&FROM_LINK;
+  if(typeof openHome==='function'&&prefGet('startScreen')!=='last'&&!byLink) try{ openHome(); }catch(e){ console.error('главная',e); }
   resize();
   addEventListener('load',()=>{ typeset($('#pane')); resize(); });
 }
-запуск();
+startup();
 
 /* ===================== ОТМЕТКА ОБ УСПЕШНОЙ ЗАГРУЗКЕ =====================
    Последняя строка файла. Если она выполнилась — скрипт дочитан до конца и

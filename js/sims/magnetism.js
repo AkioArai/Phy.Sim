@@ -13,8 +13,8 @@ magnetism:{
     {key:'q',  label:'Заряд q',unit:'нКл',min:-10,max:10,step:0.5,default:5},
     {key:'m',  label:'Масса частицы (усл.)',min:0.1,max:5,step:0.1,default:1},
     {key:'v0', label:'Скорость частицы v',unit:'м/с',min:0.5,max:8,step:0.1,default:3},
-    {key:'d3', label:'Объёмный вид (поворачивается протягиванием)',type:'check',default:false,если:p=>p.scene==='lorentz'||p.scene==='wire'},
-    {key:'vpar',label:'Скорость вдоль поля v∥',unit:'м/с',min:-5,max:5,step:0.1,default:1.5,если:p=>p.scene==='lorentz'&&!!p.d3},
+    {key:'d3', label:'Объёмный вид (поворачивается протягиванием)',type:'check',default:false,showIf:p=>p.scene==='lorentz'||p.scene==='wire'},
+    {key:'vpar',label:'Скорость вдоль поля v∥',unit:'м/с',min:-5,max:5,step:0.1,default:1.5,showIf:p=>p.scene==='lorentz'&&!!p.d3},
 
     {type:'group',label:'Провод / проводник'},
     {key:'I',  label:'Ток в проводе I',unit:'А',min:-10,max:10,step:0.5,default:5},
@@ -106,17 +106,17 @@ magnetism:{
   },
   /* провод с током в объёме: силовые линии — кольца вокруг провода на
      любой высоте, направление — по правилу правой руки (большой палец по току) */
-  провод3(ctx,s,v,p){
+  wire3(ctx,s,v,p){
     const dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const пр=v.p3(), dir=p.I>=0?1:-1, ph=s.t*0.8*dir;
-    const кольцо=(r,z)=>{ ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.6); ctx.globalAlpha=.75; ctx.beginPath();
-      for(let i=0;i<=72;i++){ const a=i/72*2*Math.PI, e=пр(r*Math.cos(a),r*Math.sin(a),z); i?ctx.lineTo(e[0],e[1]):ctx.moveTo(e[0],e[1]); } ctx.stroke(); ctx.globalAlpha=1;
-      for(let j=0;j<3;j++){ const a=ph+j*2*Math.PI/3, a2=a+dir*0.25, e1=пр(r*Math.cos(a),r*Math.sin(a),z), e2=пр(r*Math.cos(a2),r*Math.sin(a2),z); v.arrow(ctx,e1[0],e1[1],e2[0],e2[1],sec); } };
-    for(const z of [-2.4,-0.6,1.2]) for(const r of [0.9,1.8,2.7]) кольцо(r,z);
+    const pr=v.p3(), dir=p.I>=0?1:-1, ph=s.t*0.8*dir;
+    const ring=(r,z)=>{ ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.6); ctx.globalAlpha=.75; ctx.beginPath();
+      for(let i=0;i<=72;i++){ const a=i/72*2*Math.PI, e=pr(r*Math.cos(a),r*Math.sin(a),z); i?ctx.lineTo(e[0],e[1]):ctx.moveTo(e[0],e[1]); } ctx.stroke(); ctx.globalAlpha=1;
+      for(let j=0;j<3;j++){ const a=ph+j*2*Math.PI/3, a2=a+dir*0.25, e1=pr(r*Math.cos(a),r*Math.sin(a),z), e2=pr(r*Math.cos(a2),r*Math.sin(a2),z); v.arrow(ctx,e1[0],e1[1],e2[0],e2[1],sec); } };
+    for(const z of [-2.4,-0.6,1.2]) for(const r of [0.9,1.8,2.7]) ring(r,z);
     // провод и ток
-    const a=пр(0,0,-3.6), b=пр(0,0,3.0);
+    const a=pr(0,0,-3.6), b=pr(0,0,3.0);
     ctx.strokeStyle=ink; ctx.lineWidth=v.lw(5); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
-    for(const z of [-3,-1.5,0,1.5]){ const e1=пр(0,0,z), e2=пр(0,0,z+0.6*dir); v.arrow(ctx,e1[0],e1[1],e2[0],e2[1],dang); }
+    for(const z of [-3,-1.5,0,1.5]){ const e1=pr(0,0,z), e2=pr(0,0,z+0.6*dir); v.arrow(ctx,e1[0],e1[1],e2[0],e2[1],dang); }
     v.text(ctx,`I = ${p.I} А`,b[0]+0.2,b[1],dang,11,'left',true);
     const mu0=1.2566e-6;
     v.text(ctx,'силовые линии — кольца вокруг провода на любой высоте',0,-4.3,ink,10,'center',true);
@@ -125,22 +125,22 @@ magnetism:{
   /* объёмный вид: B вверх по оси z, спираль вокруг неё; камера следует за частицей по высоте */
   draw3(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const пр=v.p3(), R=this.radius(p), k=isFinite(R)?Math.min(1,2.4/R):1;
+    const pr=v.p3(), R=this.radius(p), k=isFinite(R)?Math.min(1,2.4/R):1;
     const sp=Math.hypot(s.vx,s.vy)||1, qm=Math.sign(p.q)||1;
     const fx=qm*s.vy/sp, fy=-qm*s.vx/sp;                 // к оси спирали
     const cx=s.x+(isFinite(R)?R*fx:0), cy=s.y+(isFinite(R)?R*fy:0);
-    const P=(x,y,z)=>пр((x-cx)*k,(y-cy)*k,(z-s.z)*k+0.8);
+    const P=(x,y,z)=>pr((x-cx)*k,(y-cy)*k,(z-s.z)*k+0.8);
     // поле: вертикальные стрелки
     if(p.field){ for(const X of [-3,0,3]) for(const Y of [-3,0,3]){ if(!X&&!Y) continue;
-      const a=пр(X,Y,-3.6), b=пр(X,Y,2.6); ctx.globalAlpha=.35; v.arrow(ctx,a[0],a[1],b[0],b[1],ink3); ctx.globalAlpha=1; }
-      const q=пр(3,3,2.9); v.text(ctx,'B',q[0],q[1],ink3,12,'center',true); }
+      const a=pr(X,Y,-3.6), b=pr(X,Y,2.6); ctx.globalAlpha=.35; v.arrow(ctx,a[0],a[1],b[0],b[1],ink3); ctx.globalAlpha=1; }
+      const q=pr(3,3,2.9); v.text(ctx,'B',q[0],q[1],ink3,12,'center',true); }
     // ось спирали
-    { const a=пр(0,0,-3.6), b=пр(0,0,2.6); ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.setLineDash([v.lw(4),v.lw(4)]);
+    { const a=pr(0,0,-3.6), b=pr(0,0,2.6); ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.setLineDash([v.lw(4),v.lw(4)]);
       ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); }
     // след-спираль
     if(p.trail&&s.trail.length>1){ ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8);
-      let пред=null; s.trail.forEach((q,i)=>{ const e=P(q[0],q[1],q[2]||0); if(Math.abs((q[2]-s.z)*k)>4.4){ пред=null; return; }
-        if(пред){ ctx.globalAlpha=0.3+0.7*i/s.trail.length; ctx.lineWidth=v.lw(2.2); ctx.beginPath(); ctx.moveTo(пред[0],пред[1]); ctx.lineTo(e[0],e[1]); ctx.stroke(); } пред=e; });
+      let prev=null; s.trail.forEach((q,i)=>{ const e=P(q[0],q[1],q[2]||0); if(Math.abs((q[2]-s.z)*k)>4.4){ prev=null; return; }
+        if(prev){ ctx.globalAlpha=0.3+0.7*i/s.trail.length; ctx.lineWidth=v.lw(2.2); ctx.beginPath(); ctx.moveTo(prev[0],prev[1]); ctx.lineTo(e[0],e[1]); ctx.stroke(); } prev=e; });
       ctx.globalAlpha=1; }
     // частица, скорость, сила
     const o=P(s.x,s.y,s.z), vz=p.vpar||0, vn=Math.hypot(s.vx,s.vy,vz)||1;
@@ -155,18 +155,18 @@ magnetism:{
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     if(p.scene==='lorentz' && p.d3) return this.draw3(ctx,s,v,p);
-    if(p.scene==='wire' && p.d3) return this.провод3(ctx,s,v,p);
+    if(p.scene==='wire' && p.d3) return this.wire3(ctx,s,v,p);
     /* фоновое поле B. У заряда q > 0, идущего по часовой, поле смотрит к нам
        (⊙): F = qv×B указывает в центр. До 3.3.0 здесь стоял ⊗ при том же
        направлении обхода — знак не сходился. У проводника с током, наоборот,
        сила «вверх» при токе вправо — это поле от нас (⊗). */
     if(p.field){
-      const кНам=p.scene==='lorentz';
+      const toUs=p.scene==='lorentz';
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
       for(let x=-5;x<=5;x+=1.4) for(let y=-4;y<=4;y+=1.4){
-        v.outOfPlane(ctx,x,y,кНам,ink3,v.lw(4));
+        v.outOfPlane(ctx,x,y,toUs,ink3,v.lw(4));
       }
-      v.label(ctx,кНам?'B ⊙ (из экрана, к нам)':'B ⊗ (в плоскость экрана)',-5,-4,0,-8,ink3);
+      v.label(ctx,toUs?'B ⊙ (из экрана, к нам)':'B ⊗ (в плоскость экрана)',-5,-4,0,-8,ink3);
     }
     if(p.scene==='lorentz'){
       // след
@@ -1087,7 +1087,7 @@ lenz:{
   },
   graphs:[
     {label:'Магнитный поток Φ',unit:'Вб',series:['Φ'],get(s,p){ return [SIMS.lenz.flux(p,s.x),null]; }},
-    {label:'ЭДС = −dΦ/dt',unit:'В',наклон:0,знак:-1,series:['ЭДС'],get(s,p){ return [SIMS.lenz.emf(p,s.x,s.v),null]; }},
+    {label:'ЭДС = −dΦ/dt',unit:'В',slope_:0,signOf:-1,series:['ЭДС'],get(s,p){ return [SIMS.lenz.emf(p,s.x,s.v),null]; }},
     {label:'Индукционный ток',unit:'А',series:['I'],get(s,p){ return [SIMS.lenz.emf(p,s.x,s.v)/p.R,null]; }}
   ],
   presets:[

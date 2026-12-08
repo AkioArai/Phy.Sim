@@ -27,10 +27,10 @@ const $=s=>document.querySelector(s);
    `$('#кнопка').onclick=…` бросает TypeError НА ВЕРХНЕМ УРОВНЕ — и всё
    приложение умирает целиком, показав одну отрисованную разметку. Пропавшая
    кнопка должна стоить одной кнопки, а не всего пособия. */
-const ЗАГЛУШКА={classList:{add(){},remove(){},toggle(){},contains(){return false}},
+const STUB={classList:{add(){},remove(){},toggle(){},contains(){return false}},
                 addEventListener(){},removeEventListener(){},setAttribute(){},
                 focus(){},click(){},style:{},dataset:{}};
-const $$=s=>document.querySelector(s)||ЗАГЛУШКА;
+const $$=s=>document.querySelector(s)||STUB;
 
 /* ===================== НОМЕР ЗАДАЧИ =====================
    Отметка «решено» раньше хранилась по ПОРЯДКОВОМУ номеру задачи внутри темы
@@ -44,7 +44,7 @@ const $$=s=>document.querySelector(s)||ЗАГЛУШКА;
    номер и сбрасывает отметку по этой задаче. Поэтому у задачи можно объявить
    `id` явно — тогда текст правится свободно. Расхождения показывает
    `npm run curriculum` по слепку docs/problem-ids.json. */
-function хэшСтроки(s){
+function hashString(s){
   let h=0x811c9dc5;                                   // FNV-1a, 32 бита
   s=String(s);
   for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; }
@@ -52,8 +52,8 @@ function хэшСтроки(s){
 }
 /* Сравниваем условия по смыслу, а не по вёрстке: пробелы и разметка меняются
    при правке отступов, задача при этом остаётся той же. */
-const сутьУсловия=t=>String(t||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
-const идЗадачи=(тема,задача)=>задача.id || (тема.id+'#'+хэшСтроки(сутьУсловия(задача.statement)));
+const statementGist=t=>String(t||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+const problemId=(topic_,problem)=>problem.id || (topic_.id+'#'+hashString(statementGist(problem.statement)));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const DT=1/240, PX_PER_M=40;
 const EMPTY_DASH=[];                 // переиспользуем: setLineDash([]) на каждом кадре плодил мусор

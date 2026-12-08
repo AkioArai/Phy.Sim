@@ -36,7 +36,7 @@ lightclock:{
     {key:'path',label:'Путь света в лаборатории',type:'check',default:true},
     {key:'tri', label:'Треугольник: L₀, vΔt/2, cΔt/2',type:'check',default:true},
     {key:'rod', label:'Стержень: сокращение длины',type:'check',default:true},
-    {key:'l0',label:'Длина стержня в покое ℓ₀',unit:'м',min:0.3,max:3,step:0.1,default:1.2,если:p=>!!p.rod},
+    {key:'l0',label:'Длина стержня в покое ℓ₀',unit:'м',min:0.3,max:3,step:0.1,default:1.2,showIf:p=>!!p.rod},
 
     {type:'group',label:'Остановка таймера'},
     {key:'tStop',label:'В момент t (0 — выкл)',unit:'нс',min:0,max:200,step:1,default:0}
@@ -246,52 +246,52 @@ minkowski:{
   draw3(ctx,s,v,p){
     const acc=v.c('--accent'), ok=v.c('--ok'), meas=v.c('--measure'), dang=v.c('--danger'),
           ink=v.c('--ink-2'), ink3=v.c('--ink-3'), sec=v.c('--second');
-    const пр0=v.p3(), OY=-1.9, пр=(x,y,z)=>{ const q=пр0(x,y,z); return [q[0],q[1]+OY,q[2]]; };
+    const pr0=v.p3(), OY=-1.9, pr=(x,y,z)=>{ const q=pr0(x,y,z); return [q[0],q[1]+OY,q[2]]; };
     const T=4.4, R=4.0, b=p.beta, g=this.g(p), u=this.uLab(p), t=Math.min(s.t,T), E=this.events(p);
-    const линия=(pts,col,w,alpha,dash)=>{ ctx.strokeStyle=col; ctx.lineWidth=v.lw(w); ctx.globalAlpha=alpha==null?1:alpha;
+    const lineSeg=(pts,col,w,alpha,dash)=>{ ctx.strokeStyle=col; ctx.lineWidth=v.lw(w); ctx.globalAlpha=alpha==null?1:alpha;
       ctx.setLineDash(dash?[v.lw(5),v.lw(4)]:EMPTY_DASH); ctx.beginPath();
-      pts.forEach((q,i)=>{ const e=пр(q[0],q[1],q[2]); i?ctx.lineTo(e[0],e[1]):ctx.moveTo(e[0],e[1]); }); ctx.stroke();
+      pts.forEach((q,i)=>{ const e=pr(q[0],q[1],q[2]); i?ctx.lineTo(e[0],e[1]):ctx.moveTo(e[0],e[1]); }); ctx.stroke();
       ctx.setLineDash(EMPTY_DASH); ctx.globalAlpha=1; };
-    const грань=(pts,col,alpha)=>{ ctx.fillStyle=col; ctx.globalAlpha=alpha; ctx.beginPath();
-      pts.forEach((q,i)=>{ const e=пр(q[0],q[1],q[2]); i?ctx.lineTo(e[0],e[1]):ctx.moveTo(e[0],e[1]); }); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1; };
-    const точка=(x,y,z,r,col,пусто)=>{ const e=пр(x,y,z); ctx.beginPath(); ctx.arc(e[0],e[1],v.lw(r),0,7);
-      if(пусто){ ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.6); ctx.stroke(); } else { ctx.fillStyle=col; ctx.fill(); } return e; };
-    const круг=(r,z)=>{ const pts=[]; for(let i=0;i<=64;i++){ const a=i/64*2*Math.PI; pts.push([r*Math.cos(a),r*Math.sin(a),z]); } return pts; };
+    const face=(pts,col,alpha)=>{ ctx.fillStyle=col; ctx.globalAlpha=alpha; ctx.beginPath();
+      pts.forEach((q,i)=>{ const e=pr(q[0],q[1],q[2]); i?ctx.lineTo(e[0],e[1]):ctx.moveTo(e[0],e[1]); }); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1; };
+    const point=(x,y,z,r,col,empty)=>{ const e=pr(x,y,z); ctx.beginPath(); ctx.arc(e[0],e[1],v.lw(r),0,7);
+      if(empty){ ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.6); ctx.stroke(); } else { ctx.fillStyle=col; ctx.fill(); } return e; };
+    const circleOf=(r,z)=>{ const pts=[]; for(let i=0;i<=64;i++){ const a=i/64*2*Math.PI; pts.push([r*Math.cos(a),r*Math.sin(a),z]); } return pts; };
     // пол: плоскость пространства в момент 0 и сетка
-    грань([[-R,-R,0],[R,-R,0],[R,R,0],[-R,R,0]],ink3,.05);
-    for(let k=-3;k<=3;k++){ линия([[k,-R,0],[k,R,0]],ink3,1,.18); линия([[-R,k,0],[R,k,0]],ink3,1,.18); }
+    face([[-R,-R,0],[R,-R,0],[R,R,0],[-R,R,0]],ink3,.05);
+    for(let k=-3;k<=3;k++){ lineSeg([[k,-R,0],[k,R,0]],ink3,1,.18); lineSeg([[-R,k,0],[R,k,0]],ink3,1,.18); }
     // световой конус: прошлое бледно, будущее ярче
     if(p.cone){
-      for(const [z0,зн,al] of [[0,-1,.25],[0,1,.6]]){
-        for(let i=0;i<12;i++){ const a=i/12*2*Math.PI, L=зн>0?T:1.6; линия([[0,0,0],[L*Math.cos(a),L*Math.sin(a),зн*L]],meas,1,al*0.4); }
-        for(const h of зн>0?[1,2,3,4]:[0.8,1.6]) линия(круг(h,зн*h),meas,1.1,al*0.8);
+      for(const [z0,sign,al] of [[0,-1,.25],[0,1,.6]]){
+        for(let i=0;i<12;i++){ const a=i/12*2*Math.PI, L=sign>0?T:1.6; lineSeg([[0,0,0],[L*Math.cos(a),L*Math.sin(a),sign*L]],meas,1,al*0.4); }
+        for(const h of sign>0?[1,2,3,4]:[0.8,1.6]) lineSeg(circleOf(h,sign*h),meas,1.1,al*0.8);
       }
-      грань(круг(T,T),meas,.05);
+      face(circleOf(T,T),meas,.05);
     }
     // оси
-    линия([[-R,0,0],[R,0,0]],ink,1.4); линия([[0,-R,0],[0,R,0]],ink,1.4); линия([[0,0,-2],[0,0,T+0.4]],ink,1.4);
-    { const a=пр(R+0.15,0,0), bq=пр(0,R+0.15,0), c=пр(0,0,T+0.55);
+    lineSeg([[-R,0,0],[R,0,0]],ink,1.4); lineSeg([[0,-R,0],[0,R,0]],ink,1.4); lineSeg([[0,0,-2],[0,0,T+0.4]],ink,1.4);
+    { const a=pr(R+0.15,0,0), bq=pr(0,R+0.15,0), c=pr(0,0,T+0.55);
       v.text(ctx,'x',a[0],a[1],ink3,10,'center',true); v.text(ctx,'y',bq[0],bq[1],ink3,10,'center',true); v.text(ctx,'ct',c[0],c[1],ink3,10,'center',true); }
     // «сейчас» Земли: горизонтальная плоскость, на ней — круг света радиусом ct
-    грань([[-R,-R,t],[R,-R,t],[R,R,t],[-R,R,t]],ink,.06);
-    линия([[-R,-R,t],[R,-R,t],[R,R,t],[-R,R,t],[-R,-R,t]],ink,1,.35,true);
-    if(p.cone && t>0.02) линия(круг(Math.min(t,R),t),meas,2.2,.9);
+    face([[-R,-R,t],[R,-R,t],[R,R,t],[-R,R,t]],ink,.06);
+    lineSeg([[-R,-R,t],[R,-R,t],[R,R,t],[-R,R,t],[-R,-R,t]],ink,1,.35,true);
+    if(p.cone && t>0.02) lineSeg(circleOf(Math.min(t,R),t),meas,2.2,.9);
     // «сейчас» ракеты: наклонная плоскость ct = τ/γ… через ракету, t′ = t/γ
     if(Math.abs(b)>1e-6){
       /* t′ = γ(t − βx) = τ ⇒ ct = τ/γ + βx: плоскость наклонена вдоль x */
       const τ=t/g, Z=x=>τ/g+b*x;
-      грань([[-R,-R,Z(-R)],[R,-R,Z(R)],[R,R,Z(R)],[-R,R,Z(-R)]],acc,.08);
-      линия([[-R,0,Z(-R)],[R,0,Z(R)]],acc,1.6,.8,true);
+      face([[-R,-R,Z(-R)],[R,-R,Z(R)],[R,R,Z(R)],[-R,R,Z(-R)]],acc,.08);
+      lineSeg([[-R,0,Z(-R)],[R,0,Z(R)]],acc,1.6,.8,true);
     }
     // мировые линии: Земля, ракета, снаряд (вдоль x), Галилей
-    const wl=(uu,col,w,до,dash,al)=>линия([[0,0,0],[uu*до,0,до]],col,w,al,dash);
+    const wl=(uu,col,w,to,dash,al)=>lineSeg([[0,0,0],[uu*to,0,to]],col,w,al,dash);
     wl(0,ink,2,T,false,.3); wl(b,acc,2.4,T,false,.3); wl(u,ok,2.2,T,false,.3);
     if(p.galileo) wl(b+p.u,dang,1.6,T,true,.5);
     wl(0,ink,2.6,t); wl(b,acc,3,t); wl(u,ok,2.8,t);
     // события A и B
-    if(p.simul) for(const [q,n] of [[E.A,'A'],[E.B,'B']]) if(q[1]<=T+0.5){ const e=точка(q[0],0,q[1],5.5,sec,t<q[1]); v.text(ctx,n,e[0]+0.25,e[1]+0.1,sec,11,'left',true); }
+    if(p.simul) for(const [q,n] of [[E.A,'A'],[E.B,'B']]) if(q[1]<=T+0.5){ const e=point(q[0],0,q[1],5.5,sec,t<q[1]); v.text(ctx,n,e[0]+0.25,e[1]+0.1,sec,11,'left',true); }
     // тела сейчас
-    const e0=точка(0,0,t,4.5,ink), e1=точка(b*t,0,t,5.5,acc), e2=точка(u*t,0,t,5,ok);
+    const e0=point(0,0,t,4.5,ink), e1=point(b*t,0,t,5.5,acc), e2=point(u*t,0,t,5,ok);
     v.text(ctx,'Земля',e0[0]-0.2,e0[1]+0.3,ink,10,'right',true);
     v.text(ctx,'ракета',e1[0]+0.2,e1[1]+0.3,acc,10,'left',true);
     v.text(ctx,'снаряд',e2[0]+0.2,e2[1]-0.3,ok,10,'left',true);
@@ -306,8 +306,8 @@ minkowski:{
           ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line'), sec=v.c('--second');
     const X0=-4, X1=4, T=5.6, b=p.beta, g=this.g(p), u=this.uLab(p), uG=b+p.u;
     const t=s.t, E=this.events(p);
-    const dot=(x,y,r,c,пусто)=>{ ctx.beginPath(); ctx.arc(x,y,v.lw(r),0,7);
-      if(пусто){ ctx.strokeStyle=c; ctx.lineWidth=v.lw(1.6); ctx.stroke(); } else { ctx.fillStyle=c; ctx.fill(); } };
+    const dot=(x,y,r,c,empty)=>{ ctx.beginPath(); ctx.arc(x,y,v.lw(r),0,7);
+      if(empty){ ctx.strokeStyle=c; ctx.lineWidth=v.lw(1.6); ctx.stroke(); } else { ctx.fillStyle=c; ctx.fill(); } };
 
     /* ---------- диаграмма ---------- */
     ctx.save(); ctx.beginPath(); ctx.rect(X0,-0.25,X1-X0,T+0.25); ctx.clip();
@@ -332,8 +332,8 @@ minkowski:{
       ctx.beginPath(); ctx.moveTo(-T,T); ctx.lineTo(0,0); ctx.lineTo(T,T); ctx.stroke();
     }
     // мировые линии: Земля (ось ct), ракета (ось ct′), снаряд, Галилей
-    const wl=(uu,col,w,dash,до)=>{ ctx.strokeStyle=col; ctx.lineWidth=v.lw(w); ctx.setLineDash(dash?[v.lw(6),v.lw(4)]:EMPTY_DASH);
-      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(uu*до,до); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); };
+    const wl=(uu,col,w,dash,to)=>{ ctx.strokeStyle=col; ctx.lineWidth=v.lw(w); ctx.setLineDash(dash?[v.lw(6),v.lw(4)]:EMPTY_DASH);
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(uu*to,to); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); };
     ctx.globalAlpha=.35; wl(0,ink,2,false,T); wl(b,acc,2.4,false,T); wl(u,ok,2.2,false,T);
     if(p.galileo) wl(uG,dang,1.6,true,T);
     ctx.globalAlpha=1;
@@ -383,10 +383,10 @@ minkowski:{
     if(p.simul) for(const [q,n] of [[E.A,'A'],[E.B,'B']])
       if(Math.abs(t-q[1])<0.12 && inX(q[0])){ dot(q[0],yS,9,sec,true); v.label(ctx,`вспышка ${n}`,q[0],yS,-24,-30,sec); }
     // у каждого тела своя строка подписи — точки часто стоят рядом
-    const тела=[[0,ink,'Земля',4,16],[b*t,acc,'ракета',5.5,-16],[u*t,ok,'снаряд',4.5,-30]];
-    if(p.galileo) тела.push([uG*t,dang,'Галилей',4,30]);
-    for(const [x,c,имя,r,dy] of тела){ if(!inX(x)) continue; dot(x,yS,r,c,имя==='Галилей');
-      v.label(ctx,имя,x,yS,-16,dy,c); }
+    const bodies=[[0,ink,'Земля',4,16],[b*t,acc,'ракета',5.5,-16],[u*t,ok,'снаряд',4.5,-30]];
+    if(p.galileo) bodies.push([uG*t,dang,'Галилей',4,30]);
+    for(const [x,c,name_,r,dy] of bodies){ if(!inX(x)) continue; dot(x,yS,r,c,name_==='Галилей');
+      v.label(ctx,name_,x,yS,-16,dy,c); }
     if(p.cone && inX(t)) v.label(ctx,'свет',t,yS,-10,16,meas);
   }
 },

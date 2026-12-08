@@ -222,14 +222,14 @@ function checkKey(ks) {
   try {
     run('keytool', ['-list', '-keystore', ks, '-storepass', KEY.pass, '-alias', KEY.alias]);
   } catch (_) {
-    let есть = '';
+    let exists = '';
     try {
-      есть = run('keytool', ['-list', '-keystore', ks, '-storepass', KEY.pass])
+      exists = run('keytool', ['-list', '-keystore', ks, '-storepass', KEY.pass])
         .split('\n').filter(l => l.includes('PrivateKeyEntry'))
         .map(l => l.split(',')[0].trim()).join(', ');
     } catch (_) {}
     throw new Error(`в хранилище нет ключа с псевдонимом «${KEY.alias}» ` +
-      `(PHYSIM_KEYSTORE_ALIAS).` + (есть ? ` Есть: ${есть}.` : ''));
+      `(PHYSIM_KEYSTORE_ALIAS).` + (exists ? ` Есть: ${exists}.` : ''));
   }
   step(`хранилище открыто, псевдоним «${KEY.alias}» на месте`);
 }
@@ -316,11 +316,11 @@ function assemble(baseApk, dex) {
      объявить включённой и всё равно получить пакет без неё. */
   step('проверка подписи');
   const v = run(findTool('apksigner'), ['verify', '--verbose', apk]);
-  const схемы = ['v1', 'v2', 'v3'].filter(s =>
+  const schemas = ['v1', 'v2', 'v3'].filter(s =>
     new RegExp(`Verified using ${s} scheme[^:]*:\\s*true`).test(v));
-  if (схемы.length < 3)
-    throw new Error(`подпись неполная, подтвердились только: ${схемы.join(', ') || 'ничего'}`);
-  step(`подписи на месте: ${схемы.join(' + ')}`);
+  if (schemas.length < 3)
+    throw new Error(`подпись неполная, подтвердились только: ${schemas.join(', ') || 'ничего'}`);
+  step(`подписи на месте: ${schemas.join(' + ')}`);
   run(findTool('zipalign'), ['-c', '4', apk]);   // упадёт, если выравнивание сбилось
   return apk;
 }

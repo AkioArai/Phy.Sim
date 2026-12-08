@@ -8,7 +8,7 @@
    Как добавлять: в ВУЗ[id темы] — массив блоков {h:'заголовок', html:'текст'}.
    Формулы — как везде в курсе: $…$ и $$…$$, обратная косая — удвоенная,
    вместо «<» внутри формул — \\lt. Тема без блоков переключателя не показывает. */
-const ВУЗ={
+const UNI={
   'mech.1d':[
     {h:'Кинематика через радиус-вектор',html:`
       <p>Положение точки задаётся радиус-вектором $\\vec r(t)=x(t)\\,\\vec i+y(t)\\,\\vec j+z(t)\\,\\vec k$. Скорость и ускорение —
@@ -421,15 +421,15 @@ const ВУЗ={
     {h:'Асимптотическая свобода',html:`
       <p>Константа сильного взаимодействия «бежит» с переданным импульсом: $\\alpha_s(Q^2)=\\frac{12\\pi}{(33-2n_f)\\ln(Q^2/\\Lambda^2)}$, $\\Lambda\\approx0{,}2$ ГэВ. На малых расстояниях кварки почти свободны (Гросс, Вильчек, Политцер, Нобелевская премия 2004), на больших связь растёт — конфайнмент. Знак коэффициента $33-2n_f$ обязан самодействию глюонов — у фотонов его нет, и в КЭД заряд, наоборот, растёт на малых расстояниях.</p>`}]
 };
-function естьВуз(t){ return !!(t&&ВУЗ[t.id]&&ВУЗ[t.id].length); }
-function уровеньВуз(){ return typeof prefGet==='function'&&prefGet('level')==='uni'; }
-function вузHTML(t){
-  if(!естьВуз(t)||!уровеньВуз()) return '';
-  return `<section class="uni"><h2 class="sect">Вузовский уровень</h2>${ВУЗ[t.id].map(b=>
+function hasUni(t){ return !!(t&&UNI[t.id]&&UNI[t.id].length); }
+function uniLevel(){ return typeof prefGet==='function'&&prefGet('level')==='uni'; }
+function uniHTML(t){
+  if(!hasUni(t)||!uniLevel()) return '';
+  return `<section class="uni"><h2 class="sect">Вузовский уровень</h2>${UNI[t.id].map(b=>
     `<div class="uni-b"><h3>${b.h}</h3>${b.html}</div>`).join('')}</section>`;
 }
 /* Переключатель в шапке темы: виден только у тем, где есть вузовский раздел. */
-function переключательУровня(t){
+function levelSwitch(t){
   const ch=document.querySelector('#content .chead'); if(!ch) return;
   let el=document.getElementById('t-lvl');
   if(!el){ el=document.createElement('div'); el.id='t-lvl'; el.className='t-lvl'; el.setAttribute('role','group'); el.setAttribute('aria-label','Уровень изложения');
@@ -438,10 +438,10 @@ function переключательУровня(t){
     el.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       if(!S.settings) S.settings={};
       try{ prefSet('level',b.dataset.l); }catch(_){ S.settings.level=b.dataset.l; }
-      переключательУровня(S.topic); renderPane();
+      levelSwitch(S.topic); renderPane();
       if(b.dataset.l==='uni'){ const u=document.querySelector('#pane .uni'); if(u) try{ u.scrollIntoView({block:'start',behavior:'smooth'}); }catch(_){} }
     }); }
-  el.classList.toggle('hidden',!естьВуз(t));
-  const ур=уровеньВуз()?'uni':'school';
-  el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.l===ур));
+  el.classList.toggle('hidden',!hasUni(t));
+  const lvl=uniLevel()?'uni':'school';
+  el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.l===lvl));
 }

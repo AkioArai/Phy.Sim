@@ -12,7 +12,7 @@
    Написаны настоящими функциями, а не строками: синтаксис проверяется сразу,
    и тесты прогоняют их через песочницу, как любой код от ИИ. На странице
    они не вызываются — в Мастерскую уходит текст их тела. */
-function примерМаятник(){
+function samplePendulum(){
   simulation({
     title: 'Маятник с затуханием',
     description: 'Математический маятник: точечный груз на невесомой нити. Уравнение θ″ = −(g/L)·sin θ − b·θ′ решается численно, поэтому большие углы честные; период малых колебаний T = 2π√(L/g).',
@@ -70,7 +70,7 @@ function примерМаятник(){
     },
   });
 }
-function примерИстечение(){
+function sampleOutflow(){
   // Сосуд с отверстием в боковой стенке: закон Торричелли v = μ√(2gh)
   const Y0 = 0.4;                           // дно сосуда стоит на подставке высотой 0,4 м
 
@@ -140,7 +140,7 @@ function примерИстечение(){
     },
   });
 }
-function примерБрусок(){
+function sampleBlock(){
   simulation({
     title: 'Брусок на наклонной плоскости',
     description: 'Брусок на плоскости с углом α и трением μ. Если tg α > μ, он скользит с ускорением a = g(sin α − μ cos α); иначе покоится, и трение покоя равно mg sin α.',
@@ -207,33 +207,33 @@ function примерБрусок(){
     },
   });
 }
-function текстПримера(f){
-  const s=f.toString(), тело=s.slice(s.indexOf('{')+1,s.lastIndexOf('}')).replace(/^\n+|\s+$/g,'');
-  const отступ=Math.min(...тело.split('\n').filter(l=>l.trim()).map(l=>l.match(/^ */)[0].length));
-  return тело.split('\n').map(l=>l.slice(отступ)).join('\n');
+function sampleText(f){
+  const s=f.toString(), body_=s.slice(s.indexOf('{')+1,s.lastIndexOf('}')).replace(/^\n+|\s+$/g,'');
+  const indent=Math.min(...body_.split('\n').filter(l=>l.trim()).map(l=>l.match(/^ */)[0].length));
+  return body_.split('\n').map(l=>l.slice(indent)).join('\n');
 }
-const ПРИМЕРЫ_МАСТЕРСКОЙ=[
-  {id:'ex-pendulum',title:'Маятник с затуханием',f:примерМаятник,что:'ручка у шара, график угла, условное поле'},
-  {id:'ex-vessel',title:'Истечение из сосуда',f:примерИстечение,что:'жидкость и струя, две ручки, зонд давления'},
-  {id:'ex-incline',title:'Брусок на наклонной плоскости',f:примерБрусок,что:'поворот фигуры, силы, событие-остановка'}
+const WORKSHOP_EXAMPLES=[
+  {id:'ex-pendulum',title:'Маятник с затуханием',f:samplePendulum,whatIs:'ручка у шара, график угла, условное поле'},
+  {id:'ex-vessel',title:'Истечение из сосуда',f:sampleOutflow,whatIs:'жидкость и струя, две ручки, зонд давления'},
+  {id:'ex-incline',title:'Брусок на наклонной плоскости',f:sampleBlock,whatIs:'поворот фигуры, силы, событие-остановка'}
 ];
 
 /* ---------- Инструкция для ИИ ---------- */
 /* опц: уровень — 'school' | 'uni'; коротко — один пример вместо трёх
    (для ИИ с маленьким окном: бесплатные тарифы, локальные модели) */
-const УРОВНИ_МАСТ={
+const WORKSHOP_LEVELS={
   school:`Уровень — школьный курс (9–11 класс). Формулы — школьные: равноускоренное движение, законы Ньютона, сохранение энергии и импульса, газовые законы, закон Ома. Подписи и показания — простыми словами («скорость», «высота»), без производных и векторных обозначений в тексте. Параметров немного (3–6), каждый понятен без объяснений.`,
   uni:`Уровень — вузовский курс общей физики (как у Иродова, Савельева). Можно дифференциальные уравнения, интегрирование численно, векторные величины, фазовые портреты, точные и приближённые решения рядом для сравнения. В показаниях — величины, которые проверяют теорию (сохраняющиеся энергия, импульс, момент; период по формуле и измеренный). В description — уравнения модели.`};
-function инструкцияДляИИ(запрос,опц){
-  опц=опц||{};
-  const примеры=опц.коротко?ПРИМЕРЫ_МАСТЕРСКОЙ.slice(0,1):ПРИМЕРЫ_МАСТЕРСКОЙ;
-  const пр=примеры.map((x,i)=>`### Пример ${i+1}. ${x.title} (${x.что})\n\n\`\`\`js\n${текстПримера(x.f)}\n\`\`\``).join('\n\n');
-  const задача=(запрос||'').trim();
-  return `# Задание: симуляция для приложения Phy.Sim (формат ${ФОРМАТ_САМОДЕЛЬНЫХ})
+function promptForAI(requestOf,opts){
+  opts=opts||{};
+  const samplesList=opts.shortly?WORKSHOP_EXAMPLES.slice(0,1):WORKSHOP_EXAMPLES;
+  const pr=samplesList.map((x,i)=>`### Пример ${i+1}. ${x.title} (${x.whatIs})\n\n\`\`\`js\n${sampleText(x.f)}\n\`\`\``).join('\n\n');
+  const problem=(requestOf||'').trim();
+  return `# Задание: симуляция для приложения Phy.Sim (формат ${HOMEMADE_FORMAT})
 
 Ты пишешь код интерактивной физической симуляции для учебного приложения Phy.Sim. Человек вставит твой код в «Мастерскую» приложения и запустит. Код выполняется в изолированной песочнице: нет страницы, DOM, canvas, сети, таймеров и хранилища. Панель параметров, показания, графики, управление временем, масштаб и инструменты приложение делает само — от тебя нужна только модель по описанному ниже формату.
-${задача?`
-Коротко, что попросили (полностью — в конце): ${задача.split('\n')[0].slice(0,200)}
+${problem?`
+Коротко, что попросили (полностью — в конце): ${problem.split('\n')[0].slice(0,200)}
 `:''}
 ## Как действовать
 
@@ -242,9 +242,9 @@ ${задача?`
 3. Подбери \`view\` так, чтобы движение помещалось при любых параметрах и во всех presets: обычно это функция от p.
 4. Напиши код и пройди список «Перед ответом проверь себя» в конце.
 
-## ${опц.уровень==='uni'?'Уровень: вуз':'Уровень: школа'}
+## ${opts.уровень==='uni'?'Уровень: вуз':'Уровень: школа'}
 
-${УРОВНИ_МАСТ[опц.уровень==='uni'?'uni':'school']}
+${WORKSHOP_LEVELS[opts.уровень==='uni'?'uni':'school']}
 
 ## Что прислать в ответ
 
@@ -379,60 +379,60 @@ ink, ink2, ink3 — чернила: основное, вторичное, бле
 5. Рисунок строгий: имена цветов из палитры, ничего лишнего.
 6. Есть \`description\` и 2–4 \`presets\`; при переключении каждого набора картинка помещается во \`view\`.
 
-## ${опц.коротко?'Пример':'Примеры'}
+## ${opts.shortly?'Пример':'Примеры'}
 
-${пр}
+${pr}
 
 ## Что нужно сделать
 
-${задача||'(опишите здесь, какую симуляцию сделать: явление, что менять, что показывать)'}
+${problem||'(опишите здесь, какую симуляцию сделать: явление, что менять, что показывать)'}
 `;
 }
 
 /* ---------- Хранилище ---------- */
-const МАСТ={вкладка:'list', текущая:null, отчёты:{}, поток:{}};
-function мастСписок(){ const l=LS.get('workshop',[]); return Array.isArray(l)?l.filter(x=>x&&x.id):[]; }
-function мастЗаписать(список){ LS.set('workshop',список); }
-function мастНайти(id){ return мастСписок().find(x=>x.id===id)||null; }
-function мастОбновить(id,изм){
-  const л=мастСписок(), i=л.findIndex(x=>x.id===id); if(i<0) return null;
-  л[i]=Object.assign({},л[i],изм,{updated:Date.now()}); мастЗаписать(л); return л[i];
+const WS={вкладка:'list', currentOf:null, reports:{}, поток:{}};
+function wsList(){ const l=LS.get('workshop',[]); return Array.isArray(l)?l.filter(x=>x&&x.id):[]; }
+function wsSave(listOf){ LS.set('workshop',listOf); }
+function wsFind(id){ return wsList().find(x=>x.id===id)||null; }
+function wsRefresh(id,measOf){
+  const l=wsList(), i=l.findIndex(x=>x.id===id); if(i<0) return null;
+  l[i]=Object.assign({},l[i],measOf,{updated:Date.now()}); wsSave(l); return l[i];
 }
-function мастНовая(поля){
-  const з=Object.assign({id:'u'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),title:'Новая симуляция',request:'',code:'',
-    format:ФОРМАТ_САМОДЕЛЬНЫХ,created:Date.now(),updated:Date.now(),check:null},поля||{});
-  const л=мастСписок(); л.unshift(з); мастЗаписать(л); return з;
+function wsNew(fields){
+  const z=Object.assign({id:'u'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),title:'Новая симуляция',request:'',code:'',
+    format:HOMEMADE_FORMAT,created:Date.now(),updated:Date.now(),check:null},fields||{});
+  const l=wsList(); l.unshift(z); wsSave(l); return z;
 }
-function мастЗаголовок(код){
-  const m=/title\s*:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(очиститьКодИИ(код)||''); return m?m[2].slice(0,90):null;
+function wsTitle(code){
+  const m=/title\s*:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(cleanAICode(code)||''); return m?m[2].slice(0,90):null;
 }
 
 /* ---------- Отчёт проверки ---------- */
-function мастОшибкаСтрокой(e){
+function wsErrorLine(e){
   return `${e.где?e.где:'код'}${e.line?', строка '+e.line:''}: ${e.msg}${e.набор?` (параметры: ${e.набор})`:''}`;
 }
-function мастОтчётДляИИ(запись,отчёт,замечание,сКодом){
-  const код=очиститьКодИИ(запись.code), строки=код.split('\n');
-  const кусок=L=>{ if(!L) return ''; const a=Math.max(1,L-2), b=Math.min(строки.length,L+2), out=[];
-    for(let i=a;i<=b;i++) out.push(`${i===L?'>':' '} ${String(i).padStart(3)} | ${строки[i-1]}`); return '\n```\n'+out.join('\n')+'\n```'; };
-  const ош=(отчёт.ошибки||[]), пр=(отчёт.предупреждения||[]);
-  let т=`Симуляция для Phy.Sim${отчёт.мета?` «${отчёт.мета.title}»`:''} не прошла автоматическую проверку. Исправь код по инструкции формата ${ФОРМАТ_САМОДЕЛЬНЫХ} и пришли его целиком одним блоком \`\`\`js.\n`;
-  if(!ош.length&&!пр.length) т=`Симуляция для Phy.Sim${отчёт.мета?` «${отчёт.мета.title}»`:''} проходит проверку. Доработай её, как описано ниже, и пришли код целиком одним блоком \`\`\`js.\n`;
-  if(ош.length) т+=`\nОшибки (${ош.length}):\n`+ош.map((e,i)=>`${i+1}. ${мастОшибкаСтрокой(e)}${e.params?`\n   значения: ${JSON.stringify(e.params)}`:''}${кусок(e.line)}`).join('\n');
-  if(пр.length) т+=`\n\nПредупреждения (${пр.length}):\n`+пр.map((e,i)=>`${i+1}. ${мастОшибкаСтрокой(e)}`).join('\n');
-  const сов=отчёт.советы||(отчёт.мета&&отчёт.мета.советы)||[];
-  if(сов.length) т+=`\n\nСоветы (${сов.length}):\n`+сов.map((e,i)=>`${i+1}. ${мастОшибкаСтрокой(e)}`).join('\n');
-  if(замечание&&замечание.trim()) т+=`\n\nЗамечания от меня:\n${замечание.trim()}`;
-  if(сКодом) т+=`\n\nТекущий код:\n\`\`\`js\n${код}\n\`\`\``;
-  return т;
+function wsReportForAI(entry,report,remark,withCode){
+  const code2=cleanAICode(entry.code), linesOf=code2.split('\n');
+  const chunk=L=>{ if(!L) return ''; const a=Math.max(1,L-2), b=Math.min(linesOf.length,L+2), out=[];
+    for(let i=a;i<=b;i++) out.push(`${i===L?'>':' '} ${String(i).padStart(3)} | ${linesOf[i-1]}`); return '\n```\n'+out.join('\n')+'\n```'; };
+  const err=(report.errors||[]), pr=(report.warnings||[]);
+  let t=`Симуляция для Phy.Sim${report.metaOf?` «${report.metaOf.title}»`:''} не прошла автоматическую проверку. Исправь код по инструкции формата ${HOMEMADE_FORMAT} и пришли его целиком одним блоком \`\`\`js.\n`;
+  if(!err.length&&!pr.length) t=`Симуляция для Phy.Sim${report.metaOf?` «${report.metaOf.title}»`:''} проходит проверку. Доработай её, как описано ниже, и пришли код целиком одним блоком \`\`\`js.\n`;
+  if(err.length) t+=`\nОшибки (${err.length}):\n`+err.map((e,i)=>`${i+1}. ${wsErrorLine(e)}${e.params?`\n   значения: ${JSON.stringify(e.params)}`:''}${chunk(e.line)}`).join('\n');
+  if(pr.length) t+=`\n\nПредупреждения (${pr.length}):\n`+pr.map((e,i)=>`${i+1}. ${wsErrorLine(e)}`).join('\n');
+  const match=report.advices||(report.metaOf&&report.metaOf.advices)||[];
+  if(match.length) t+=`\n\nСоветы (${match.length}):\n`+match.map((e,i)=>`${i+1}. ${wsErrorLine(e)}`).join('\n');
+  if(remark&&remark.trim()) t+=`\n\nЗамечания от меня:\n${remark.trim()}`;
+  if(withCode) t+=`\n\nТекущий код:\n\`\`\`js\n${code2}\n\`\`\``;
+  return t;
 }
 
 /* ---------- Подсказки к описанию ----------
    Хорошее описание — половина успеха: ИИ угадывает меньше. Кнопки «структуры»
    дописывают заготовки строк, «идеи» — готовые описания, с которых легко начать. */
-const СТРУКТУРА_ЗАПРОСА=[['Явление','Явление: '],['Менять','Менять (параметры): '],['Показывать','Показывать на рисунке: '],
+const REQUEST_STRUCTURE=[['Явление','Явление: '],['Менять','Менять (параметры): '],['Показывать','Показывать на рисунке: '],
   ['Показания','Показания (числа): '],['Графики','Графики по времени: '],['Ручки','Ручки (тянуть мышью): '],['Задача','Проверить на задаче: ']];
-const ИДЕИ_МАСТ=[
+const WORKSHOP_IDEAS=[
   ['Бросок с сопротивлением','Тело бросают под углом к горизонту с учётом сопротивления воздуха F = −kv. Менять: скорость, угол, массу, k. Показывать траекторию с сопротивлением и без, дальность и высоту; графики vx(t) и vy(t). Ручка — вектор начальной скорости.'],
   ['Маятник Фуко','Маятник Фуко на широте φ: плоскость качаний поворачивается. Вид сверху: след груза-розетка. Менять: широту, длину, начальную амплитуду, ускорение времени. Показания: период поворота плоскости 24 ч / sin φ и измеренный угол поворота.'],
   ['LC-контур','Колебательный LC-контур с сопротивлением R. Схема, заряд на конденсаторе и ток в катушке; энергия перетекает между полями. Менять L, C, R. Графики q(t), I(t) и энергий. Показания: период по Томсону и измеренный.'],
@@ -443,59 +443,59 @@ const ИДЕИ_МАСТ=[
   ['Цикл Карно','Цикл Карно для идеального газа: цилиндр с поршнем и pV-диаграмма. Менять температуры нагревателя и холодильника, объёмы. Показания: работа за цикл, КПД измеренный и 1 − T₂/T₁.']];
 
 /* ---------- Окно Мастерской ---------- */
-const ВКЛАДКИ_МАСТ=[['list','Мои симуляции'],['edit','Редактор'],['guide','Инструкция для ИИ']];
-const ЗНАЧОК_МАСТ='<svg viewBox="0 0 24 24"><path d="M14.5 5.5l4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M13 7l4 4"/></svg>';
-function собратьМастерскую(){
+const WORKSHOP_TABS=[['list','Мои симуляции'],['edit','Редактор'],['guide','Инструкция для ИИ']];
+const WORKSHOP_ICON='<svg viewBox="0 0 24 24"><path d="M14.5 5.5l4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M13 7l4 4"/></svg>';
+function buildWorkshop(){
   let p=document.getElementById('workshop'); if(p) return p;
   p=document.createElement('div'); p.id='workshop'; p.className='path wk hidden';
   p.setAttribute('role','dialog'); p.setAttribute('aria-label','Мастерская');
   p.innerHTML=`<div class="path-box">
     <div class="path-h">
-      <div class="path-title">${ЗНАЧОК_МАСТ}Мастерская</div>
-      <div class="path-tabs" role="tablist">${ВКЛАДКИ_МАСТ.map(([id,имя])=>`<button role="tab" data-wt="${id}">${имя}</button>`).join('')}<i class="path-ink"></i></div>
+      <div class="path-title">${WORKSHOP_ICON}Мастерская</div>
+      <div class="path-tabs" role="tablist">${WORKSHOP_TABS.map(([id,name_])=>`<button role="tab" data-wt="${id}">${name_}</button>`).join('')}<i class="path-ink"></i></div>
       <button class="iconbtn path-x" title="Закрыть (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="path-body wk-body" id="wk-body"></div></div>`;
   document.body.append(p);
-  p.querySelector('.path-x').onclick=закрытьМастерскую;
-  p.addEventListener('pointerdown',e=>{ if(e.target===p) закрытьМастерскую(); });
-  p.querySelectorAll('[data-wt]').forEach(b=>b.onclick=()=>вкладкаМастерской(b.dataset.wt));
-  p.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); закрытьМастерскую(); } e.stopPropagation(); });
+  p.querySelector('.path-x').onclick=closeWorkshop;
+  p.addEventListener('pointerdown',e=>{ if(e.target===p) closeWorkshop(); });
+  p.querySelectorAll('[data-wt]').forEach(b=>b.onclick=()=>workshopTab(b.dataset.wt));
+  p.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); closeWorkshop(); } e.stopPropagation(); });
   return p;
 }
-function открытьМастерскую(вкладка,id){
-  const p=собратьМастерскую();
-  if(id) МАСТ.текущая=id;
-  if(typeof скрытьТостСцены==='function') скрытьТостСцены();
+function openWorkshop(tab,id){
+  const p=buildWorkshop();
+  if(id) WS.currentOf=id;
+  if(typeof hideSceneToast==='function') hideSceneToast();
   p.classList.remove('hidden'); document.documentElement.classList.add('wk-on');
-  if(typeof закрытьПуть==='function'&&typeof путьОткрыт==='function'&&путьОткрыт()) закрытьПуть();
-  вкладкаМастерской(вкладка||МАСТ.вкладка);
+  if(typeof closePathPanel==='function'&&typeof pathOpen==='function'&&pathOpen()) closePathPanel();
+  workshopTab(tab||WS.вкладка);
 }
-function закрытьМастерскую(){
+function closeWorkshop(){
   const p=document.getElementById('workshop'); if(!p) return;
   p.classList.add('hidden'); document.documentElement.classList.remove('wk-on');
 }
-const мастерскаяОткрыта=()=>{ const p=document.getElementById('workshop'); return !!p&&!p.classList.contains('hidden'); };
-function вкладкаМастерской(id){
-  if(id==='edit'&&!(МАСТ.текущая&&мастНайти(МАСТ.текущая))) id='list';
-  МАСТ.вкладка=id;
-  const p=собратьМастерскую(), body=p.querySelector('#wk-body');
+const workshopOpen=()=>{ const p=document.getElementById('workshop'); return !!p&&!p.classList.contains('hidden'); };
+function workshopTab(id){
+  if(id==='edit'&&!(WS.currentOf&&wsFind(WS.currentOf))) id='list';
+  WS.вкладка=id;
+  const p=buildWorkshop(), body=p.querySelector('#wk-body');
   p.querySelectorAll('[data-wt]').forEach(b=>{ const on=b.dataset.wt===id; b.classList.toggle('on',on); b.setAttribute('aria-selected',on?'true':'false');
-    if(b.dataset.wt==='edit') b.classList.toggle('hidden',!(МАСТ.текущая&&мастНайти(МАСТ.текущая))); });
+    if(b.dataset.wt==='edit') b.classList.toggle('hidden',!(WS.currentOf&&wsFind(WS.currentOf))); });
   const on=p.querySelector('[data-wt].on'), ink=p.querySelector('.path-ink');
   if(on&&ink){ ink.style.width=on.offsetWidth+'px'; ink.style.transform=`translateX(${on.offsetLeft}px)`; }
   body.scrollTop=0; body.innerHTML='';
-  ({list:рисоватьСписокМаст,edit:рисоватьРедакторМаст,guide:рисоватьИнструкциюМаст})[id](body);
+  ({list:drawWorkshopList,edit:drawWorkshopEditor,guide:drawWorkshopPrompt})[id](body);
 }
-const мастДата=t=>{ try{ return new Date(t).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+', '+new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}); }catch(_){ return ''; } };
-function мастСтатус(з){
-  if(!з.code||!з.code.trim()) return '<span class="wk-st">нет кода</span>';
-  if(!з.check) return '<span class="wk-st">не проверена</span>';
-  if(з.check.ошибок) return `<span class="wk-st bad">ошибок: ${з.check.ошибок}</span>`;
-  return `<span class="wk-st good">проверена${з.check.предупреждений?` · замечаний: ${з.check.предупреждений}`:''}</span>`;
+const wsDate=t=>{ try{ return new Date(t).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+', '+new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}); }catch(_){ return ''; } };
+function wsStatus(z){
+  if(!z.code||!z.code.trim()) return '<span class="wk-st">нет кода</span>';
+  if(!z.check) return '<span class="wk-st">не проверена</span>';
+  if(z.check.errorCount) return `<span class="wk-st bad">ошибок: ${z.check.errorCount}</span>`;
+  return `<span class="wk-st good">проверена${z.check.warningCount?` · замечаний: ${z.check.warningCount}`:''}</span>`;
 }
-function рисоватьСписокМаст(body){
-  const л=мастСписок();
+function drawWorkshopList(body){
+  const l=wsList();
   body.innerHTML=`
     <section class="wk-how">
       <div class="wk-steps">
@@ -507,58 +507,58 @@ function рисоватьСписокМаст(body){
         <label class="btn wk-file">Открыть файл<input type="file" id="wk-file" accept=".js,.txt,text/javascript,text/plain" hidden></label></div>
     </section>
     <h3 class="wk-h">Мои симуляции</h3>
-    ${л.length?`<div class="wk-grid">${л.map(з=>`<div class="wk-card" data-id="${esc(з.id)}">
-        <b>${esc(з.title||'Без названия')}</b><span>${мастДата(з.updated)} · ${мастСтатус(з)}</span>
-        ${з.description?`<p class="wk-cdesc">${esc(з.description.slice(0,170))}${з.description.length>170?'…':''}</p>`:з.request?`<p>${esc(з.request.slice(0,140))}${з.request.length>140?'…':''}</p>`:''}
-        <div class="wk-row"><button class="btn primary" data-act="run"${з.code&&з.code.trim()?'':' disabled'}>Запустить</button><button class="btn" data-act="edit">Править</button>
+    ${l.length?`<div class="wk-grid">${l.map(z=>`<div class="wk-card" data-id="${esc(z.id)}">
+        <b>${esc(z.title||'Без названия')}</b><span>${wsDate(z.updated)} · ${wsStatus(z)}</span>
+        ${z.description?`<p class="wk-cdesc">${esc(z.description.slice(0,170))}${z.description.length>170?'…':''}</p>`:z.request?`<p>${esc(z.request.slice(0,140))}${z.request.length>140?'…':''}</p>`:''}
+        <div class="wk-row"><button class="btn primary" data-act="run"${z.code&&z.code.trim()?'':' disabled'}>Запустить</button><button class="btn" data-act="edit">Править</button>
           <button class="btn ghost" data-act="dup" title="Копия — чтобы попробовать другой вариант, не трогая этот">Копия</button>
           <button class="btn ghost" data-act="copy" title="Скопировать код — чтобы отправить другу">Код</button><button class="btn ghost" data-act="file" title="Скачать файл .js">Файл</button>
           <button class="btn ghost" data-act="del" title="Удалить">Удалить</button></div></div>`).join('')}</div>`
       :`<p class="wk-empty">Пока пусто. Начните с «Новой симуляции» или посмотрите примеры ниже — это те же примеры, что ИИ видит в инструкции.</p>`}
     <h3 class="wk-h">Примеры</h3>
-    <div class="wk-grid">${ПРИМЕРЫ_МАСТЕРСКОЙ.map(x=>`<div class="wk-card wk-ex" data-ex="${x.id}"><b>${esc(x.title)}</b><span>${esc(x.что)}</span>
+    <div class="wk-grid">${WORKSHOP_EXAMPLES.map(x=>`<div class="wk-card wk-ex" data-ex="${x.id}"><b>${esc(x.title)}</b><span>${esc(x.whatIs)}</span>
       <div class="wk-row"><button class="btn primary" data-act="run">Запустить</button><button class="btn" data-act="copy">Сделать копию</button></div></div>`).join('')}</div>
     <p class="wk-note">Самодельные симуляции хранятся только на этом устройстве. Чтобы перенести или поделиться — «Код» или «Файл», а на другом устройстве «Вставить готовый код». Модель выполняется в песочнице: ей недоступны ваши заметки, прогресс и сеть.</p>`;
-  body.querySelector('#wk-new').onclick=()=>{ const з=мастНовая(); МАСТ.текущая=з.id; вкладкаМастерской('edit'); setTimeout(()=>{ const t=document.getElementById('wk-req'); if(t) t.focus(); },60); };
-  body.querySelector('#wk-paste').onclick=()=>{ const з=мастНовая({title:'Вставленный код'}); МАСТ.текущая=з.id; вкладкаМастерской('edit'); setTimeout(()=>{ const t=document.getElementById('wk-code'); if(t) t.focus(); },60); };
-  const ф=body.querySelector('#wk-file');
-  ф.onchange=()=>{ const f=ф.files&&ф.files[0]; if(!f) return; const r=new FileReader();
-    r.onload=()=>{ const код=String(r.result||''); const з=мастНовая({title:мастЗаголовок(код)||f.name.replace(/\.[^.]+$/,''),code:код}); МАСТ.текущая=з.id; вкладкаМастерской('edit'); toast('Файл открыт — проверьте и запустите'); };
+  body.querySelector('#wk-new').onclick=()=>{ const z=wsNew(); WS.currentOf=z.id; workshopTab('edit'); setTimeout(()=>{ const t=document.getElementById('wk-req'); if(t) t.focus(); },60); };
+  body.querySelector('#wk-paste').onclick=()=>{ const z=wsNew({title:'Вставленный код'}); WS.currentOf=z.id; workshopTab('edit'); setTimeout(()=>{ const t=document.getElementById('wk-code'); if(t) t.focus(); },60); };
+  const f2=body.querySelector('#wk-file');
+  f2.onchange=()=>{ const f=f2.files&&f2.files[0]; if(!f) return; const r=new FileReader();
+    r.onload=()=>{ const code2=String(r.result||''); const z=wsNew({title:wsTitle(code2)||f.name.replace(/\.[^.]+$/,''),code:code2}); WS.currentOf=z.id; workshopTab('edit'); toast('Файл открыт — проверьте и запустите'); };
     r.readAsText(f); };
   body.querySelectorAll('.wk-card[data-id]').forEach(card=>{ const id=card.dataset.id;
-    card.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{ const з=мастНайти(id); if(!з) return;
+    card.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{ const z=wsFind(id); if(!z) return;
       const act=b.dataset.act;
-      if(act==='run') запуститьИзМастерской(з);
-      else if(act==='edit'){ МАСТ.текущая=id; вкладкаМастерской('edit'); }
-      else if(act==='dup'){ const к=мастНовая({title:з.title+' (копия)',request:з.request,code:з.code,level:з.level,short:з.short,description:з.description});
-        МАСТ.текущая=к.id; вкладкаМастерской('edit'); toast('Копия создана'); }
-      else if(act==='copy'){ copyText(мастФайл(з)); toast('Код скопирован — его можно вставить в Мастерскую на другом устройстве'); }
-      else if(act==='file'){ скачать(мастИмяФайла(з),new Blob([мастФайл(з)],{type:'text/javascript'})); }
-      else if(act==='del') askConfirm(`Удалить «${з.title}»? Код пропадёт с этого устройства.`,()=>{ мастЗаписать(мастСписок().filter(x=>x.id!==id)); if(МАСТ.текущая===id) МАСТ.текущая=null; рисоватьСписокМаст(body); },'Удалить симуляцию',{ok:'Удалить'});
+      if(act==='run') launchFromWorkshop(z);
+      else if(act==='edit'){ WS.currentOf=id; workshopTab('edit'); }
+      else if(act==='dup'){ const k=wsNew({title:z.title+' (копия)',request:z.request,code:z.code,level:z.level,short:z.short,description:z.description});
+        WS.currentOf=k.id; workshopTab('edit'); toast('Копия создана'); }
+      else if(act==='copy'){ copyText(wsFile(z)); toast('Код скопирован — его можно вставить в Мастерскую на другом устройстве'); }
+      else if(act==='file'){ downloadFile(wsFileName(z),new Blob([wsFile(z)],{type:'text/javascript'})); }
+      else if(act==='del') askConfirm(`Удалить «${z.title}»? Код пропадёт с этого устройства.`,()=>{ wsSave(wsList().filter(x=>x.id!==id)); if(WS.currentOf===id) WS.currentOf=null; drawWorkshopList(body); },'Удалить симуляцию',{ok:'Удалить'});
     }); });
-  body.querySelectorAll('.wk-card[data-ex]').forEach(card=>{ const x=ПРИМЕРЫ_МАСТЕРСКОЙ.find(q=>q.id===card.dataset.ex);
-    card.querySelector('[data-act="run"]').onclick=()=>запуститьИзМастерской({id:x.id,title:x.title,code:текстПримера(x.f),пример:true});
-    card.querySelector('[data-act="copy"]').onclick=()=>{ const з=мастНовая({title:x.title,code:текстПримера(x.f),request:'Пример из инструкции: '+x.title}); МАСТ.текущая=з.id; вкладкаМастерской('edit'); toast('Копия создана — её можно править'); }; });
+  body.querySelectorAll('.wk-card[data-ex]').forEach(card=>{ const x=WORKSHOP_EXAMPLES.find(q=>q.id===card.dataset.ex);
+    card.querySelector('[data-act="run"]').onclick=()=>launchFromWorkshop({id:x.id,title:x.title,code:sampleText(x.f),пример:true});
+    card.querySelector('[data-act="copy"]').onclick=()=>{ const z=wsNew({title:x.title,code:sampleText(x.f),request:'Пример из инструкции: '+x.title}); WS.currentOf=z.id; workshopTab('edit'); toast('Копия создана — её можно править'); }; });
 }
-function мастИмяФайла(з){ return (String(з.title||'симуляция').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,60)||'симуляция')+'.physim.js'; }
-function мастФайл(з){
-  const код=очиститьКодИИ(з.code);
-  return `// Phy.Sim — самодельная симуляция, формат ${ФОРМАТ_САМОДЕЛЬНЫХ}. Открыть: Мастерская → «Вставить готовый код» или «Открыть файл».\n`+
-    (з.request?з.request.split('\n').map(l=>'// '+l).join('\n')+'\n':'')+код+'\n';
+function wsFileName(z){ return (String(z.title||'симуляция').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,60)||'симуляция')+'.physim.js'; }
+function wsFile(z){
+  const code2=cleanAICode(z.code);
+  return `// Phy.Sim — самодельная симуляция, формат ${HOMEMADE_FORMAT}. Открыть: Мастерская → «Вставить готовый код» или «Открыть файл».\n`+
+    (z.request?z.request.split('\n').map(l=>'// '+l).join('\n')+'\n':'')+code2+'\n';
 }
-function рисоватьРедакторМаст(body){
-  const з=мастНайти(МАСТ.текущая); if(!з){ вкладкаМастерской('list'); return; }
-  const отчёт=МАСТ.отчёты[з.id]||null;
+function drawWorkshopEditor(body){
+  const z=wsFind(WS.currentOf); if(!z){ workshopTab('list'); return; }
+  const report=WS.reports[z.id]||null;
   body.innerHTML=`
     <div class="wk-ed">
       <section class="wk-sec">
         <div class="wk-sh"><b>1</b><span>Что должна показывать симуляция</span></div>
-        <div class="wk-chips" id="wk-struct"><span class="wk-chips-l">Добавить строку:</span>${СТРУКТУРА_ЗАПРОСА.map(([и,т],i)=>`<button class="wk-chip" data-st="${i}" title="Дописать «${esc(т.trim())}»">${и}</button>`).join('')}</div>
-        <textarea id="wk-req" class="wk-ta" rows="5" placeholder="Например: шар бросают под углом к горизонту с учётом сопротивления воздуха. Менять: скорость, угол, массу, коэффициент сопротивления. Показывать траекторию с сопротивлением и без, дальность и высоту, графики скоростей vx и vy. Ручка — направление и величина начальной скорости.">${esc(з.request||'')}</textarea>
-        ${(з.request||'').trim()?'':`<div class="wk-chips wk-ideas"><span class="wk-chips-l">Идеи:</span>${ИДЕИ_МАСТ.map(([и],i)=>`<button class="wk-chip" data-idea="${i}">${esc(и)}</button>`).join('')}</div>`}
+        <div class="wk-chips" id="wk-struct"><span class="wk-chips-l">Добавить строку:</span>${REQUEST_STRUCTURE.map(([i2,t],i)=>`<button class="wk-chip" data-st="${i}" title="Дописать «${esc(t.trim())}»">${i2}</button>`).join('')}</div>
+        <textarea id="wk-req" class="wk-ta" rows="5" placeholder="Например: шар бросают под углом к горизонту с учётом сопротивления воздуха. Менять: скорость, угол, массу, коэффициент сопротивления. Показывать траекторию с сопротивлением и без, дальность и высоту, графики скоростей vx и vy. Ручка — направление и величина начальной скорости.">${esc(z.request||'')}</textarea>
+        ${(z.request||'').trim()?'':`<div class="wk-chips wk-ideas"><span class="wk-chips-l">Идеи:</span>${WORKSHOP_IDEAS.map(([i2],i)=>`<button class="wk-chip" data-idea="${i}">${esc(i2)}</button>`).join('')}</div>`}
         <div class="wk-opts">
-          <span>Уровень</span><div class="seg" id="wk-level"><button data-v="school" class="${з.level!=='uni'?'on':''}">Школа</button><button data-v="uni" class="${з.level==='uni'?'on':''}">Вуз</button></div>
-          <span>Задание</span><div class="seg" id="wk-len"><button data-v="full" class="${з.short?'':'on'}">Полное</button><button data-v="short" class="${з.short?'on':''}" title="Один пример вместо трёх — для ИИ с маленьким окном">Короткое</button></div>
+          <span>Уровень</span><div class="seg" id="wk-level"><button data-v="school" class="${z.level!=='uni'?'on':''}">Школа</button><button data-v="uni" class="${z.level==='uni'?'on':''}">Вуз</button></div>
+          <span>Задание</span><div class="seg" id="wk-len"><button data-v="full" class="${z.short?'':'on'}">Полное</button><button data-v="short" class="${z.short?'on':''}" title="Один пример вместо трёх — для ИИ с маленьким окном">Короткое</button></div>
           <span class="wk-hint" id="wk-len-n"></span>
         </div>
         <div class="wk-row"><button class="btn primary" id="wk-copy-task">Скопировать задание для ИИ</button>
@@ -566,141 +566,141 @@ function рисоватьРедакторМаст(body){
       </section>
       <section class="wk-sec">
         <div class="wk-sh"><b>2</b><span>Ответ ИИ — код симуляции</span><span class="wk-saved" id="wk-saved"></span>
-          <button class="btn ghost wk-vbtn${(з.versions||[]).length?'':' hidden'}" id="wk-vers" title="Прежние версии кода: вернуть, если новый ответ ИИ оказался хуже">Версии · ${(з.versions||[]).length}</button></div>
+          <button class="btn ghost wk-vbtn${(z.versions||[]).length?'':' hidden'}" id="wk-vers" title="Прежние версии кода: вернуть, если новый ответ ИИ оказался хуже">Версии · ${(z.versions||[]).length}</button></div>
         <div class="wk-vlist hidden" id="wk-vlist"></div>
-        <textarea id="wk-code" class="wk-ta wk-code" rows="16" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Вставьте сюда ответ ИИ целиком — блок кода найдётся сам">${esc(з.code||'')}</textarea>
+        <textarea id="wk-code" class="wk-ta wk-code" rows="16" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Вставьте сюда ответ ИИ целиком — блок кода найдётся сам">${esc(z.code||'')}</textarea>
         <div class="wk-row"><button class="btn" id="wk-check">Проверить</button><button class="btn primary" id="wk-run">Запустить</button>
           <span class="wk-hint">Проверка гоняет модель на разных параметрах и ищет ошибки, NaN и зависания. Вставленный ответ проверяется сам.</span></div>
       </section>
-      <section class="wk-sec" id="wk-report">${отчёт?отчётHTML(з,отчёт):''}</section>
+      <section class="wk-sec" id="wk-report">${report?reportHTML(z,report):''}</section>
     </div>`;
   const req=body.querySelector('#wk-req'), code=body.querySelector('#wk-code'), saved=body.querySelector('#wk-saved');
-  let таймер=0;
-  const сохранить=()=>{ clearTimeout(таймер); таймер=setTimeout(()=>{ const t=мастЗаголовок(code.value);
-    мастОбновить(з.id,{request:req.value,code:code.value,title:t||(з.title==='Новая симуляция'&&req.value.trim()?req.value.trim().split(/[.\n]/)[0].slice(0,60):з.title)});
+  let timer=0;
+  const save=()=>{ clearTimeout(timer); timer=setTimeout(()=>{ const t=wsTitle(code.value);
+    wsRefresh(z.id,{request:req.value,code:code.value,title:t||(z.title==='Новая симуляция'&&req.value.trim()?req.value.trim().split(/[.\n]/)[0].slice(0,60):z.title)});
     saved.textContent='сохранено'; setTimeout(()=>{ saved.textContent=''; },1200); },350); };
-  req.oninput=сохранить;
+  req.oninput=save;
   /* вставили ответ ИИ (код заметно изменился разом) — проверяем сами, без лишнего нажатия */
-  let прежде=code.value, авто=0;
-  code.oninput=()=>{ delete МАСТ.отчёты[з.id]; сохранить();
-    const скачок=Math.abs(code.value.length-прежде.length)>120; прежде=code.value;
-    clearTimeout(авто); if(скачок&&очиститьКодИИ(code.value)) авто=setTimeout(()=>мастПроверить(з.id,code.value),700); };
+  let earlier=code.value, auto=0;
+  code.oninput=()=>{ delete WS.reports[z.id]; save();
+    const jump=Math.abs(code.value.length-earlier.length)>120; earlier=code.value;
+    clearTimeout(auto); if(jump&&cleanAICode(code.value)) auto=setTimeout(()=>wsCheck(z.id,code.value),700); };
   // Tab в коде — два пробела, а не уход фокуса; Shift+Tab — как обычно
   code.addEventListener('keydown',e=>{ if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){ e.preventDefault();
     const a=code.selectionStart, b=code.selectionEnd; code.setRangeText('  ',a,b,'end'); code.dispatchEvent(new Event('input')); } });
-  const опции=()=>({уровень:(мастНайти(з.id)||з).level==='uni'?'uni':'school',коротко:!!(мастНайти(з.id)||з).short});
-  const длина=()=>{ const n=body.querySelector('#wk-len-n'); if(n) n.textContent=`≈ ${Math.round(инструкцияДляИИ(req.value,опции()).length/1000)} тыс. знаков`; };
-  длина();
-  body.querySelectorAll('#wk-level button').forEach(b=>b.onclick=()=>{ мастОбновить(з.id,{level:b.dataset.v});
-    body.querySelectorAll('#wk-level button').forEach(x=>x.classList.toggle('on',x===b)); длина(); });
-  body.querySelectorAll('#wk-len button').forEach(b=>b.onclick=()=>{ мастОбновить(з.id,{short:b.dataset.v==='short'});
-    body.querySelectorAll('#wk-len button').forEach(x=>x.classList.toggle('on',x===b)); длина(); });
-  body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ const т=СТРУКТУРА_ЗАПРОСА[+b.dataset.st][1];
-    const v=req.value.replace(/\s+$/,''); req.value=(v?v+'\n':'')+т; req.focus(); req.setSelectionRange(req.value.length,req.value.length); сохранить(); длина(); });
-  body.querySelectorAll('[data-idea]').forEach(b=>b.onclick=()=>{ req.value=ИДЕИ_МАСТ[+b.dataset.idea][1]; сохранить(); длина();
-    const и=b.closest('.wk-ideas'); if(и) и.remove(); req.focus(); });
-  body.querySelector('#wk-copy-task').onclick=()=>{ мастОбновить(з.id,{request:req.value});
+  const options=()=>({уровень:(wsFind(z.id)||z).level==='uni'?'uni':'school',shortly:!!(wsFind(z.id)||z).short});
+  const length_=()=>{ const n=body.querySelector('#wk-len-n'); if(n) n.textContent=`≈ ${Math.round(promptForAI(req.value,options()).length/1000)} тыс. знаков`; };
+  length_();
+  body.querySelectorAll('#wk-level button').forEach(b=>b.onclick=()=>{ wsRefresh(z.id,{level:b.dataset.v});
+    body.querySelectorAll('#wk-level button').forEach(x=>x.classList.toggle('on',x===b)); length_(); });
+  body.querySelectorAll('#wk-len button').forEach(b=>b.onclick=()=>{ wsRefresh(z.id,{short:b.dataset.v==='short'});
+    body.querySelectorAll('#wk-len button').forEach(x=>x.classList.toggle('on',x===b)); length_(); });
+  body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ const t=REQUEST_STRUCTURE[+b.dataset.st][1];
+    const v=req.value.replace(/\s+$/,''); req.value=(v?v+'\n':'')+t; req.focus(); req.setSelectionRange(req.value.length,req.value.length); save(); length_(); });
+  body.querySelectorAll('[data-idea]').forEach(b=>b.onclick=()=>{ req.value=WORKSHOP_IDEAS[+b.dataset.idea][1]; save(); length_();
+    const i=b.closest('.wk-ideas'); if(i) i.remove(); req.focus(); });
+  body.querySelector('#wk-copy-task').onclick=()=>{ wsRefresh(z.id,{request:req.value});
     if(!req.value.trim()){ toast('Сначала опишите, что должна показывать симуляция'); req.focus(); return; }
-    copyText(инструкцияДляИИ(req.value,опции())); toast('Задание скопировано — вставьте его в чат с ИИ'); };
+    copyText(promptForAI(req.value,options())); toast('Задание скопировано — вставьте его в чат с ИИ'); };
   // версии кода: список и возврат
-  const вб=body.querySelector('#wk-vers'), вл=body.querySelector('#wk-vlist');
-  if(вб) вб.onclick=()=>{ const зз=мастНайти(з.id)||з; вл.classList.toggle('hidden');
-    вл.innerHTML=(зз.versions||[]).slice().reverse().map((в,i,a)=>`<div class="wk-v"><span>${мастДата(в.at)} · ${esc(в.title||'')} · ${в.ошибок==null?'не проверялась':в.ошибок?`<b class="bad">ошибок: ${в.ошибок}</b>`:'<b class="good">проверена</b>'} · ${в.code.split('\n').length} строк</span>
+  const vb=body.querySelector('#wk-vers'), vl=body.querySelector('#wk-vlist');
+  if(vb) vb.onclick=()=>{ const zz=wsFind(z.id)||z; vl.classList.toggle('hidden');
+    vl.innerHTML=(zz.versions||[]).slice().reverse().map((v,i,a)=>`<div class="wk-v"><span>${wsDate(v.at)} · ${esc(v.title||'')} · ${v.errorCount==null?'не проверялась':v.errorCount?`<b class="bad">ошибок: ${v.errorCount}</b>`:'<b class="good">проверена</b>'} · ${v.code.split('\n').length} строк</span>
       <button class="btn ghost" data-vback="${a.length-1-i}">Вернуть</button></div>`).join('');
-    вл.querySelectorAll('[data-vback]').forEach(x=>x.onclick=()=>{ const зз2=мастНайти(з.id); const в=(зз2.versions||[])[+x.dataset.vback]; if(!в) return;
-      мастСохранитьВерсию(з.id); мастОбновить(з.id,{code:в.code,title:мастЗаголовок(в.code)||зз2.title,versionBase:в.code,versionAt:Date.now()}); delete МАСТ.отчёты[з.id];
-      вкладкаМастерской('edit'); toast('Версия возвращена — текущий код тоже сохранён в версиях'); }); };
-  body.querySelector('#wk-check').onclick=()=>мастПроверить(з.id,code.value);
-  body.querySelector('#wk-run').onclick=()=>{ мастНоваяВерсия(з.id,code.value);
-    мастОбновить(з.id,{code:code.value,request:req.value,title:мастЗаголовок(code.value)||з.title,versionBase:code.value,versionAt:Date.now()}); запуститьИзМастерской(мастНайти(з.id)); };
-  привязатьОтчёт(body,з);
+    vl.querySelectorAll('[data-vback]').forEach(x=>x.onclick=()=>{ const zz2=wsFind(z.id); const v=(zz2.versions||[])[+x.dataset.vback]; if(!v) return;
+      wsSaveVersion(z.id); wsRefresh(z.id,{code:v.code,title:wsTitle(v.code)||zz2.title,versionBase:v.code,versionAt:Date.now()}); delete WS.reports[z.id];
+      workshopTab('edit'); toast('Версия возвращена — текущий код тоже сохранён в версиях'); }); };
+  body.querySelector('#wk-check').onclick=()=>wsCheck(z.id,code.value);
+  body.querySelector('#wk-run').onclick=()=>{ wsNewVersion(z.id,code.value);
+    wsRefresh(z.id,{code:code.value,request:req.value,title:wsTitle(code.value)||z.title,versionBase:code.value,versionAt:Date.now()}); launchFromWorkshop(wsFind(z.id)); };
+  bindReport(body,z);
 }
-function отчётHTML(з,о){
-  if(о.идёт) return `<div class="wk-rep"><div class="wk-rep-h">Проверяю модель…</div></div>`;
-  const ош=о.ошибки||[], пр=о.предупреждения||[];
-  const заг=ош.length?`<div class="wk-rep-h bad">Найдено ошибок: ${ош.length}</div>`
-    :`<div class="wk-rep-h good">Проверка пройдена${о.наборов?`: ${о.наборов} ${plural(о.наборов,'набор','набора','наборов').replace(/^\d+\s/,'')} параметров`:''}${о.мсШаг?`, шаг модели ${о.мсШаг<0.01?(о.мсШаг*1000).toFixed(1)+' мкс':о.мсШаг.toFixed(2)+' мс'}`:''}</div>`;
-  const сов=о.советы||(о.мета&&о.мета.советы)||[], оп=о.мета&&о.мета.description;
-  const пункт=(e,кл)=>`<li class="${кл}${e.line?' wk-goto':''}"${e.line?` data-line="${e.line}" title="Показать строку ${e.line} в коде"`:''}><b>${esc(e.где||'код')}${e.line?`, строка ${e.line}`:''}</b> — ${esc(e.msg)}${e.набор?` <small>(${esc(e.набор)})</small>`:''}</li>`;
-  return `<div class="wk-rep">${заг}
-    ${оп?`<p class="wk-desc"><b>Модель.</b> ${esc(оп)}</p>`:''}
-    ${ош.length?`<ul class="wk-list">${ош.map(e=>пункт(e,'bad')).join('')}</ul>`:''}
-    ${пр.length?`<div class="wk-sub">Замечания</div><ul class="wk-list">${пр.map(e=>пункт(e,'warn')).join('')}</ul>`:''}
-    ${сов.length?`<div class="wk-sub">Советы — сделают модель понятнее</div><ul class="wk-list">${сов.map(e=>пункт(e,'tip')).join('')}</ul>`:''}
+function reportHTML(z,o){
+  if(o.running) return `<div class="wk-rep"><div class="wk-rep-h">Проверяю модель…</div></div>`;
+  const err=o.errors||[], pr=o.warnings||[];
+  const head=err.length?`<div class="wk-rep-h bad">Найдено ошибок: ${err.length}</div>`
+    :`<div class="wk-rep-h good">Проверка пройдена${o.наборов?`: ${o.наборов} ${plural(o.наборов,'набор','набора','наборов').replace(/^\d+\s/,'')} параметров`:''}${o.msStep?`, шаг модели ${o.msStep<0.01?(o.msStep*1000).toFixed(1)+' мкс':o.msStep.toFixed(2)+' мс'}`:''}</div>`;
+  const match=o.advices||(o.metaOf&&o.metaOf.advices)||[], op=o.metaOf&&o.metaOf.description;
+  const item=(e,clOf)=>`<li class="${clOf}${e.line?' wk-goto':''}"${e.line?` data-line="${e.line}" title="Показать строку ${e.line} в коде"`:''}><b>${esc(e.где||'код')}${e.line?`, строка ${e.line}`:''}</b> — ${esc(e.msg)}${e.набор?` <small>(${esc(e.набор)})</small>`:''}</li>`;
+  return `<div class="wk-rep">${head}
+    ${op?`<p class="wk-desc"><b>Модель.</b> ${esc(op)}</p>`:''}
+    ${err.length?`<ul class="wk-list">${err.map(e=>item(e,'bad')).join('')}</ul>`:''}
+    ${pr.length?`<div class="wk-sub">Замечания</div><ul class="wk-list">${pr.map(e=>item(e,'warn')).join('')}</ul>`:''}
+    ${match.length?`<div class="wk-sub">Советы — сделают модель понятнее</div><ul class="wk-list">${match.map(e=>item(e,'tip')).join('')}</ul>`:''}
     <div class="wk-sub">Что ещё поправить — по желанию</div>
-    <textarea id="wk-note" class="wk-ta" rows="2" placeholder="Например: шар слишком мелкий; добавь график энергии; трение должно зависеть от скорости">${esc(з.note||'')}</textarea>
-    <div class="wk-row"><button class="btn${ош.length||пр.length?' primary':''}" id="wk-copy-rep">${ош.length||пр.length?'Скопировать отчёт для ИИ':'Скопировать замечания для ИИ'}</button>
+    <textarea id="wk-note" class="wk-ta" rows="2" placeholder="Например: шар слишком мелкий; добавь график энергии; трение должно зависеть от скорости">${esc(z.note||'')}</textarea>
+    <div class="wk-row"><button class="btn${err.length||pr.length?' primary':''}" id="wk-copy-rep">${err.length||pr.length?'Скопировать отчёт для ИИ':'Скопировать замечания для ИИ'}</button>
       <label class="chk wk-withcode" title="Нужно, если пишете в новый чат: там ИИ не видит прежний код"><input type="checkbox" id="wk-withcode"> <span>приложить код</span></label>
       <span class="wk-hint">Отправьте в тот же чат — ИИ пришлёт исправленный код.</span></div></div>`;
 }
-function привязатьОтчёт(body,з){
+function bindReport(body,z){
   const b=body.querySelector('#wk-copy-rep'); if(!b) return;
   const n=body.querySelector('#wk-note');
-  if(n) n.oninput=()=>мастОбновить(з.id,{note:n.value});
-  const к=body.querySelector('#wk-withcode');
-  b.onclick=()=>{ const о=МАСТ.отчёты[з.id]; if(!о) return; copyText(мастОтчётДляИИ(мастНайти(з.id)||з,о,n?n.value:'',к&&к.checked)); toast('Отчёт скопирован — отправьте его ИИ'); };
+  if(n) n.oninput=()=>wsRefresh(z.id,{note:n.value});
+  const k=body.querySelector('#wk-withcode');
+  b.onclick=()=>{ const o=WS.reports[z.id]; if(!o) return; copyText(wsReportForAI(wsFind(z.id)||z,o,n?n.value:'',k&&k.checked)); toast('Отчёт скопирован — отправьте его ИИ'); };
   // щелчок по ошибке со строкой — выделить эту строку в коде
   body.querySelectorAll('.wk-goto').forEach(li=>li.onclick=()=>{ const ta=document.getElementById('wk-code'); if(!ta) return;
-    const L=+li.dataset.line, строки=ta.value.split('\n'); let a=0; for(let i=0;i<L-1&&i<строки.length;i++) a+=строки[i].length+1;
-    const b2=a+((строки[L-1]||'').length); ta.focus(); ta.setSelectionRange(a,b2);
+    const L=+li.dataset.line, linesOf=ta.value.split('\n'); let a=0; for(let i=0;i<L-1&&i<linesOf.length;i++) a+=linesOf[i].length+1;
+    const b2=a+((linesOf[L-1]||'').length); ta.focus(); ta.setSelectionRange(a,b2);
     const lh=parseFloat(getComputedStyle(ta).lineHeight)||18; ta.scrollTop=Math.max(0,(L-4)*lh); ta.scrollIntoView({block:'center',behavior:'smooth'}); });
 }
 /* Версии: прежний код откладывается, когда на его место встаёт заметно
    другой — новый ответ ИИ. До 12 версий на симуляцию. */
-function мастСохранитьВерсию(id){
-  const з=мастНайти(id); if(!з||!очиститьКодИИ(з.code)) return;
-  const в=(з.versions||[]).slice(), код=з.code;
-  if(в.length&&в[в.length-1].code===код) return;
-  в.push({code:код,at:з.updated||Date.now(),title:з.title,ошибок:з.check?з.check.ошибок:null});
-  мастОбновить(id,{versions:в.slice(-12)});
+function wsSaveVersion(id){
+  const z=wsFind(id); if(!z||!cleanAICode(z.code)) return;
+  const v=(z.versions||[]).slice(), code2=z.code;
+  if(v.length&&v[v.length-1].code===code2) return;
+  v.push({code:code2,at:z.updated||Date.now(),title:z.title,errorCount:z.check?z.check.errorCount:null});
+  wsRefresh(id,{versions:v.slice(-12)});
 }
-function мастНоваяВерсия(id,код){
-  const з=мастНайти(id); if(!з) return;
-  const был=очиститьКодИИ(з.versionBase||''), стал=очиститьКодИИ(код);
+function wsNewVersion(id,code2){
+  const z=wsFind(id); if(!z) return;
+  const was=cleanAICode(z.versionBase||''), became=cleanAICode(code2);
   // версия — то, что уже проверяли или запускали; правка буквы версией не считается
-  if(был&&стал&&был!==стал&&Math.abs(был.length-стал.length)+(был.slice(0,200)===стал.slice(0,200)?0:200)>40){
-    const в=(з.versions||[]).slice(); if(!в.length||в[в.length-1].code!==з.versionBase) в.push({code:з.versionBase,at:з.versionAt||з.updated,title:мастЗаголовок(з.versionBase)||з.title,ошибок:з.versionErr==null?null:з.versionErr});
-    мастОбновить(id,{versions:в.slice(-12)});
+  if(was&&became&&was!==became&&Math.abs(was.length-became.length)+(was.slice(0,200)===became.slice(0,200)?0:200)>40){
+    const v=(z.versions||[]).slice(); if(!v.length||v[v.length-1].code!==z.versionBase) v.push({code:z.versionBase,at:z.versionAt||z.updated,title:wsTitle(z.versionBase)||z.title,errorCount:z.versionErr==null?null:z.versionErr});
+    wsRefresh(id,{versions:v.slice(-12)});
   }
 }
-function мастПроверить(id,код){
-  мастНоваяВерсия(id,код);
-  мастОбновить(id,{code:код,title:мастЗаголовок(код)||(мастНайти(id)||{}).title});
-  МАСТ.отчёты[id]={идёт:true};
-  const перерисовать=()=>{ const box=document.getElementById('wk-report'); const з=мастНайти(id);
-    if(box&&з&&МАСТ.текущая===id){ box.innerHTML=отчётHTML(з,МАСТ.отчёты[id]); привязатьОтчёт(box,з);
-      const вб=document.getElementById('wk-vers'), n=(з.versions||[]).length; if(вб){ вб.classList.toggle('hidden',!n); вб.textContent='Версии · '+n; } } };
-  перерисовать();
-  if(!очиститьКодИИ(код)){ МАСТ.отчёты[id]={ошибки:[{где:'код',msg:'код пуст — вставьте ответ ИИ'}],предупреждения:[]}; перерисовать(); return Promise.resolve(МАСТ.отчёты[id]); }
-  return проверитьКод(код).then(о=>{
-    МАСТ.отчёты[id]=о;
-    мастОбновить(id,{check:{ошибок:(о.ошибки||[]).length,предупреждений:(о.предупреждения||[]).length,at:Date.now()},
-      description:о.мета&&о.мета.description||'',versionBase:код,versionAt:Date.now(),versionErr:(о.ошибки||[]).length});
-    перерисовать(); return о;
+function wsCheck(id,code2){
+  wsNewVersion(id,code2);
+  wsRefresh(id,{code:code2,title:wsTitle(code2)||(wsFind(id)||{}).title});
+  WS.reports[id]={running:true};
+  const redraw=()=>{ const box=document.getElementById('wk-report'); const z=wsFind(id);
+    if(box&&z&&WS.currentOf===id){ box.innerHTML=reportHTML(z,WS.reports[id]); bindReport(box,z);
+      const vb=document.getElementById('wk-vers'), n=(z.versions||[]).length; if(vb){ vb.classList.toggle('hidden',!n); vb.textContent='Версии · '+n; } } };
+  redraw();
+  if(!cleanAICode(code2)){ WS.reports[id]={errors:[{где:'код',msg:'код пуст — вставьте ответ ИИ'}],warnings:[]}; redraw(); return Promise.resolve(WS.reports[id]); }
+  return checkCode(code2).then(o=>{
+    WS.reports[id]=o;
+    wsRefresh(id,{check:{errorCount:(o.errors||[]).length,warningCount:(o.warnings||[]).length,at:Date.now()},
+      description:o.metaOf&&o.metaOf.description||'',versionBase:code2,versionAt:Date.now(),versionErr:(o.errors||[]).length});
+    redraw(); return o;
   });
 }
 
-function рисоватьИнструкциюМаст(body){
-  const т=инструкцияДляИИ('');
+function drawWorkshopPrompt(body){
+  const t=promptForAI('');
   body.innerHTML=`<div class="wk-guide">
     <p class="wk-note">Это текст, который ИИ получает вместе с вашим описанием: формат модели, методы рисования, палитра, стиль и три рабочих примера (их можно запустить на вкладке «Мои симуляции»). Обычно копировать его отдельно не нужно — кнопка «Скопировать задание для ИИ» в редакторе кладёт инструкцию и описание одним текстом.</p>
-    <div class="wk-row"><button class="btn" id="wk-copy-guide">Скопировать инструкцию</button><span class="wk-hint">формат ${ФОРМАТ_САМОДЕЛЬНЫХ} · ${т.length.toLocaleString('ru-RU')} знаков</span></div>
-    <pre class="wk-pre">${esc(т)}</pre></div>`;
-  body.querySelector('#wk-copy-guide').onclick=()=>{ copyText(т); toast('Инструкция скопирована'); };
+    <div class="wk-row"><button class="btn" id="wk-copy-guide">Скопировать инструкцию</button><span class="wk-hint">формат ${HOMEMADE_FORMAT} · ${t.length.toLocaleString('ru-RU')} знаков</span></div>
+    <pre class="wk-pre">${esc(t)}</pre></div>`;
+  body.querySelector('#wk-copy-guide').onclick=()=>{ copyText(t); toast('Инструкция скопирована'); };
 }
 
 /* ---------- Запуск ---------- */
-function запуститьИзМастерской(з){
-  if(!з||!очиститьКодИИ(з.code)){ toast('Нет кода — вставьте ответ ИИ'); return Promise.resolve(false); }
-  const id='my-'+з.id;
-  const п=создатьПоток(з.code);
+function launchFromWorkshop(z){
+  if(!z||!cleanAICode(z.code)){ toast('Нет кода — вставьте ответ ИИ'); return Promise.resolve(false); }
+  const id='my-'+z.id;
+  const p=createWorker(z.code);
   toast('Запускаю…');
-  return п.готов.then(()=>{
-    if(SIMS[id]&&SIMS[id].отключить) SIMS[id].отключить();
+  return p.isReady.then(()=>{
+    if(SIMS[id]&&SIMS[id].disable) SIMS[id].disable();
     delete RT[id];
-    SIMS[id]=определениеСамодельной(id,з,п);
-    закрытьМастерскую();
-    if(typeof закрытьГлавную==='function') try{ закрытьГлавную(); }catch(_){}
+    SIMS[id]=homemadeDefinition(id,z,p);
+    closeWorkshop();
+    if(typeof closeHome==='function') try{ closeHome(); }catch(_){}
     /* в шапке сцены — список симуляций темы; у самодельной темы нет,
        поэтому в списке одна она сама */
     const sel=document.getElementById('simsel');
@@ -708,37 +708,37 @@ function запуститьИзМастерской(з){
     if(typeof fillSimPick==='function') fillSimPick([id]);
     openSim(id);
     if(typeof isNarrow==='function'&&isNarrow()&&typeof openSimMobile==='function') try{ openSimMobile(); }catch(_){}
-    обновитьМенюМастерской();
+    updateWorkshopMenu();
     return true;
-  },отказ=>{
-    const о=Object.assign({наборов:0},отказ);
-    if(з.пример){ toast('Пример не запустился: '+((о.ошибки||[])[0]||{}).msg); return false; }
-    МАСТ.отчёты[з.id]=о; мастОбновить(з.id,{check:{ошибок:(о.ошибки||[]).length,предупреждений:(о.предупреждения||[]).length,at:Date.now()}});
-    МАСТ.текущая=з.id; открытьМастерскую('edit');
+  },refusal=>{
+    const o=Object.assign({наборов:0},refusal);
+    if(z.пример){ toast('Пример не запустился: '+((o.errors||[])[0]||{}).msg); return false; }
+    WS.reports[z.id]=o; wsRefresh(z.id,{check:{errorCount:(o.errors||[]).length,warningCount:(o.warnings||[]).length,at:Date.now()}});
+    WS.currentOf=z.id; openWorkshop('edit');
     toast('Код не запустился — ошибки в отчёте');
     return false;
   });
 }
 /* «Править в Мастерской» — в меню сцены, только у самодельных */
-function обновитьМенюМастерской(){
+function updateWorkshopMenu(){
   const a=A(), b=document.getElementById('mi-wk-edit');
-  if(b) b.classList.toggle('hidden',!(a&&a.def.самодельная&&a.def.запись&&!a.def.запись.пример));
+  if(b) b.classList.toggle('hidden',!(a&&a.def.homemadeOne&&a.def.entry&&!a.def.entry.пример));
 }
-function правитьТекущую(){
-  const a=A(); if(!a||!a.def.самодельная) return;
-  const з=a.def.запись; if(з.пример){ открытьМастерскую('list'); return; }
-  МАСТ.текущая=з.id; открытьМастерскую('edit');
+function editCurrent(){
+  const a=A(); if(!a||!a.def.homemadeOne) return;
+  const z=a.def.entry; if(z.пример){ openWorkshop('list'); return; }
+  WS.currentOf=z.id; openWorkshop('edit');
 }
 
 /* ---------- Кнопки входа ---------- */
 (function(){
-  const b=document.getElementById('btn-workshop'); if(b) b.onclick=()=>мастерскаяОткрыта()?закрытьМастерскую():открытьМастерскую();
-  const d=document.getElementById('d-workshop'); if(d) d.onclick=()=>{ if(typeof drawer==='function') drawer(false); открытьМастерскую(); };
-  const mi=document.getElementById('mi-workshop'); if(mi) mi.onclick=()=>{ const pm=document.getElementById('pop-simmenu'); if(pm) pm.classList.add('hidden'); открытьМастерскую(); };
-  const me=document.getElementById('mi-wk-edit'); if(me) me.onclick=()=>{ const pm=document.getElementById('pop-simmenu'); if(pm) pm.classList.add('hidden'); правитьТекущую(); };
+  const b=document.getElementById('btn-workshop'); if(b) b.onclick=()=>workshopOpen()?closeWorkshop():openWorkshop();
+  const d=document.getElementById('d-workshop'); if(d) d.onclick=()=>{ if(typeof drawer==='function') drawer(false); openWorkshop(); };
+  const mi=document.getElementById('mi-workshop'); if(mi) mi.onclick=()=>{ const pm=document.getElementById('pop-simmenu'); if(pm) pm.classList.add('hidden'); openWorkshop(); };
+  const me=document.getElementById('mi-wk-edit'); if(me) me.onclick=()=>{ const pm=document.getElementById('pop-simmenu'); if(pm) pm.classList.add('hidden'); editCurrent(); };
   if(typeof CMDS!=='undefined'){
-    CMDS.push({k:'Мастерская',t:'Мастерская: своя симуляция с помощью ИИ',run:()=>открытьМастерскую('list')});
-    CMDS.push({k:'Мастерская',t:'Новая самодельная симуляция',run:()=>{ const з=мастНовая(); МАСТ.текущая=з.id; открытьМастерскую('edit'); }});
-    CMDS.push({k:'Мастерская',t:'Скопировать инструкцию для ИИ',run:()=>{ copyText(инструкцияДляИИ('')); toast('Инструкция скопирована'); }});
+    CMDS.push({k:'Мастерская',t:'Мастерская: своя симуляция с помощью ИИ',run:()=>openWorkshop('list')});
+    CMDS.push({k:'Мастерская',t:'Новая самодельная симуляция',run:()=>{ const z=wsNew(); WS.currentOf=z.id; openWorkshop('edit'); }});
+    CMDS.push({k:'Мастерская',t:'Скопировать инструкцию для ИИ',run:()=>{ copyText(promptForAI('')); toast('Инструкция скопирована'); }});
   }
 })();

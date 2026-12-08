@@ -29,47 +29,47 @@ impact:{
     {key:'area',  label:'График F(t) с площадью над стенками',type:'check',default:true}
   ],
   /* Удар о стенку жёсткости k (кН/м): всё в СИ, время в секундах. */
-  удар(p,k){
+  hit_(p,k){
     const K=k*1000, w=Math.sqrt(K/p.m), dm=p.v0/w, e=p.e;
     const t1=Math.PI/(2*w), tau=t1*(1+e);
     return {K,w,dm,d0:dm*(1-e*e),t1,tau,wu:w/e,Fm:p.v0*Math.sqrt(p.m*K)};
   },
   /* Состояние дорожки в момент t (с): вдавливание δ, скорость v (к стенке +), сила F. */
-  дорожка(p,k,t){
-    const у=this.удар(p,k);
-    if(t<0) return {δ:p.v0*t,v:p.v0,F:0,контакт:false,у};
-    if(t<=у.t1) return {δ:у.dm*Math.sin(у.w*t),v:p.v0*Math.cos(у.w*t),F:у.K*у.dm*Math.sin(у.w*t),контакт:true,у};
-    if(t<=у.tau){ const τ=t-у.t1, A=у.dm-у.d0;
-      return {δ:у.d0+A*Math.cos(у.wu*τ),v:-A*у.wu*Math.sin(у.wu*τ),F:у.Fm*Math.cos(у.wu*τ),контакт:true,у}; }
-    return {δ:у.d0-p.e*p.v0*(t-у.tau),v:-p.e*p.v0,F:0,контакт:false,у,после:true};
+  trackOf(p,k,t){
+    const u=this.hit_(p,k);
+    if(t<0) return {δ:p.v0*t,v:p.v0,F:0,contact:false,uu_: u};
+    if(t<=u.t1) return {δ:u.dm*Math.sin(u.w*t),v:p.v0*Math.cos(u.w*t),F:u.K*u.dm*Math.sin(u.w*t),contact:true,uu_: u};
+    if(t<=u.tau){ const τ=t-u.t1, A=u.dm-u.d0;
+      return {δ:u.d0+A*Math.cos(u.wu*τ),v:-A*u.wu*Math.sin(u.wu*τ),F:u.Fm*Math.cos(u.wu*τ),contact:true,uu_: u}; }
+    return {δ:u.d0-p.e*p.v0*(t-u.tau),v:-p.e*p.v0,F:0,contact:false,uu_: u,после:true};
   },
-  старт(p){ return 0.5*this.удар(p,p.k2).tau; },           // мяч подлетает полудлительность удара о мат
+  старт(p){ return 0.5*this.hit_(p,p.k2).tau; },           // мяч подлетает полудлительность удара о мат
   init(p){ return {t:-this.старт(p)*1000,event:null,__stop:null}; },
   step(s,dt,p){
     if(s.event) return;
-    const τ2=this.удар(p,p.k2).tau*1000, медл=τ2/1.6;      // мс физического времени на секунду сцены
-    s.t+=dt*медл;
-    const конец=τ2+this.старт(p)*1000*1.4;
-    if(s.t>=конец){ s.t=конец; s.event={type:'end',t:s.t};
+    const τ2=this.hit_(p,p.k2).tau*1000, slow=τ2/1.6;      // мс физического времени на секунду сцены
+    s.t+=dt*slow;
+    const end=τ2+this.старт(p)*1000*1.4;
+    if(s.t>=end){ s.t=end; s.event={type:'end',t:s.t};
       s.__stop=`Оба удара закончились: импульс силы одинаков, ${((1+p.e)*p.m*p.v0).toFixed(2)} Н·с`; }
   },
   readouts(s,p){
-    const t=s.t/1000, a=this.дорожка(p,p.k1,t), b=this.дорожка(p,p.k2,t);
+    const t=s.t/1000, a=this.trackOf(p,p.k1,t), b=this.trackOf(p,p.k2,t);
     return [['t',s.t,'мс'],
       ['импульс мяча до удара m·v₀',p.m*p.v0,'кг·м/с'],
       ['стенка: сила F₁',a.F,'Н'],
       ['стенка: импульс силы ∫F₁dt',p.m*(p.v0-a.v),'Н·с'],
-      ['стенка: время удара τ₁',a.у.tau*1000,'мс'],
+      ['стенка: время удара τ₁',a.uu_.tau*1000,'мс'],
       ['мат: сила F₂',b.F,'Н'],
       ['мат: импульс силы ∫F₂dt',p.m*(p.v0-b.v),'Н·с'],
-      ['мат: время удара τ₂',b.у.tau*1000,'мс'],
+      ['мат: время удара τ₂',b.uu_.tau*1000,'мс'],
       ['скорость мяча (к стенке +)',a.v,'м/с']];
   },
   graphs:[
     {label:'F(t) — сила удара: стенка и мат',unit:'Н',series:['F₁ стенка','F₂ мат'],
-     get(s,p){ const t=s.t/1000; return [SIMS.impact.дорожка(p,p.k1,t).F,SIMS.impact.дорожка(p,p.k2,t).F]; }},
+     get(s,p){ const t=s.t/1000; return [SIMS.impact.trackOf(p,p.k1,t).F,SIMS.impact.trackOf(p,p.k2,t).F]; }},
     {label:'p(t) — импульс мяча: меняется на одну и ту же величину',unit:'кг·м/с',series:['p₁','p₂'],
-     get(s,p){ const t=s.t/1000; return [p.m*SIMS.impact.дорожка(p,p.k1,t).v,p.m*SIMS.impact.дорожка(p,p.k2,t).v]; }}
+     get(s,p){ const t=s.t/1000; return [p.m*SIMS.impact.trackOf(p,p.k1,t).v,p.m*SIMS.impact.trackOf(p,p.k2,t).v]; }}
   ],
   presets:[
     {name:'Футбольный мяч: бетон и мат',values:{m:0.45,v0:10,e:0.8,k1:200,k2:2}},
@@ -89,56 +89,56 @@ impact:{
           ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
     const cf=v.c('--f-norm')||acc;
     const t=s.t/1000, R=clamp(0.11*Math.cbrt(p.m/0.45),0.06,0.22);
-    const у1=this.удар(p,p.k1), у2=this.удар(p,p.k2), Fв=Math.max(у1.Fm,у2.Fm);
-    const дор=[{y:0.75,k:p.k1,у:у1,имя:'жёсткая стенка',цв:dang},{y:-0.35,k:p.k2,у:у2,имя:'мат',цв:acc}];
-    for(const [i,д] of дор.entries()){
-      const с=this.дорожка(p,д.k,t), y=д.y;
+    const u1=this.hit_(p,p.k1), u2=this.hit_(p,p.k2), Fup=Math.max(u1.Fm,u2.Fm);
+    const road=[{y:0.75,k:p.k1,uu_:u1,name_:'жёсткая стенка',colOf:dang},{y:-0.35,k:p.k2,uu_:u2,name_:'мат',colOf:acc}];
+    for(const [i,d] of road.entries()){
+      const s2=this.trackOf(p,d.k,t), y=d.y;
       // пол дорожки
       ctx.strokeStyle=line; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-1.7,y-R-0.02); ctx.lineTo(0.45,y-R-0.02); ctx.stroke();
-      let лицо=0;
+      let face_=0;
       if(i===0){ // жёсткая стенка: штриховка, мяч сплющивается сам
         ctx.fillStyle=ink3; ctx.globalAlpha=.25; ctx.fillRect(0,y-R-0.12,0.18,2*R+0.24); ctx.globalAlpha=1;
         ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(0,y-R-0.12); ctx.lineTo(0,y+R+0.12); ctx.stroke();
-        const сж=с.контакт?Math.max(0,с.δ):(с.после?0:0);
-        const rx=Math.max(R*0.4,R-сж/2), cx=Math.min(-rx,с.δ-R+сж/2);
-        ctx.fillStyle=д.цв; ctx.globalAlpha=.22; ctx.beginPath(); ctx.ellipse(cx,y,rx,R*(1+0.5*сж/R*0.5),0,0,7); ctx.fill(); ctx.globalAlpha=1;
-        ctx.strokeStyle=д.цв; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.ellipse(cx,y,rx,R*(1+0.5*сж/R*0.5),0,0,7); ctx.stroke();
-        лицо=cx+rx;
+        const sz=s2.contact?Math.max(0,s2.δ):(s2.после?0:0);
+        const rx=Math.max(R*0.4,R-sz/2), cx=Math.min(-rx,s2.δ-R+sz/2);
+        ctx.fillStyle=d.colOf; ctx.globalAlpha=.22; ctx.beginPath(); ctx.ellipse(cx,y,rx,R*(1+0.5*sz/R*0.5),0,0,7); ctx.fill(); ctx.globalAlpha=1;
+        ctx.strokeStyle=d.colOf; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.ellipse(cx,y,rx,R*(1+0.5*sz/R*0.5),0,0,7); ctx.stroke();
+        face_=cx+rx;
       } else { // мат: вминается мат, мяч остаётся круглым
-        const L=0.32, вм=с.контакт?Math.max(0,с.δ):(с.после?у2.d0*Math.exp(-(t-у2.tau)/(у2.tau*2)):0);
+        const L=0.32, vm=s2.contact?Math.max(0,s2.δ):(s2.после?u2.d0*Math.exp(-(t-u2.tau)/(u2.tau*2)):0);
         ctx.fillStyle=ink3; ctx.globalAlpha=.25; ctx.fillRect(L,y-R-0.12,0.12,2*R+0.24); ctx.globalAlpha=1;
-        ctx.fillStyle=д.цв; ctx.globalAlpha=.14;
-        const ямка=()=>{ ctx.bezierCurveTo(0,y-R,вм,y-R*0.75,вм,y); ctx.bezierCurveTo(вм,y+R*0.75,0,y+R,0,y+R+0.12); };
-        ctx.beginPath(); ctx.moveTo(L,y-R-0.12); ctx.lineTo(0,y-R-0.12); ямка(); ctx.lineTo(L,y+R+0.12); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-        ctx.strokeStyle=д.цв; ctx.lineWidth=v.lw(1.4);
-        ctx.beginPath(); ctx.moveTo(0,y-R-0.12); ямка(); ctx.stroke();
-        const cx=Math.min(с.δ,вм)-R;
-        ctx.fillStyle=д.цв; ctx.globalAlpha=.22; ctx.beginPath(); ctx.arc(cx,y,R,0,7); ctx.fill(); ctx.globalAlpha=1;
-        ctx.strokeStyle=д.цв; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.arc(cx,y,R,0,7); ctx.stroke();
-        лицо=cx+R;
+        ctx.fillStyle=d.colOf; ctx.globalAlpha=.14;
+        const well=()=>{ ctx.bezierCurveTo(0,y-R,vm,y-R*0.75,vm,y); ctx.bezierCurveTo(vm,y+R*0.75,0,y+R,0,y+R+0.12); };
+        ctx.beginPath(); ctx.moveTo(L,y-R-0.12); ctx.lineTo(0,y-R-0.12); well(); ctx.lineTo(L,y+R+0.12); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
+        ctx.strokeStyle=d.colOf; ctx.lineWidth=v.lw(1.4);
+        ctx.beginPath(); ctx.moveTo(0,y-R-0.12); well(); ctx.stroke();
+        const cx=Math.min(s2.δ,vm)-R;
+        ctx.fillStyle=d.colOf; ctx.globalAlpha=.22; ctx.beginPath(); ctx.arc(cx,y,R,0,7); ctx.fill(); ctx.globalAlpha=1;
+        ctx.strokeStyle=d.colOf; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.arc(cx,y,R,0,7); ctx.stroke();
+        face_=cx+R;
       }
-      v.label(ctx,д.имя+` · k = ${д.k} кН/м`,-1.65,y+R+0.12,0,-8,ink2);
-      const vv=с.v, ст=vv>0?'→':'←';
-      v.label(ctx,`v = ${Math.abs(vv).toFixed(1)} м/с ${ст}`,-1.65,y,0,0,ink3);
-      if(p.forces&&с.F>1e-9){
-        const L=Math.max(0.04,0.55*с.F/Fв);
-        v.arrow(ctx,лицо,y,лицо-L,y,cf);
-        v.label(ctx,`F = ${с.F>=1000?(с.F/1000).toFixed(2)+' кН':с.F.toFixed(0)+' Н'}`,лицо-L,y,-8,-14,cf);
+      v.label(ctx,d.name_+` · k = ${d.k} кН/м`,-1.65,y+R+0.12,0,-8,ink2);
+      const vv=s2.v, stt=vv>0?'→':'←';
+      v.label(ctx,`v = ${Math.abs(vv).toFixed(1)} м/с ${stt}`,-1.65,y,0,0,ink3);
+      if(p.forces&&s2.F>1e-9){
+        const L=Math.max(0.04,0.55*s2.F/Fup);
+        v.arrow(ctx,face_,y,face_-L,y,cf);
+        v.label(ctx,`F = ${s2.F>=1000?(s2.F/1000).toFixed(2)+' кН':s2.F.toFixed(0)+' Н'}`,face_-L,y,-8,-14,cf);
       }
     }
     /* F(t) над дорожками: два импульса, площади равны */
     if(p.area){
-      const x0=-1.6, x1=0.4, y0=1.3, h=0.85, t0=-this.старт(p), tEnd=у2.tau+this.старт(p)*1.4;
-      const X=τ=>x0+(τ-t0)/(tEnd-t0)*(x1-x0), Y=F=>y0+h*F/Fв;
+      const x0=-1.6, x1=0.4, y0=1.3, h=0.85, t0=-this.старт(p), tEnd=u2.tau+this.старт(p)*1.4;
+      const X=τ=>x0+(τ-t0)/(tEnd-t0)*(x1-x0), Y=F=>y0+h*F/Fup;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y0); ctx.moveTo(X(0),y0); ctx.lineTo(X(0),y0+h+0.05); ctx.stroke();
       v.label(ctx,'F(t)',X(0),y0+h+0.05,6,0,ink3);
-      for(const д of дор){
-        const до=Math.min(t,д.у.tau);
-        ctx.fillStyle=д.цв; ctx.globalAlpha=.18; ctx.beginPath(); ctx.moveTo(X(0),y0);
-        if(до>0) for(let i=0;i<=80;i++){ const τ=до*i/80; ctx.lineTo(X(τ),Y(this.дорожка(p,д.k,τ).F)); }
-        ctx.lineTo(X(Math.max(0,до)),y0); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-        ctx.strokeStyle=д.цв; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-        for(let i=0;i<=120;i++){ const τ=д.у.tau*i/120; i?ctx.lineTo(X(τ),Y(this.дорожка(p,д.k,τ).F)):ctx.moveTo(X(τ),Y(0)); }
+      for(const d of road){
+        const to=Math.min(t,d.uu_.tau);
+        ctx.fillStyle=d.colOf; ctx.globalAlpha=.18; ctx.beginPath(); ctx.moveTo(X(0),y0);
+        if(to>0) for(let i=0;i<=80;i++){ const τ=to*i/80; ctx.lineTo(X(τ),Y(this.trackOf(p,d.k,τ).F)); }
+        ctx.lineTo(X(Math.max(0,to)),y0); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
+        ctx.strokeStyle=d.colOf; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
+        for(let i=0;i<=120;i++){ const τ=d.uu_.tau*i/120; i?ctx.lineTo(X(τ),Y(this.trackOf(p,d.k,τ).F)):ctx.moveTo(X(τ),Y(0)); }
         ctx.globalAlpha=.35; ctx.stroke(); ctx.globalAlpha=1;
       }
       ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1); ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath(); ctx.moveTo(X(t),y0); ctx.lineTo(X(t),y0+h); ctx.stroke(); ctx.setLineDash([]);

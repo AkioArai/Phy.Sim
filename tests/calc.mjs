@@ -18,21 +18,21 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const читать = p => readFileSync(join(ROOT, p), 'utf8');
-const В = new Function(читать('js/calc.js') + ';return ВЫЧ;')();
+const readIt = p => readFileSync(join(ROOT, p), 'utf8');
+const B_ = new Function(readIt('js/calc.js') + ';return CALC;')();
 globalThis.document = { querySelector: () => null };
-const { ALL } = new Function(читать('js/core.js') + читать('js/topics.js') + '; return {ALL};')();
+const { ALL } = new Function(readIt('js/core.js') + readIt('js/topics.js') + '; return {ALL};')();
 
-const беды = [];
-const ok = (имя, усл, инфо) => {
-  console.log((усл ? '  ok   ' : '  FAIL ') + имя + (инфо === undefined ? '' : '  ' + JSON.stringify(инфо)));
-  if (!усл) беды.push(имя);
+const problemsOf = [];
+const ok = (name_, cond_, info) => {
+  console.log((cond_ ? '  ok   ' : '  FAIL ') + name_ + (info === undefined ? '' : '  ' + JSON.stringify(info)));
+  if (!cond_) problemsOf.push(name_);
 };
-const счёт = s => { try { return В.считать(s); } catch (e) { return { ошибка: e.message }; } };
+const count_ = s => { try { return B_.countUp(s); } catch (e) { return { ошибка: e.message }; } };
 
 /* ---------------- 1. единицы ---------------- */
 {
-  const случаи = [
+  const cases = [
     ['72 км/ч в м/с', '20 м/с'],
     ['0,5 · 2 кг · (3 м/с)²', '9 Дж'],
     ['9,8 м/с² · 2 с', '19,6 м/с'],
@@ -47,10 +47,10 @@ const счёт = s => { try { return В.считать(s); } catch (e) { return 
     ['NA kB', '8,314 Дж/(моль·К)'],
     ['5 мкФ', '5·10⁻⁶ Ф'],
   ];
-  const плохо = случаи.map(([s, ждём]) => [s, счёт(s).текст || счёт(s).ошибка, ждём]).filter(([, был, ждём]) => был !== ждём);
-  ok('единицы, переводы и постоянные', плохо.length === 0, плохо);
+  const badly = cases.map(([s, expected]) => [s, count_(s).текст || count_(s).ошибка, expected]).filter(([, was, expected]) => was !== expected);
+  ok('единицы, переводы и постоянные', badly.length === 0, badly);
 
-  const ошибки = [
+  const errors = [
     ['2 м + 3 с', /одинаковое/],
     ['ln(5 м)', /безразмерного/],
     ['2 м в с', /разная размерность/],
@@ -58,114 +58,114 @@ const счёт = s => { try { return В.считать(s); } catch (e) { return 
     ['log(2)', /ln .* lg/],
     ['x', /неизвестное обозначение/],
   ];
-  const нет = ошибки.map(([s, re]) => [s, счёт(s).ошибка || 'без ошибки']).filter(([s, e], k) => !ошибки[k][1].test(e));
-  ok('ошибки размерности названы по-человечески', нет.length === 0, нет);
+  const no = errors.map(([s, re]) => [s, count_(s).ошибка || 'без ошибки']).filter(([s, e], k) => !errors[k][1].test(e));
+  ok('ошибки размерности названы по-человечески', no.length === 0, no);
 
-  const р1 = счёт('Н = кг·м/с²'), р2 = счёт('Дж = Н');
-  ok('проверка размерности равенства', р1.сходится === true && р2.сходится === false && /м/.test(р2.разница), { р1: р1.текст, р2: р2.текст });
-  const s = счёт('sin 30');
-  ok('sin без градусов предупреждает о радианах', s.заметки && s.заметки.some(z => /радиан/.test(z)), s.заметки);
+  const rr1 = count_('Н = кг·м/с²'), rr2 = count_('Дж = Н');
+  ok('проверка размерности равенства', rr1.converges === true && rr2.converges === false && /м/.test(rr2.diffOf), { rr1: rr1.текст, rr2: rr2.текст });
+  const s = count_('sin 30');
+  ok('sin без градусов предупреждает о радианах', s.notesList && s.notesList.some(z => /радиан/.test(z)), s.notesList);
 }
 
 /* ---------------- 2. погрешность ---------------- */
 {
-  const a = счёт('(2,5 ± 0,1) м / (3,0 ± 0,2) с');
+  const a = count_('(2,5 ± 0,1) м / (3,0 ± 0,2) с');
   const σ = (2.5 / 3) * Math.sqrt(Math.pow(0.1 / 2.5, 2) + Math.pow(0.2 / 3, 2));
-  ok('деление: σ по формуле распространения', Math.abs(a.σ - σ) < 1e-12 && a.текст === '0,83 ± 0,06 м/с', { σ: a.σ, ждём: σ, текст: a.текст });
-  const b = счёт('3 кг ± 2 %');
+  ok('деление: σ по формуле распространения', Math.abs(a.σ - σ) < 1e-12 && a.текст === '0,83 ± 0,06 м/с', { σ: a.σ, expected: σ, текст: a.текст });
+  const b = count_('3 кг ± 2 %');
   ok('относительная погрешность и значащие нули', b.текст === '3,00 ± 0,06 кг', b.текст);
-  const c = счёт('(10 ± 1) м − (10 ± 1) м');
+  const c = count_('(10 ± 1) м − (10 ± 1) м');
   ok('два независимых измерения: погрешность √2', Math.abs(c.σ - Math.SQRT2) < 1e-12, c.σ);
   // одна и та же величина дважды — через переменную: коррелированы
-  const env = В.окружение();
-  const x = В.величина('10 ± 1 м', env);
-  env.пер = { x };
-  const d = В.оформить(В.вычислитьУзел(В.разобрать('x - x'), env), env);
+  const env = B_.environment();
+  const x = B_.quantity('10 ± 1 м', env);
+  env.perUnit = { x };
+  const d = B_.formatOut(B_.evalNode(B_.parseText('x - x'), env), env);
   ok('одна величина минус она же: 0 ± 0', d.σ === 0 && d.v === 0, d.текст);
-  const e = счёт('((2,0 ± 0,1) м) ^ 2');
+  const e = count_('((2,0 ± 0,1) м) ^ 2');
   ok('степень: σ(x²) = 2x·σ', Math.abs(e.σ - 0.4) < 1e-12, e.текст);
 }
 
 /* ---------------- 3. формулы курса ---------------- */
-let формул = 0, разобрано = 0;
-const равенства = [];
+let formulaCount = 0, parsed = 0;
+const equalities = [];
 {
-  const производные = [];
+  const derivatives = [];
   for (const t of ALL) for (const f of t.formulas || []) {
-    формул++;
+    formulaCount++;
     try {
-      const eqs = В.изTeX(f.tex); разобрано++;
-      for (const eq of eqs) равенства.push({ тема: t.id, tex: f.tex, eq });
+      const eqs = B_.fromTeX(f.tex); parsed++;
+      for (const eq of eqs) equalities.push({ тема: t.id, tex: f.tex, eq });
       // d·x/(d·t) в разобранном — значит производная прошла как произведение
-      for (const eq of eqs) if (/\\dfrac\{d [^{}]*\}\{d /.test(В.вTeX(eq))) производные.push(f.tex);
+      for (const eq of eqs) if (/\\dfrac\{d [^{}]*\}\{d /.test(B_.toTeX(eq))) derivatives.push(f.tex);
     } catch (e) { /* нерешаемая — это нормально */ }
   }
-  ok(`формулы курса разбираются: ${разобрано} из ${формул}`, разобрано >= 180, { разобрано, формул });
-  ok('формулы с производными не выдаются за произведение', производные.length === 0, производные.slice(0, 3));
+  ok(`формулы курса разбираются: ${parsed} из ${formulaCount}`, parsed >= 180, { parsed, formulaCount });
+  ok('формулы с производными не выдаются за произведение', derivatives.length === 0, derivatives.slice(0, 3));
 }
 
 /* ---------------- 4. сквозная сверка решателя ---------------- */
 {
-  let случаев = 0, выражено = 0, численно = 0, нетРешения = 0;
-  const провал = [];
-  let зерно = 12345;
-  const случ = () => { зерно = (зерно * 16807) % 2147483647; return зерно / 2147483647; };
-  for (const { тема, eq } of равенства) {
-    const пер = В.переменные(eq);
-    for (const x of пер) {
-      случаев++;
-      const вводы = {};
-      for (const п of пер) if (п !== x) вводы[п] = String(+(0.2 + 0.6 * случ()).toFixed(4));
-      let р;
-      try { р = В.решить(eq, x, вводы); }
-      catch (e) { if (/нет решения|за пределы|отрицательного|больше 1|деление на ноль/.test(e.message)) { нетРешения++; continue; } провал.push(`${тема} ${x}: ${e.message}`); continue; }
-      if (р.способ === 'выражено') выражено++; else численно++;
+  let caseCount = 0, expressed = 0, numerically = 0, noSolution = 0;
+  const fail = [];
+  let seedOf = 12345;
+  const rand = () => { seedOf = (seedOf * 16807) % 2147483647; return seedOf / 2147483647; };
+  for (const { тема: topic_, eq } of equalities) {
+    const perUnit = B_.variables(eq);
+    for (const x of perUnit) {
+      caseCount++;
+      const inputs = {};
+      for (const p2 of perUnit) if (p2 !== x) inputs[p2] = String(+(0.2 + 0.6 * rand()).toFixed(4));
+      let r;
+      try { r = B_.solveFor(eq, x, inputs); }
+      catch (e) { if (/нет решения|за пределы|отрицательного|больше 1|деление на ноль/.test(e.message)) { noSolution++; continue; } fail.push(`${topic_} ${x}: ${e.message}`); continue; }
+      if (r.way === 'выражено') expressed++; else numerically++;
       // подставляем обратно
-      const env = В.окружение();
-      const знач = {};
-      for (const п of пер) знач[п] = п === x ? { v: р.ответ.siv, d: р.ответ.d, g: {} } : В.величина(вводы[п], env);
-      env.пер = знач;
-      const лев = В.вычислитьУзел(eq.a, env).v, прав = В.вычислитьУзел(eq.b, env).v;
+      const env = B_.environment();
+      const value = {};
+      for (const p2 of perUnit) value[p2] = p2 === x ? { v: r.ответ.siv, d: r.ответ.d, g: {} } : B_.quantity(inputs[p2], env);
+      env.perUnit = value;
+      const leftOf = B_.evalNode(eq.a, env).v, rightOf = B_.evalNode(eq.b, env).v;
       // значения порядка единицы: «0 = 10⁻¹⁷» — равенство, а не невязка
-      const разн = Math.abs(лев - прав) / Math.max(Math.abs(лев), Math.abs(прав), 1e-9);
-      if (!(разн < 1e-6)) провал.push(`${тема} ${x}: ${В.вTeX(eq)} → ${р.ответ.текст}, невязка ${разн.toExponential(1)}`);
+      const diffs = Math.abs(leftOf - rightOf) / Math.max(Math.abs(leftOf), Math.abs(rightOf), 1e-9);
+      if (!(diffs < 1e-6)) fail.push(`${topic_} ${x}: ${B_.toTeX(eq)} → ${r.ответ.текст}, невязка ${diffs.toExponential(1)}`);
     }
   }
-  ok(`решатель: ответ удовлетворяет формуле (${случаев} случаев: выражено ${выражено}, численно ${численно}, без решения ${нетРешения})`,
-    провал.length === 0 && нетРешения < случаев * 0.1, провал.slice(0, 6));
+  ok(`решатель: ответ удовлетворяет формуле (${caseCount} случаев: выражено ${expressed}, численно ${numerically}, без решения ${noSolution})`,
+    fail.length === 0 && noSolution < caseCount * 0.1, fail.slice(0, 6));
 }
 
 /* ---------------- 5. размерность неизвестного ---------------- */
 {
-  const [eq] = В.изTeX('T=2\\pi\\sqrt{\\dfrac{L}{g}}');
-  const T = В.решить(eq, 'T', { L: '1 м', g: '9,8 м/с²' });
-  const g = В.решить(eq, 'g', { T: '(2,00 ± 0,01) с', L: '(1,000 ± 0,005) м' });
+  const [eq] = B_.fromTeX('T=2\\pi\\sqrt{\\dfrac{L}{g}}');
+  const T = B_.solveFor(eq, 'T', { L: '1 м', g: '9,8 м/с²' });
+  const g = B_.solveFor(eq, 'g', { T: '(2,00 ± 0,01) с', L: '(1,000 ± 0,005) м' });
   ok('маятник: период в секундах, g с погрешностью в м/с²',
-    T.ответ.текст === '2,007 с' && g.ответ.текст === '9,87 ± 0,11 м/с²' && g.способ === 'выражено' &&
+    T.ответ.текст === '2,007 с' && g.ответ.текст === '9,87 ± 0,11 м/с²' && g.way === 'выражено' &&
     g.tex === 'g=\\dfrac{4 \\pi^{2} L}{T^{2}}', { T: T.ответ.текст, g: g.ответ.текст, tex: g.tex });
-  const [путь] = В.изTeX('x=x_0+v_0t+\\tfrac12at^2');
-  const t = В.решить(путь, 't', { x: '10 м', 'x_{0}': '0 м', 'v_{0}': '0 м/с', a: '9,8 м/с²' });
-  ok('время падения с 10 м находится численно и в секундах', t.способ === 'численно' && t.ответ.текст === '1,429 с', t.ответ.текст);
-  let ошибка = '';
-  try { В.решить(путь, 't', { x: '10 м', 'x_{0}': '0 м', 'v_{0}': '0 м/с', a: '9,8 м/с' }); } catch (e) { ошибка = e.message; }
-  ok('несогласованные единицы в формуле — ошибка размерности', /размерност/.test(ошибка), ошибка);
+  const [path_] = B_.fromTeX('x=x_0+v_0t+\\tfrac12at^2');
+  const t = B_.solveFor(path_, 't', { x: '10 м', 'x_{0}': '0 м', 'v_{0}': '0 м/с', a: '9,8 м/с²' });
+  ok('время падения с 10 м находится численно и в секундах', t.way === 'численно' && t.ответ.текст === '1,429 с', t.ответ.текст);
+  let error = '';
+  try { B_.solveFor(path_, 't', { x: '10 м', 'x_{0}': '0 м', 'v_{0}': '0 м/с', a: '9,8 м/с' }); } catch (e) { error = e.message; }
+  ok('несогласованные единицы в формуле — ошибка размерности', /размерност/.test(error), error);
 }
 
 /* ---------------- 6. ответы задач с единицами ---------------- */
 {
   // каждая единица задач курса должна разбираться, кроме логарифмических
-  const единицы = new Set();
-  for (const t of ALL) for (const pr of t.problems || []) единицы.add(pr.unit || '');
-  const не = [...единицы].filter(u => u !== 'дБ' && В.ответЗадачи('1 ' + (u.replace(/^×\s*/, '') || ''), u).ошибка);
-  ok(`единицы ответов всех ${единицы.size} видов разбираются (кроме дБ)`, не.length === 0, не);
-  const а = В.ответЗадачи('2,5 мДж', 'мкДж'), б = В.ответЗадачи('3 Н', 'Дж'), в = В.ответЗадачи('42', 'м/с'),
-    г = В.ответЗадачи('30°', '°'), д = В.ответЗадачи('400 км', '×10³ км'), е = В.ответЗадачи('25 %', '%');
+  const unitsOf = new Set();
+  for (const t of ALL) for (const pr of t.problems || []) unitsOf.add(pr.unit || '');
+  const not_ = [...unitsOf].filter(u => u !== 'дБ' && B_.problemAnswer('1 ' + (u.replace(/^×\s*/, '') || ''), u).ошибка);
+  ok(`единицы ответов всех ${unitsOf.size} видов разбираются (кроме дБ)`, not_.length === 0, not_);
+  const a2 = B_.problemAnswer('2,5 мДж', 'мкДж'), b2 = B_.problemAnswer('3 Н', 'Дж'), v2 = B_.problemAnswer('42', 'м/с'),
+    g2 = B_.problemAnswer('30°', '°'), d2 = B_.problemAnswer('400 км', '×10³ км'), e2 = B_.problemAnswer('25 %', '%');
   ok('ответ с единицами переводится в единицы задачи',
-    Math.abs(а.u - 2500) < 1e-9 && в.u === 42 && Math.abs(г.u - 30) < 1e-9 && Math.abs(д.u - 0.4) < 1e-12 && Math.abs(е.u - 25) < 1e-9,
-    { а: а.u, в: в.u, г: г.u, д: д.u, е: е.u });
+    Math.abs(a2.u - 2500) < 1e-9 && v2.u === 42 && Math.abs(g2.u - 30) < 1e-9 && Math.abs(d2.u - 0.4) < 1e-12 && Math.abs(e2.u - 25) < 1e-9,
+    { aa_: a2.u, в: v2.u, г: g2.u, д: d2.u, ee_: e2.u });
   ok('не та размерность в ответе названа и объяснена',
-    б.размерность && б.надо === 'Дж' && б.есть === 'Н' && /не хватает множителя «м»/.test(б.подсказка), б);
+    b2.dimensionOf && b2.needed_ === 'Дж' && b2.exists === 'Н' && /не хватает множителя «м»/.test(b2.hintText), b2);
 }
 
-console.log(беды.length ? `\nвычислитель: провалов ${беды.length}` : '\nвычислитель сходится');
-process.exit(беды.length ? 1 : 0);
+console.log(problemsOf.length ? `\nвычислитель: провалов ${problemsOf.length}` : '\nвычислитель сходится');
+process.exit(problemsOf.length ? 1 : 0);

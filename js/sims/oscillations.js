@@ -11,9 +11,9 @@ spring:{
        последовательно 1/k = 1/k₁ + 1/k₂, параллельно k = k₁ + k₂. Вертикально
        груз колеблется вокруг нового равновесия, сдвинутого на mg/k, а период тот же. */
     {key:'springs',label:'Пружины',type:'select',default:'one',options:[{v:'one',t:'одна пружина'},{v:'series',t:'две последовательно'},{v:'parallel',t:'две параллельно'}]},
-    {key:'k2',label:'Жёсткость второй пружины k₂',unit:'Н/м',min:1,max:400,step:1,default:30,если:p=>p.springs&&p.springs!=='one'},
+    {key:'k2',label:'Жёсткость второй пружины k₂',unit:'Н/м',min:1,max:400,step:1,default:30,showIf:p=>p.springs&&p.springs!=='one'},
     {key:'vert',label:'Подвесить вертикально (действует тяжесть)',type:'check',default:false},
-    {key:'g',label:'Ускорение g',unit:'м/с²',min:0.5,max:30,step:0.1,default:9.8,если:p=>!!p.vert},
+    {key:'g',label:'Ускорение g',unit:'м/с²',min:0.5,max:30,step:0.1,default:9.8,showIf:p=>!!p.vert},
 
     {type:'group',label:'Показывать'},
     {key:'dx',   label:'Отметка смещения Δx',type:'check',default:true},
@@ -26,12 +26,12 @@ spring:{
     {key:'tStop',label:'В момент t (0 — выкл)',unit:'с',min:0,max:600,step:0.1,default:0}
   ],
   /* собственная частота: ω = √(k/m), период T = 2π√(m/k) */
-  kэф(p){ const k2=p.k2||p.k; return p.springs==='series'?p.k*k2/(p.k+k2):p.springs==='parallel'?p.k+k2:p.k; },
-  w(p){ return Math.sqrt(this.kэф(p)/p.m); },
+  kEff(p){ const k2=p.k2||p.k; return p.springs==='series'?p.k*k2/(p.k+k2):p.springs==='parallel'?p.k+k2:p.k; },
+  w(p){ return Math.sqrt(this.kEff(p)/p.m); },
   T(p){ return 2*Math.PI/this.w(p); },
   /* формулу периода показываем только для одной горизонтальной пружины —
      в остальных опытах период и есть ответ, его измеряют счётом колебаний */
-  простой(p){ return (!p.springs||p.springs==='one')&&!p.vert; },
+  simple(p){ return (!p.springs||p.springs==='one')&&!p.vert; },
   init(p){ return {t:0,q:p.A,v:0,periods:0,heat:0,event:null,__stop:null}; },
   step(s,dt,p){
     if(s.event) return;
@@ -57,18 +57,18 @@ spring:{
   // центр груза поднят на yb=0.5 — там же, где он и рисуется
   anchors(s,p){ return [{x:s.q,y:0.5},{x:0,y:0.5}]; },
   energies(s,p){
-    const Ek=0.5*p.m*s.v*s.v, Eel=0.5*this.kэф(p)*s.q*s.q, Eth=s.heat||0;
+    const Ek=0.5*p.m*s.v*s.v, Eel=0.5*this.kEff(p)*s.q*s.q, Eth=s.heat||0;
     return {Ek,Ep:0,Eel,Eth,tot:Ek+Eel+Eth};   // тепло входит в полную энергию
   },
   readouts(s,p){
     const E=this.energies(s,p);
     const out=[['t',s.t,'с']];
-    if(this.простой(p)) out.push(['период T = 2π√(m/k)',this.T(p),'с'],['частота ν',1/this.T(p),'Гц'],['круговая частота ω',this.w(p),'рад/с']);
-    if(p.vert) out.push(['растяжение в положении равновесия',p.m*(p.g||9.8)/this.kэф(p),'м']);
+    if(this.simple(p)) out.push(['период T = 2π√(m/k)',this.T(p),'с'],['частота ν',1/this.T(p),'Гц'],['круговая частота ω',this.w(p),'рад/с']);
+    if(p.vert) out.push(['растяжение в положении равновесия',p.m*(p.g||9.8)/this.kEff(p),'м']);
     return out.concat([
       ['смещение Δx',s.q,'м'],
       ['скорость v',s.v,'м/с'],
-      ['сила упругости −kx',-this.kэф(p)*s.q,'Н'],
+      ['сила упругости −kx',-this.kEff(p)*s.q,'Н'],
       ['кинетическая энергия',E.Ek,'Дж'],
       ['потенциальная энергия пружины',E.Eel,'Дж'],
       ['ушло в тепло (трение)',E.Eth, p.damp?'Дж':'Дж — затухание выключено'],
@@ -78,7 +78,7 @@ spring:{
   },
   graphs:[
     {label:'Смещение Δx во времени',unit:'м',series:['x'],get:s=>[s.q,null]},
-    {label:'Скорость',unit:'м/с',наклон:0,series:['v'],get:s=>[s.v,null]},
+    {label:'Скорость',unit:'м/с',slope_:0,series:['v'],get:s=>[s.v,null]},
     {label:'Энергия: кинетическая и упругая',unit:'Дж',series:['K','U'],
      get(s,p){ const E=SIMS.spring.energies(s,p); return [E.Ek,E.Eel]; }},
     {label:'Механическая энергия и тепло',unit:'Дж',series:['K+U','тепло'],
@@ -98,7 +98,7 @@ spring:{
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
     /* в кадр — от стены до крайнего положения груза (до 3.4.0 стена при
        A ≥ 1,6 м оставалась за левым краем и пружина висела в воздухе) */
-    if(p.vert){ const base=Math.max(p.A*2,2.5)+p.m*(p.g||9.8)/this.kэф(p), y0=-(base+p.A+0.8), y1=0.8, spanY=y1-y0, spanX=spanY*W/H;
+    if(p.vert){ const base=Math.max(p.A*2,2.5)+p.m*(p.g||9.8)/this.kEff(p), y0=-(base+p.A+0.8), y1=0.8, spanY=y1-y0, spanX=spanY*W/H;
       const sc=clamp(Math.min((W-60)/(Math.max(spanX,4)*PX_PER_M),(H-60)/(spanY*PX_PER_M)),0.002,30); return {x:0,y:(y0+y1)/2,scale:sc}; }
     const wall=-Math.max(p.A*2,2.5), x0=wall-0.5, x1=p.A+1.5;
     const spanX=x1-x0, spanY=4.4;
@@ -106,9 +106,9 @@ spring:{
     return {x:(x0+x1)/2,y:0.2,scale};
   },
   /* пружина-зигзаг от (x1,y1) до (x2,y2) */
-  зигзаг(ctx,v,x1,y1,x2,y2,cv,шир,витков){ const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1, nx=-dy/L, ny=dx/L;
+  zigzag(ctx,v,x1,y1,x2,y2,cv,wid,turns){ const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1, nx=-dy/L, ny=dx/L;
     ctx.strokeStyle=cv; ctx.lineWidth=v.lw(1.8); ctx.beginPath(); ctx.moveTo(x1,y1);
-    for(let i=1;i<витков;i++){ const t=i/витков, q=(i%2?1:-1)*шир; ctx.lineTo(x1+dx*t+nx*q,y1+dy*t+ny*q); }
+    for(let i=1;i<turns;i++){ const t=i/turns, q=(i%2?1:-1)*wid; ctx.lineTo(x1+dx*t+nx*q,y1+dy*t+ny*q); }
     ctx.lineTo(x2,y2); ctx.stroke(); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
@@ -170,28 +170,28 @@ spring:{
   /* две пружины и/или вертикальный подвес: ось колебаний — по горизонтали или вниз */
   draw2(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), third=v.c('--third')||v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure');
-    const sz=0.28+0.06*Math.cbrt(p.m), base=Math.max(p.A*2,2.5)+(p.vert?p.m*(p.g||9.8)/this.kэф(p):0);
+    const sz=0.28+0.06*Math.cbrt(p.m), base=Math.max(p.A*2,2.5)+(p.vert?p.m*(p.g||9.8)/this.kEff(p):0);
     // координата вдоль оси: u — от опоры к грузу; равновесие в u = base
     const P=u=>p.vert?[0,-u]:[u-base,0.5];
-    const op=P(0), груз=P(base+s.q);
+    const op=P(0), load=P(base+s.q);
     ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.2); ctx.beginPath();
     if(p.vert){ ctx.moveTo(-1.2,0); ctx.lineTo(1.2,0); } else { ctx.moveTo(op[0],-0.9); ctx.lineTo(op[0],1.9); } ctx.stroke();
-    const конец=base+s.q-sz;
+    const end=base+s.q-sz;
     if(p.springs==='parallel'){ const d=0.32;
-      for(const [o,c] of [[-d,sec],[d,third]]){ const a=P(0), b=P(конец); const off=p.vert?[o,0]:[0,o];
-        this.зигзаг(ctx,v,a[0]+off[0],a[1]+off[1],b[0]+off[0],b[1]+off[1],c,0.14,14); } }
-    else if(p.springs==='series'){ const k1=p.k, k2=p.k2||p.k, доля=k2/(k1+k2);   // первая растягивается сильнее, если мягче
-      const mid=(конец)*доля; const a=P(0), m=P(mid), b=P(конец);
-      this.зигзаг(ctx,v,a[0],a[1],m[0],m[1],sec,0.2,12); this.зигзаг(ctx,v,m[0],m[1],b[0],b[1],third,0.2,12);
+      for(const [o,c] of [[-d,sec],[d,third]]){ const a=P(0), b=P(end); const off=p.vert?[o,0]:[0,o];
+        this.zigzag(ctx,v,a[0]+off[0],a[1]+off[1],b[0]+off[0],b[1]+off[1],c,0.14,14); } }
+    else if(p.springs==='series'){ const k1=p.k, k2=p.k2||p.k, shareOf=k2/(k1+k2);   // первая растягивается сильнее, если мягче
+      const mid=(end)*shareOf; const a=P(0), m=P(mid), b=P(end);
+      this.zigzag(ctx,v,a[0],a[1],m[0],m[1],sec,0.2,12); this.zigzag(ctx,v,m[0],m[1],b[0],b[1],third,0.2,12);
       ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(m[0],m[1],v.lw(3),0,7); ctx.fill(); }
-    else { const a=P(0), b=P(конец); this.зигзаг(ctx,v,a[0],a[1],b[0],b[1],sec,0.22,16); }
+    else { const a=P(0), b=P(end); this.zigzag(ctx,v,a[0],a[1],b[0],b[1],sec,0.22,16); }
     // равновесие и амплитуда
     const e=P(base); ctx.strokeStyle=v.c('--line'); ctx.lineWidth=v.lw(1); ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath();
     if(p.vert){ ctx.moveTo(-1.4,e[1]); ctx.lineTo(1.4,e[1]); } else { ctx.moveTo(e[0],-0.9); ctx.lineTo(e[0],1.9); } ctx.stroke(); ctx.setLineDash([]);
     v.label(ctx,'равновесие',e[0],e[1],p.vert?40:-30,p.vert?-8:-70,ink3);
     if(p.vert){ const f=P(Math.max(p.A*2,2.5)); ctx.strokeStyle=meas; ctx.setLineDash([v.lw(2),v.lw(3)]); ctx.beginPath(); ctx.moveTo(-1.4,f[1]); ctx.lineTo(1.4,f[1]); ctx.stroke(); ctx.setLineDash([]);
-      v.label(ctx,`конец пружины без груза; растяжение mg/k = ${(p.m*(p.g||9.8)/this.kэф(p)).toFixed(3)} м`,f[0],f[1],40,-8,meas); }
-    ctx.fillStyle=acc; ctx.fillRect(груз[0]-sz,груз[1]-sz,2*sz,2*sz);
+      v.label(ctx,`конец пружины без груза; растяжение mg/k = ${(p.m*(p.g||9.8)/this.kEff(p)).toFixed(3)} м`,f[0],f[1],40,-8,meas); }
+    ctx.fillStyle=acc; ctx.fillRect(load[0]-sz,load[1]-sz,2*sz,2*sz);
     v.label(ctx,p.springs==='series'?`k₁ = ${p.k}, k₂ = ${p.k2} Н/м последовательно`:p.springs==='parallel'?`k₁ = ${p.k}, k₂ = ${p.k2} Н/м параллельно`:`k = ${p.k} Н/м`,op[0],op[1],10,p.vert?16:-34,ink3);
   }
 },
@@ -218,9 +218,9 @@ pendulum:{
     {key:'tStop',label:'В момент t (0 — выкл)',unit:'с',min:0,max:600,step:0.1,default:0}
   ],
   /* малые колебания: T = 2π√(L/g'), g' = g + a — ускорение свободного падения в кабине */
-  gэф(p){ return Math.max(0,p.g+(p.aL||0)); },
-  w(p){ return Math.sqrt(this.gэф(p)/p.L); },
-  T(p){ const g=this.gэф(p); return g>0?2*Math.PI*Math.sqrt(p.L/g):Infinity; },
+  gEff(p){ return Math.max(0,p.g+(p.aL||0)); },
+  w(p){ return Math.sqrt(this.gEff(p)/p.L); },
+  T(p){ const g=this.gEff(p); return g>0?2*Math.PI*Math.sqrt(p.L/g):Infinity; },
   /* поправка на конечную амплитуду (первый член ряда) */
   Texact(p){ const a=p.th0*Math.PI/180; return this.T(p)*(1+a*a/16); },
   init(p){ return {t:0,q:p.th0*Math.PI/180,v:0,periods:0,event:null,__stop:null}; },
@@ -245,13 +245,13 @@ pendulum:{
   pos(s,p){ return {x:p.L*Math.sin(s.q), y:-p.L*Math.cos(s.q)}; },
   anchors(s,p){ const c=this.pos(s,p); return [{x:0,y:0},{x:c.x,y:c.y}]; },
   energies(s,p){
-    const I=p.m*p.L*p.L, Ek=0.5*I*s.v*s.v, Ep=p.m*this.gэф(p)*p.L*(1-Math.cos(s.q));
+    const I=p.m*p.L*p.L, Ek=0.5*I*s.v*s.v, Ep=p.m*this.gEff(p)*p.L*(1-Math.cos(s.q));
     return {Ek,Ep,Eel:0,Eth:0,tot:Ek+Ep};
   },
   readouts(s,p){
     const E=this.energies(s,p);
-    const лифт=Math.abs(p.aL||0)>1e-12;
-    return [['t',s.t,'с']].concat(лифт?[['g в кабине: g + a',this.gэф(p),'м/с²']]:[
+    const liftOf=Math.abs(p.aL||0)>1e-12;
+    return [['t',s.t,'с']].concat(liftOf?[['g в кабине: g + a',this.gEff(p),'м/с²']]:[
       ['период T = 2π√(L/g)',this.T(p),'с'],
       ['с поправкой на амплитуду',this.Texact(p),'с'],
       ['частота ν',1/this.T(p),'Гц']],[
@@ -267,7 +267,7 @@ pendulum:{
   },
   graphs:[
     {label:'Угол во времени',unit:'°',series:['θ'],get:s=>[s.q*180/Math.PI,null]},
-    {label:'Угловая скорость',unit:'рад/с',наклон:0,series:['ω'],get:s=>[s.v,null]},
+    {label:'Угловая скорость',unit:'рад/с',slope_:0,series:['ω'],get:s=>[s.v,null]},
     {label:'Энергия: кинетическая и потенциальная',unit:'Дж',series:['K','U'],
      get(s,p){ const E=SIMS.pendulum.energies(s,p); return [E.Ek,E.Ep]; }}
   ],
@@ -331,7 +331,7 @@ pendulum:{
       ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1.2);
       ctx.beginPath(); ctx.moveTo(c.x,c.y); ctx.lineTo(c.x,c.y-L*0.3); ctx.stroke(); ctx.globalAlpha=1;
     }
-    if(Math.abs(p.aL||0)>1e-12){ v.label(ctx,this.gэф(p)>0?`в кабине g' = g + a = ${this.gэф(p).toFixed(2)} м/с²`:'кабина падает свободно: g\' = 0, маятник не качается',0,-L*1.2,-90,0,ink3); return; }
+    if(Math.abs(p.aL||0)>1e-12){ v.label(ctx,this.gEff(p)>0?`в кабине g' = g + a = ${this.gEff(p).toFixed(2)} м/с²`:'кабина падает свободно: g\' = 0, маятник не качается',0,-L*1.2,-90,0,ink3); return; }
     v.label(ctx,`T = 2π√(L/g) = ${this.T(p).toFixed(2)} с`,0,-L*1.2,-52,0,ink3);
     if(p.th0>25) v.label(ctx,`при θ₀ = ${p.th0}° точный период уже ${this.Texact(p).toFixed(2)} с`,0,-L*1.2,-70,16,dang);
     else v.label(ctx,'период не зависит ни от массы, ни от амплитуды',0,-L*1.2,-90,16,ink3);
@@ -349,7 +349,7 @@ physpend:{
     /* ось не обязательно на конце — на любом расстоянии x от центра:
        I = m(L²/12 + x²), d = x (теорема Штейнера) */
     {key:'pivot',label:'Ось',type:'select',default:'end',options:[{v:'end',t:'на конце стержня'},{v:'any',t:'на расстоянии x от центра'}]},
-    {key:'xo', label:'Расстояние от оси до центра x',unit:'м',min:0.01,max:5,step:0.01,default:0.6,если:p=>p.pivot==='any'},
+    {key:'xo', label:'Расстояние от оси до центра x',unit:'м',min:0.01,max:5,step:0.01,default:0.6,showIf:p=>p.pivot==='any'},
 
     {type:'group',label:'Показывать'},
     {key:'cm',   label:'Центр масс',type:'check',default:true},
@@ -410,7 +410,7 @@ physpend:{
   },
   graphs:[
     {label:'Угол во времени',unit:'°',series:['θ'],get:s=>[s.q*180/Math.PI,null]},
-    {label:'Угловая скорость',unit:'рад/с',наклон:0,series:['ω'],get:s=>[s.v,null]},
+    {label:'Угловая скорость',unit:'рад/с',slope_:0,series:['ω'],get:s=>[s.v,null]},
     {label:'Энергия: кинетическая и потенциальная',unit:'Дж',series:['K','U'],
      get(s,p){ const E=SIMS.physpend.energies(s,p); return [E.Ek,E.Ep]; }}
   ],
@@ -503,11 +503,11 @@ damped:{
     {key:'k',label:'Жёсткость k',unit:'Н/м',min:1,max:400,step:1,default:40},
     {key:'b',label:'Коэффициент трения b',unit:'кг/с',min:0,max:20,step:0.05,default:0.6},
 
-    {type:'group',label:'Свободные колебания',если:p=>p.mode==='free'},
+    {type:'group',label:'Свободные колебания',showIf:p=>p.mode==='free'},
     {key:'x0',label:'Начальное отклонение',unit:'м',min:-3,max:3,step:0.05,default:1.5},
     {key:'v0',label:'Начальная скорость',unit:'м/с',min:-10,max:10,step:0.1,default:0},
 
-    {type:'group',label:'Вынужденная сила',если:p=>p.mode==='driven'},
+    {type:'group',label:'Вынужденная сила',showIf:p=>p.mode==='driven'},
     {key:'F0',label:'Амплитуда силы F₀',unit:'Н',min:0,max:100,step:0.5,default:10},
     {key:'w', label:'Частота силы ω',unit:'рад/с',min:0.2,max:30,step:0.05,default:6.3},
 
@@ -582,7 +582,7 @@ damped:{
   },
   graphs:[
     {label:'x(t) — смещение',unit:'м',series:['x'],get(s,p){ return [s.x,null]; }},
-    {label:'v(t) — скорость',unit:'м/с',наклон:0,series:['v'],get(s,p){ return [s.v,null]; }},
+    {label:'v(t) — скорость',unit:'м/с',slope_:0,series:['v'],get(s,p){ return [s.v,null]; }},
     {label:'Энергия: полная',unit:'Дж',series:['E'],
      get(s,p){ return [0.5*p.m*s.v*s.v+0.5*p.k*s.x*s.x,null]; }}
   ],

@@ -48,18 +48,18 @@ photoeffect:{
     if(!(Em>0)) return 0; if(U>=0) return 1; return clamp(1+U/Em,0,1); },
   Isat(p){ return this.works(p)? p.inten/100 : 0; },           // в условных единицах
   /* цвет света по длине волны */
-  цвет(lam,v){ return lam<380? v.c('--second') : lam<440? '#6d5bd0' : lam<490? '#3b82f6' : lam<560? '#16a34a' :
+  color_(lam,v){ return lam<380? v.c('--second') : lam<440? '#6d5bd0' : lam<490? '#3b82f6' : lam<560? '#16a34a' :
                   lam<590? '#ca8a04' : lam<630? '#ea580c' : lam<750? '#dc2626' : '#7f1d1d'; },
   /* геометрия трубки: катод слева, анод справа, зазор D */
   K:-2.2, A:2.2, KV:2.6,                                 // KV — скорость (усл./с) электрона с энергией 1 эВ
-  init(p){ return {t:0,ph:0,els:[],seed:12345,изл:0,__stop:null}; },
+  init(p){ return {t:0,ph:0,els:[],seed:12345,emission:0,__stop:null}; },
   rnd(s){ s.seed=(s.seed*16807)%2147483647; return s.seed/2147483647; },
   step(s,dt,p){
     s.t+=dt; s.ph+=dt;
     const Em=this.Emax(p), D=this.A-this.K;
     if(Em>0){
-      s.изл+=dt*14*p.inten/100;                          // электронов в секунду при 100 %
-      while(s.изл>=1){ s.изл-=1;
+      s.emission+=dt*14*p.inten/100;                          // электронов в секунду при 100 %
+      while(s.emission>=1){ s.emission-=1;
         const E=Em*this.rnd(s);                          // энергия вылета, эВ
         s.els.push({x:this.K+0.12, y:-1+2*this.rnd(s), E, v:this.KV*Math.sqrt(E)});
       }
@@ -101,17 +101,17 @@ photoeffect:{
   ],
   /* на телефоне стоя график I(U) уходит под трубку на всю ширину: рядом
      с лестницей энергий ему не хватало места, и подписи наползали друг на друга */
-  узко(W,H){ return (W||460)<1.05*(H||320); },
+  narrowly(W,H){ return (W||460)<1.05*(H||320); },
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    if(this.узко(W,H)&&p.graph) return {x:-0.1,y:-2.1,scale:clamp(Math.min((W-16)/(10.6*PX_PER_M),(H-16)/(13.6*PX_PER_M)),0.002,30)};
+    if(this.narrowly(W,H)&&p.graph) return {x:-0.1,y:-2.1,scale:clamp(Math.min((W-16)/(10.6*PX_PER_M),(H-16)/(13.6*PX_PER_M)),0.002,30)};
     const scale=clamp(Math.min((W-16)/(10.6*PX_PER_M),(H-16)/(10.2*PX_PER_M)),0.002,30);
     return {x:-0.1,y:-0.1,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line'), ok=v.c('--ok');
-    const W0=this.W0(p), E=this.Ephot(p), Em=this.Emax(p), works=Em>0, свет=this.цвет(p.lam,v);
-    const уз=typeof CW!=='undefined'&&this.узко(CW,CH);
+    const W0=this.W0(p), E=this.Ephot(p), Em=this.Emax(p), works=Em>0, light=this.color_(p.lam,v);
+    const nd=typeof CW!=='undefined'&&this.narrowly(CW,CH);
     const K=this.K, A=this.A, D=A-K, TY=1.4;             // трубка поднята: под ней цепь и графики
     ctx.save(); ctx.translate(0,TY);
     /* подписи рисуются в экранных координатах мимо ctx.translate — им сдвиг добавляем сами */
@@ -132,16 +132,16 @@ photoeffect:{
 
     /* ---- свет: пучок и бегущие фотоны ---- */
     const sx=-4.4, sy=2.9;                               // лампа (в системе трубки)
-    ctx.fillStyle=свет; ctx.globalAlpha=p.inten>0?0.16+0.3*p.inten/100:0.05;
+    ctx.fillStyle=light; ctx.globalAlpha=p.inten>0?0.16+0.3*p.inten/100:0.05;
     ctx.beginPath(); ctx.moveTo(sx,sy+0.35); ctx.lineTo(K-0.18,0.9); ctx.lineTo(K-0.18,-0.9); ctx.lineTo(sx,sy-0.35); ctx.closePath(); ctx.fill();
     ctx.globalAlpha=1;
     ctx.fillStyle=ink3; ctx.beginPath(); ctx.arc(sx,sy,0.35,0,7); ctx.fill();
-    L(`λ = ${p.lam} нм, hf = ${E.toFixed(2)} эВ`,sx,sy,-20,-24,свет);
+    L(`λ = ${p.lam} нм, hf = ${E.toFixed(2)} эВ`,sx,sy,-20,-24,light);
     const nf=Math.round(2+6*p.inten/100);
     if(p.inten>0) for(let i=0;i<nf;i++){
       const u=((s.ph*0.7+i/nf)%1+1)%1, yy=-0.8+1.6*((i*0.37)%1);
       const x=sx+(K-0.2-sx)*u, y=sy+(yy-sy)*u;
-      v.photon(ctx,x,y,Math.atan2(yy-sy,K-0.2-sx),{len:0.9,lam:0.28,amp:0.09,phase:s.ph*12,color:свет,lw:1.8});
+      v.photon(ctx,x,y,Math.atan2(yy-sy,K-0.2-sx),{len:0.9,lam:0.28,amp:0.09,phase:s.ph*12,color:light,lw:1.8});
     }
 
     /* ---- электроны ---- */
@@ -165,11 +165,11 @@ photoeffect:{
     ctx.beginPath(); ctx.moveTo(K-0.09,-1.15); ctx.lineTo(K-0.09,yw); ctx.lineTo(-0.35,yw);
     ctx.moveTo(0.35,yw); ctx.lineTo(1.1,yw); ctx.moveTo(1.9,yw); ctx.lineTo(A+0.09,yw); ctx.lineTo(A+0.09,-1.15); ctx.stroke();
     // батарея: длинная пластина — плюс
-    const плюсСправа=p.U>=0;
+    const plusRight=p.U>=0;
     ctx.lineWidth=v.lw(2.4);
-    ctx.beginPath(); ctx.moveTo(плюсСправа?0.35:-0.35,yw-0.45); ctx.lineTo(плюсСправа?0.35:-0.35,yw+0.45);
-    ctx.moveTo(плюсСправа?-0.35:0.35,yw-0.22); ctx.lineTo(плюсСправа?-0.35:0.35,yw+0.22); ctx.stroke();
-    L(`U = ${p.U>0?'+':''}${p.U.toFixed(2)} В`,0,yw,-34,уз?24:-22,p.U<0?dang:ok);
+    ctx.beginPath(); ctx.moveTo(plusRight?0.35:-0.35,yw-0.45); ctx.lineTo(plusRight?0.35:-0.35,yw+0.45);
+    ctx.moveTo(plusRight?-0.35:0.35,yw-0.22); ctx.lineTo(plusRight?-0.35:0.35,yw+0.22); ctx.stroke();
+    L(`U = ${p.U>0?'+':''}${p.U.toFixed(2)} В`,0,yw,-34,nd?24:-22,p.U<0?dang:ok);
     // амперметр
     const I=this.Isat(p)*this.frac(p);
     ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.6);
@@ -183,8 +183,8 @@ photoeffect:{
     /* ---- лестница энергий: hf = W₀ + Eмакс ---- */
     if(p.ladder){
       const x0=-4.8, y0=-2.2, k=4.2/Math.max(6,E,W0+0.5);
-      ctx.fillStyle=свет; ctx.globalAlpha=.85; ctx.fillRect(x0,y0,E*k,0.38); ctx.globalAlpha=1;
-      v.label(ctx,`фотон: hf = ${E.toFixed(2)} эВ`,x0,y0+0.38,0,-10,свет);
+      ctx.fillStyle=light; ctx.globalAlpha=.85; ctx.fillRect(x0,y0,E*k,0.38); ctx.globalAlpha=1;
+      v.label(ctx,`фотон: hf = ${E.toFixed(2)} эВ`,x0,y0+0.38,0,-10,light);
       ctx.fillStyle=ink3; ctx.globalAlpha=.55; ctx.fillRect(x0,y0-0.6,Math.min(W0,E)*k,0.38); ctx.globalAlpha=1;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.strokeRect(x0,y0-0.6,W0*k,0.38);
       if(works){ ctx.fillStyle=meas; ctx.fillRect(x0+W0*k,y0-0.6,Em*k,0.38); }
@@ -194,14 +194,14 @@ photoeffect:{
 
     /* ---- вольт-амперная характеристика ---- */
     if(p.graph){
-      const gx=уз?-4.8:0.6, gy=уз?-8.0:-4.7, gw=уз?9.6:4.3, gh=2.7, Umin=-5, Umax=5;
+      const gx=nd?-4.8:0.6, gy=nd?-8.0:-4.7, gw=nd?9.6:4.3, gh=2.7, Umin=-5, Umax=5;
       const X=U=>gx+gw*(U-Umin)/(Umax-Umin), Y=I=>gy+gh*I;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.moveTo(X(0),gy); ctx.lineTo(X(0),gy+gh*1.08); ctx.stroke();
       // кривая при 100 % — бледно, при текущей яркости — ярко
-      for(const [ярк,alpha,wd] of [[1,0.3,1.2],[p.inten/100,1,2]]){
+      for(const [brightness,alpha,wd] of [[1,0.3,1.2],[p.inten/100,1,2]]){
         ctx.strokeStyle=acc; ctx.globalAlpha=alpha; ctx.lineWidth=v.lw(wd); ctx.beginPath();
-        for(let i=0;i<=200;i++){ const U=Umin+(Umax-Umin)*i/200, Ii=(works?ярк:0)*this.frac(p,U);
+        for(let i=0;i<=200;i++){ const U=Umin+(Umax-Umin)*i/200, Ii=(works?brightness:0)*this.frac(p,U);
           i?ctx.lineTo(X(U),Y(Ii)):ctx.moveTo(X(U),Y(Ii)); }
         ctx.stroke();
       }
@@ -503,8 +503,8 @@ bohr:{
       }
       v.label(ctx,'уровни сгущаются к нулю',gx,gy,0,20,ink3);
     }
-    const ин=String(n).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]);
-    v.label(ctx,`E${ин} = ${this.E(n).toFixed(3)} эВ,  r${ин} = ${this.r(n).toFixed(4)} нм`,CX,-3.4,-84,0,ink3);
+    const in_=String(n).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]);
+    v.label(ctx,`E${in_} = ${this.E(n).toFixed(3)} эВ,  r${in_} = ${this.r(n).toFixed(4)} нм`,CX,-3.4,-84,0,ink3);
     v.label(ctx,'орбита устойчива, если на ней укладывается целое число волн де Бройля',CX,-3.4,-160,16,ink3);
   }
 },
@@ -556,7 +556,7 @@ orbital:{
      лишнее обрезаем здесь и честно пишем об этом на панели */
   q(p){ const n=Math.max(1,Math.round(p.n)), l=Math.max(0,Math.min(Math.round(p.l),n-1));
     const m=Math.max(-l,Math.min(Math.round(p.m),l)); return {n,l,m}; },
-  имя(p){
+  name_(p){
     const {n,l,m}=this.q(p), L=this.SPD[l];
     if(p.kind==='complex') return `${n}${L}, m = ${m>0?'+':''}${m}`;
     const T={1:{0:'z',1:'x','-1':'y'},
@@ -601,8 +601,8 @@ orbital:{
     let im=0; for(let i=1;i<=N;i++) if(P[i]>P[im]) im=i;
     let mean=0; for(let i=1;i<=N;i++) mean+=(r[i]*P[i]+r[i-1]*P[i-1])/2*dr;
     let i99=0; while(i99<N && C[i99]<0.99) i99++;
-    const узлы=[]; for(let i=2;i<N;i++){ const a=this.R(n,l,r[i-1]), b=this.R(n,l,r[i]); if((a>0&&b<=0)||(a<0&&b>=0)) узлы.push(r[i]); }
-    return (this._rad[key]={r,P,C,dr,N,rMax:r[im],mean,r99:r[i99],узлы,norm:s});
+    const nodesOf=[]; for(let i=2;i<N;i++){ const a=this.R(n,l,r[i-1]), b=this.R(n,l,r[i]); if((a>0&&b<=0)||(a<0&&b>=0)) nodesOf.push(r[i]); }
+    return (this._rad[key]={r,P,C,dr,N,rMax:r[im],mean,r99:r[i99],nodesOf,norm:s});
   },
   /* облако точек: радиус по таблице, направление — отбором по |Y|² */
   _cloud:{},
@@ -621,8 +621,8 @@ orbital:{
       // радиус: обратная функция распределения, двоичный поиск
       const u=rnd(); let lo=0, hi=T.N; while(hi-lo>1){ const md=(lo+hi)>>1; if(T.C[md]<u) lo=md; else hi=md; }
       const r=T.r[lo]+(T.r[hi]-T.r[lo])*((u-T.C[lo])/Math.max(1e-12,T.C[hi]-T.C[lo]));
-      let ct, φ, y, охрана=0;
-      do{ ct=-1+2*rnd(); φ=2*Math.PI*rnd(); y=this.Y(l,m,p.kind,ct,φ); } while(y*y<rnd()*ymax && ++охрана<5000);
+      let ct, φ, y, guard=0;
+      do{ ct=-1+2*rnd(); φ=2*Math.PI*rnd(); y=this.Y(l,m,p.kind,ct,φ); } while(y*y<rnd()*ymax && ++guard<5000);
       const st=Math.sqrt(1-ct*ct);
       xs[k]=r*st*Math.cos(φ); ys[k]=r*st*Math.sin(φ); zs[k]=r*ct;
       sg[k]=(this.R(n,l,r)*y)>=0?1:-1;
@@ -636,9 +636,9 @@ orbital:{
   anchors(s,p){ return [{x:0,y:0}]; },
   readouts(s,p){
     const {n,l,m}=this.q(p), T=this.rad(n,l);
-    const обрезано=(n!==p.n||l!==p.l||m!==p.m);
-    const out=[['орбиталь',this.имя(p),''],
-      ['квантовые числа n, l, m',`${n}, ${l}, ${m}`, обрезано?'— подправлено: l ≤ n − 1, |m| ≤ l':''],
+    const clipped=(n!==p.n||l!==p.l||m!==p.m);
+    const out=[['орбиталь',this.name_(p),''],
+      ['квантовые числа n, l, m',`${n}, ${l}, ${m}`, clipped?'— подправлено: l ≤ n − 1, |m| ≤ l':''],
       ['энергия E = −13,6 эВ/n²',-13.605693/(n*n),'эВ'],
       ['радиальных узлов n − l − 1',n-l-1,''],
       ['угловых узлов l',l,''],
@@ -672,28 +672,28 @@ orbital:{
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), dang=v.c('--danger'), meas=v.c('--measure'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
     const {n,l,m}=this.q(p), T=this.rad(n,l), R=T.r99, C=this.cloud(p);
-    const пр=v.p3(null, p.spin ? s.t*0.25 : 0);
+    const pr=v.p3(null, p.spin ? s.t*0.25 : 0);
     // оси
     if(p.axes){
       const L=R*1.08;
-      for(const [ax,ay,az,им] of [[1,0,0,'x'],[0,1,0,'y'],[0,0,1,'z']]){
-        const a=пр(-L*ax,-L*ay,-L*az), b=пр(L*ax,L*ay,L*az);
+      for(const [ax,ay,az,im] of [[1,0,0,'x'],[0,1,0,'y'],[0,0,1,'z']]){
+        const a=pr(-L*ax,-L*ay,-L*az), b=pr(L*ax,L*ay,L*az);
         ctx.strokeStyle=line; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
-        v.label(ctx,им,b[0],b[1],4,-4,ink3);
+        v.label(ctx,im,b[0],b[1],4,-4,ink3);
       }
     }
     // облако: дальние точки бледнее и мельче — объём читается без освещения
     const cp=p.phase && p.kind==='real' ? [acc,dang] : [acc,acc];
-    const w=v.lw(1.9), толщина=R*0.09;
-    const ц=[[],[]];
+    const w=v.lw(1.9), thickness=R*0.09;
+    const c2=[[],[]];
     for(let k=0;k<C.N;k++){
-      const q=пр(C.xs[k],C.ys[k],C.zs[k]);
-      if(p.slice && Math.abs(q[2])>толщина) continue;
-      ц[C.sg[k]>0?0:1].push(q);
+      const q=pr(C.xs[k],C.ys[k],C.zs[k]);
+      if(p.slice && Math.abs(q[2])>thickness) continue;
+      c2[C.sg[k]>0?0:1].push(q);
     }
     for(let c=0;c<2;c++){
       ctx.fillStyle=cp[c];
-      for(const q of ц[c]){
+      for(const q of c2[c]){
         const d=q[2]/R;                                  // −1 … 1, к зрителю — больше
         ctx.globalAlpha=p.slice?0.7:clamp(0.32+0.28*d,0.1,0.65);
         const r=w*(p.slice?1:(0.9+0.35*d));
@@ -703,7 +703,7 @@ orbital:{
     ctx.globalAlpha=1;
     // ядро
     ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(0,0,v.lw(2.5),0,7); ctx.fill();
-    v.label(ctx,this.имя(p),-R,R,0,4,acc);
+    v.label(ctx,this.name_(p),-R,R,0,4,acc);
     if(p.phase && p.kind==='real' && l>0) v.label(ctx,'цвет — знак ψ: соседние лепестки противоположны',-R,R,0,22,ink3);
     else if(p.kind==='complex' && m!==0) v.label(ctx,'|ψ|² не зависит от угла φ: облако — тело вращения вокруг z',-R,R,0,22,ink3);
     v.label(ctx,'протяните по сцене, чтобы повернуть',-R,-R,0,-2,ink3);
@@ -721,13 +721,13 @@ orbital:{
       ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
       for(let i=0;i<=T.N;i+=4){ if(T.r[i]>R) break; i?ctx.lineTo(X(T.r[i]),Y(T.P[i])):ctx.moveTo(X(T.r[i]),Y(T.P[i])); }
       ctx.stroke();
-      for(const r0 of T.узлы){ if(r0>R) continue;
+      for(const r0 of T.nodesOf){ if(r0>R) continue;
         ctx.strokeStyle=dang; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath(); ctx.moveTo(X(r0),gy); ctx.lineTo(X(r0),gy+gh*0.6); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); }
       ctx.strokeStyle=meas; ctx.beginPath(); ctx.moveTo(X(T.mean),gy); ctx.lineTo(X(T.mean),gy+gh*0.95); ctx.stroke();
       v.label(ctx,'P(r) = r²R²',gx,gy+gh,4,-10,ink3);
       v.label(ctx,`r, a₀ → ${R.toFixed(0)}`,gx+gw,gy,-50,12,ink3);
       v.label(ctx,`⟨r⟩ = ${T.mean.toFixed(1)} a₀`,X(T.mean),gy+gh*0.95,4,-6,meas);
-      if(T.узлы.length) v.label(ctx,`узлов: ${T.узлы.length} (пунктир)`,gx,gy,0,26,dang);
+      if(T.nodesOf.length) v.label(ctx,`узлов: ${T.nodesOf.length} (пунктир)`,gx,gy,0,26,dang);
     }
   }
 }
@@ -868,7 +868,7 @@ pauli:{
       const CX=3.2;
       ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(CX,0.4,Math.max(0.2,v.lw(10)),0,7); ctx.fill();
       v.text(ctx,`+${p.Z}`,CX,0.4,'#fff',9,'center',true);
-      const оболочки=Object.keys(sh).map(Number), Rmax=0.55+Math.max(...оболочки)*0.42;
+      const shells2=Object.keys(sh).map(Number), Rmax=0.55+Math.max(...shells2)*0.42;
       let k=0;
       for(const n of Object.keys(sh).map(Number).sort((a,b)=>a-b)){
         const R=0.55+n*0.42, full=(sh[n]===this.shellCap(n));
@@ -1003,10 +1003,10 @@ periodic:{
        съезжали в соседние клетки, а «период N» — к чужим строкам. */
     if(p.table){
       const c=0.62, x0=-5.58, y0=3.45;
-      const место=Z=>{ if(Z===1) return [0,0]; if(Z===2) return [17,0];
+      const place=Z=>{ if(Z===1) return [0,0]; if(Z===2) return [17,0];
         if(Z<=10) return [Z<=4?Z-3:Z-10+17,1]; if(Z<=18) return [Z<=12?Z-11:Z-18+17,2]; return [Z-19,3]; };
       for(let Z=1;Z<=36;Z++){
-        const [col,row]=место(Z), x=x0+col*c, y=y0-row*c;
+        const [col,row]=place(Z), x=x0+col*c, y=y0-row*c;
         const on=(Z===p.Z), noble=this.nobles.includes(Z), alk=this.alkali.includes(Z), d=Z>=21&&Z<=30;
         ctx.fillStyle= on? acc : (noble? dang : (alk? sec : ink3));
         ctx.globalAlpha= on?1:(noble||alk?.35:(d?.12:.2));

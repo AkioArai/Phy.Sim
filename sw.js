@@ -44,8 +44,8 @@
 
 /* Версию сюда вписывает сборка (build-standalone.mjs) из package.json —
    вручную её забыли бы обновить ровно один раз, и этого хватило бы. */
-const ВЕРСИЯ = '11.0.0';
-const КЭШ = 'physim-' + ВЕРСИЯ;
+const VERSION = '11.0.0';
+const CACHE = 'physim-' + VERSION;
 
 /* Не ждём, пока закроются все вкладки со старым потоком: пособие открыто в
    одной вкладке, и «обновится когда-нибудь потом» здесь только путает. */
@@ -53,13 +53,13 @@ self.addEventListener('install', e => {
   self.skipWaiting();
   // Оболочку кладём сразу: без неё офлайн не открылась бы самая первая
   // страница, если сеть пропала ровно между установкой и первым запросом.
-  e.waitUntil(caches.open(КЭШ).then(c => c.addAll(['./', './index.html']).catch(() => {})));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html']).catch(() => {})));
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     // чужие кэши от прошлых версий этого файла
-    for (const имя of await caches.keys()) if (имя !== КЭШ) await caches.delete(имя);
+    for (const name_ of await caches.keys()) if (name_ !== CACHE) await caches.delete(name_);
     await self.clients.claim();
   })());
 });
@@ -72,38 +72,38 @@ self.addEventListener('fetch', e => {
   if (new URL(req.url).origin !== self.location.origin) return;
 
   e.respondWith((async () => {
-    const кэш = await caches.open(КЭШ);
-    const своё = await кэш.match(req);
+    const cache = await caches.open(CACHE);
+    const ownThing = await cache.match(req);
 
-    const сеть = fetch(req).then(ответ => {
+    const net = fetch(req).then(answer2 => {
       /* В кэш кладём только удачные ответы. Иначе одна страница ошибки,
          пойманная в метро, осталась бы там навсегда. */
-      if (ответ && ответ.ok && ответ.type === 'basic') кэш.put(req, ответ.clone());
-      return ответ;
+      if (answer2 && answer2.ok && answer2.type === 'basic') cache.put(req, answer2.clone());
+      return answer2;
     }).catch(() => null);
 
     /* Страница — «сначала сеть»: именно она задаёт версию всему остальному,
        что будет запрошено следом. Ждём недолго: на медленном wifi лучше
        отдать сохранённую, чем держать белый экран. */
     if (req.mode === 'navigate') {
-      const свежая = await Promise.race([
-        сеть,
+      const freshOne = await Promise.race([
+        net,
         new Promise(r => setTimeout(() => r(null), 2500)),
       ]);
-      if (свежая) return свежая;
-      if (своё) return своё;
+      if (freshOne) return freshOne;
+      if (ownThing) return ownThing;
     }
 
-    if (своё) return своё;                    // есть на диске — отдаём немедленно
+    if (ownThing) return ownThing;                    // есть на диске — отдаём немедленно
 
-    const ответ = await сеть;
-    if (ответ) return ответ;
+    const answer = await net;
+    if (answer) return answer;
 
     /* Сети нет, в кэше пусто. Для перехода по страницам отдаём оболочку:
        у пособия один вход, и открыть его лучше, чем показать ошибку. */
     if (req.mode === 'navigate') {
-      const оболочка = await кэш.match('./index.html');
-      if (оболочка) return оболочка;
+      const shell = await cache.match('./index.html');
+      if (shell) return shell;
     }
     return Response.error();
   })());

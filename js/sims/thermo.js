@@ -199,7 +199,7 @@ gas:{
     // шкала температуры справа (0…1200 K): за неё тянет ручка «T»
     const px=1/ppm(), xT=p.Lx+0.5, T=s.Tnow!=null?s.Tnow:p.T;
     ctx.strokeStyle=v.c('--ink-3'); ctx.lineWidth=1*px; ctx.beginPath(); ctx.moveTo(xT,0); ctx.lineTo(xT,p.Ly); ctx.stroke();
-    ctx.fillStyle=АРТ.ц(АРТ.цветT(T),0.9); ctx.fillRect(xT-0.06,0,0.12,p.Ly*clamp(T/1200,0,1));
+    ctx.fillStyle=ART.cc_(ART.colorT(T),0.9); ctx.fillRect(xT-0.06,0,0.12,p.Ly*clamp(T/1200,0,1));
   }
 }
 ,
@@ -359,7 +359,7 @@ micro:{
 
     // ---- макросостояние крупно над ящиком
     v.text(ctx,`макросостояние: слева ${n}, справа ${N-n}`,Lx/2,Ly+st*1.9,ink,11,'center',true);
-    v.text(ctx,`микросостояний у него W = C(${N},${n}) = ${числоНаСцене(this.W(N,n),4)}`,Lx/2,Ly+st*0.8,ink3,10,'center');
+    v.text(ctx,`микросостояний у него W = C(${N},${n}) = ${numberOnScene(this.W(N,n),4)}`,Lx/2,Ly+st*0.8,ink3,10,'center');
     if(n===N) v.text(ctx,'✔ все слева — исходное состояние вернулось!',Lx/2,Ly+st*3,ok,11,'center',true);
 
     // ---- гистограмма весов W(n): «гора» с острым пиком у макросистемы
@@ -400,9 +400,9 @@ micro:{
 
     // ---- вывод главы: одна строка, ради которой всё и затевалось
     const tr=this.tReturn(p), yr=tr/3.156e7;
-    const when = yr>1e6 ? `${числоНаСцене(yr)} лет` : (tr>90? `${(tr/60).toFixed(1)} мин` : `${tr.toFixed(1)} с`);
-    const y=КС.абзац(ctx,v,`вероятность «все слева» = 2^−${N}; среднее время возврата ≈ ${when}`,-0.4,(p.bars?-st*5.8-2.6:-st*2.5),Lx+0.8,ink3,10,'center');
-    КС.абзац(ctx,v, N<=12 ? 'микросистема: возвраты случаются — необратимости нет'
+    const when = yr>1e6 ? `${numberOnScene(yr)} лет` : (tr>90? `${(tr/60).toFixed(1)} мин` : `${tr.toFixed(1)} с`);
+    const y=QS.paragraph(ctx,v,`вероятность «все слева» = 2^−${N}; среднее время возврата ≈ ${when}`,-0.4,(p.bars?-st*5.8-2.6:-st*2.5),Lx+0.8,ink3,10,'center');
+    QS.paragraph(ctx,v, N<=12 ? 'микросистема: возвраты случаются — необратимости нет'
                        : 'макросистема: возврат не запрещён, но не наступит никогда — это и есть II начало',-0.4,y,Lx+0.8,N<=12?ok:meas,10,'center',true);
   }
 }
@@ -427,8 +427,8 @@ thermo:{
     {key:'V0', label:'Начальный объём V₀',unit:'л',min:1,max:40,step:0.5,default:10},
     {key:'Vend',label:'Конечный объём V',unit:'л',min:1,max:40,step:0.5,default:25},
     {key:'gamma',label:'Показатель адиабаты γ',min:1.1,max:1.67,step:0.01,default:1.5},
-    {key:'Pend',label:'Конечное давление p',unit:'кПа',min:5,max:2000,step:1,default:100,если:p=>p.proc==='line'},
-    {key:'npoly',label:'Показатель политропы n',min:-3,max:3,step:0.05,default:1.2,если:p=>p.proc==='poly'},
+    {key:'Pend',label:'Конечное давление p',unit:'кПа',min:5,max:2000,step:1,default:100,showIf:p=>p.proc==='line'},
+    {key:'npoly',label:'Показатель политропы n',min:-3,max:3,step:0.05,default:1.2,showIf:p=>p.proc==='poly'},
 
     {type:'group',label:'Нагреватель / охладитель (для изохоры)'},
     {key:'Tend',label:'Конечная температура T',unit:'K',min:100,max:1200,step:10,default:600},
@@ -436,8 +436,8 @@ thermo:{
     {type:'group',label:'Второй участок процесса'},
     {key:'proc2',label:'Затем',type:'select',default:'none',
      options:[{v:'none',t:'— нет, процесс один'},{v:'iso',t:'изотерма'},{v:'isobar',t:'изобара'},{v:'isochor',t:'изохора'},{v:'adiab',t:'адиабата'}]},
-    {key:'V2',label:'Объём в конце второго участка',unit:'л',min:1,max:40,step:0.5,default:20,если:p=>p.proc2&&p.proc2!=='none'&&p.proc2!=='isochor'},
-    {key:'T2',label:'Температура в конце второго участка',unit:'K',min:100,max:1200,step:10,default:400,если:p=>p.proc2==='isochor'},
+    {key:'V2',label:'Объём в конце второго участка',unit:'л',min:1,max:40,step:0.5,default:20,showIf:p=>p.proc2&&p.proc2!=='none'&&p.proc2!=='isochor'},
+    {key:'T2',label:'Температура в конце второго участка',unit:'K',min:100,max:1200,step:10,default:400,showIf:p=>p.proc2==='isochor'},
 
     {type:'group',label:'Показывать'},
     {key:'showWork',label:'Площадь работы под кривой',type:'check',default:true},
@@ -450,15 +450,15 @@ thermo:{
   /* Один участок процесса из состояния (V₀ л, P₀ Па, T₀) по прогрессу u ∈ [0, 1].
      ц — цель участка: объём V, давление P (для прямой), показатель n
      (для политропы), температура T (для изохоры). */
-  участок(p,тип,V0л,P0,T0,ц,u){
+  участок(p,type_,V0l,P0,T0,c,u){
     const R=this.R, ν=p.n;
-    if(тип==='isochor'){ const Vm=V0л/1000, T=T0+(ц.T-T0)*u; return {V:V0л,Vm,P:ν*R*T/Vm,T}; }
-    const V=V0л+(ц.V-V0л)*u, Vm=V/1000, V0=V0л/1000;
+    if(type_==='isochor'){ const Vm=V0l/1000, T=T0+(c.T-T0)*u; return {V:V0l,Vm,P:ν*R*T/Vm,T}; }
+    const V=V0l+(c.V-V0l)*u, Vm=V/1000, V0=V0l/1000;
     let P;
-    if(тип==='iso') P=P0*V0/Vm;
-    else if(тип==='isobar') P=P0;
-    else if(тип==='line') P=P0+(ц.P-P0)*u;
-    else if(тип==='poly') P=P0*Math.pow(V0/Vm,ц.n);
+    if(type_==='iso') P=P0*V0/Vm;
+    else if(type_==='isobar') P=P0;
+    else if(type_==='line') P=P0+(c.P-P0)*u;
+    else if(type_==='poly') P=P0*Math.pow(V0/Vm,c.n);
     else P=P0*Math.pow(V0/Vm,p.gamma);
     return {V,Vm,P,T:P*Vm/(ν*R)};
   },
@@ -467,24 +467,24 @@ thermo:{
      u ∈ [0, ½] — первый участок, u ∈ [½, 1] — второй. Почти все задачи
      вида «газ перевели из состояния 1 в состояние 3 через 2» решаются
      здесь без бумаги: теплота, работа и ΔU считаются по всему пути. */
-  цепь(p){ return p.proc2&&p.proc2!=='none'; },
+  circuit(p){ return p.proc2&&p.proc2!=='none'; },
   stateAt(p,u){
     const V0=p.V0/1000, P0=p.n*this.R*p.T0/V0;
-    const ц1={V:p.Vend,P:(p.Pend||100)*1000,n:p.npoly==null?1.2:p.npoly,T:p.Tend};
-    const к=st=>Object.assign(st,{P0,V0});
-    if(!this.цепь(p)) return к(this.участок(p,p.proc,p.V0,P0,p.T0,ц1,u));
-    if(u<=0.5) return к(this.участок(p,p.proc,p.V0,P0,p.T0,ц1,u*2));
-    const b=this.участок(p,p.proc,p.V0,P0,p.T0,ц1,1);
-    return к(this.участок(p,p.proc2,b.V,b.P,b.T,{V:p.V2==null?20:p.V2,T:p.T2==null?400:p.T2},(u-0.5)*2));
+    const c1={V:p.Vend,P:(p.Pend||100)*1000,n:p.npoly==null?1.2:p.npoly,T:p.Tend};
+    const k=st=>Object.assign(st,{P0,V0});
+    if(!this.circuit(p)) return k(this.участок(p,p.proc,p.V0,P0,p.T0,c1,u));
+    if(u<=0.5) return k(this.участок(p,p.proc,p.V0,P0,p.T0,c1,u*2));
+    const b=this.участок(p,p.proc,p.V0,P0,p.T0,c1,1);
+    return k(this.участок(p,p.proc2,b.V,b.P,b.T,{V:p.V2==null?20:p.V2,T:p.T2==null?400:p.T2},(u-0.5)*2));
   },
   /* Работа газа = ∫P dV, по Симпсону; у цепочки — по каждому участку
      отдельно, чтобы излом в точке ½ не портил точность. */
   workTo(p,u){
-    const инт=(a,b)=>{ if(b<=a) return 0; const N=60, h=(b-a)/N; let W=0;
+    const integral=(a,b)=>{ if(b<=a) return 0; const N=60, h=(b-a)/N; let W=0;
       for(let i=0;i<N;i+=2){ const x=this.stateAt(p,a+i*h), m=this.stateAt(p,a+(i+1)*h), y=this.stateAt(p,a+(i+2)*h);
         W+=(y.Vm-x.Vm)/6*(x.P+4*m.P+y.P); } return W; };
-    if(!this.цепь(p)) return p.proc==='isochor'?0:инт(0,u);
-    return инт(0,Math.min(u,0.5))+(u>0.5?инт(0.5,u):0);
+    if(!this.circuit(p)) return p.proc==='isochor'?0:integral(0,u);
+    return integral(0,Math.min(u,0.5))+(u>0.5?integral(0.5,u):0);
   },
   init(p){
     const mol=[];
@@ -518,10 +518,10 @@ thermo:{
   Cv(p){ return this.R/Math.max(p.gamma-1,1e-6); },
   readouts(s,p){
     const st=this.stateAt(p,s.u), W=this.workTo(p,s.u);
-    const dU=(p.proc==='iso'&&!this.цепь(p))?0 : p.n*this.Cv(p)*(st.T-p.T0);
+    const dU=(p.proc==='iso'&&!this.circuit(p))?0 : p.n*this.Cv(p)*(st.T-p.T0);
     const Q=dU+W;                                                // первый закон: Q=ΔU+W
-    const ИМ={iso:'изотерма',isobar:'изобара',isochor:'изохора',adiab:'адиабата',line:'прямая на pV',poly:'политропа'};
-    const out=[['t',s.t,'с'],['процесс',0,this.цепь(p)?`${ИМ[p.proc]} → ${ИМ[p.proc2]}, сейчас участок ${s.u<=0.5?1:2}`:ИМ[p.proc]],
+    const IM={iso:'изотерма',isobar:'изобара',isochor:'изохора',adiab:'адиабата',line:'прямая на pV',poly:'политропа'};
+    const out=[['t',s.t,'с'],['процесс',0,this.circuit(p)?`${IM[p.proc]} → ${IM[p.proc2]}, сейчас участок ${s.u<=0.5?1:2}`:IM[p.proc]],
             ['объём V',st.V,'л'],['давление P',st.P/1000,'кПа'],['температура T',st.T,'K'],
             ['работа газа W',W,'Дж'],['ΔU внутр. энергия',dU,'Дж'],['теплота Q = ΔU + W',Q,'Дж'],
             ['Cv = R/(γ−1)',this.Cv(p),'Дж/(моль·К)'],
@@ -560,9 +560,9 @@ thermo:{
   },
   /* куда сейчас идёт теплота: знак dQ на следующем шаге процесса */
   тепло(p,s){
-    if(p.proc==='adiab'&&!this.цепь(p)) return 'изол';
-    const Q=u=>{ const st=this.stateAt(p,u); return ((p.proc==='iso'&&!this.цепь(p))?0:p.n*this.Cv(p)*(st.T-p.T0))+this.workTo(p,u); };
-    if(this.цепь(p)&&((s.u<=0.5?p.proc:p.proc2)==='adiab')) return 'изол';
+    if(p.proc==='adiab'&&!this.circuit(p)) return 'изол';
+    const Q=u=>{ const st=this.stateAt(p,u); return ((p.proc==='iso'&&!this.circuit(p))?0:p.n*this.Cv(p)*(st.T-p.T0))+this.workTo(p,u); };
+    if(this.circuit(p)&&((s.u<=0.5?p.proc:p.proc2)==='adiab')) return 'изол';
     const u2=clamp(s.u+0.004*(s.dir||1),0,1), d=(Q(u2)-Q(s.u))*Math.sign(u2-s.u||1);
     return Math.abs(d)<1e-9?null:(d>0?'нагрев':'холод');
   },
@@ -571,46 +571,46 @@ thermo:{
      задаются прямо на цилиндре: штриховые отметки V₀, V и V₂ тянутся
      вверх-вниз. Справа — шкала температуры 0…1200 К: на ней T₀ и, для
      изохоры, конечная температура. */
-  ШКАЛА_V:42, ШКАЛА_T:1200,
-  геом(){ return {cx:-0.7,низ:-3,H:6,ш:2.6}; },
+  SCALE_V:42, SCALE_T:1200,
+  geomOf(){ return {cx:-0.7,bottomPart:-3,H:6,ww_:2.6}; },
   tools(p){ const S=this;
-    return [РУЧКИ({name:'Объёмы и температуры',
-      ручки(p){ const g=S.геом(), y=V=>g.низ+g.H*clamp(V/S.ШКАЛА_V,0.04,0.98), xT=g.cx+g.ш/2+0.35, yT=T=>g.низ+g.H*clamp(T/S.ШКАЛА_T,0,1);
-        const из=V=>(т,wx,wy)=>т.set(V,(wy-g.низ)/g.H*S.ШКАЛА_V), изT=k=>(т,wx,wy)=>т.set(k,(wy-g.низ)/g.H*S.ШКАЛА_T);
-        const h=[{id:'V0',x:g.cx-g.ш/2,y:y(p.V0),имя:p=>`V₀ = ${p.V0} л`,тянуть:из('V0'),клав:{ArrowUp:['V0',0.5],ArrowDown:['V0',-0.5]}},
-          {id:'T0',x:xT,y:yT(p.T0),имя:p=>`T₀ = ${p.T0} K`,тянуть:изT('T0'),клав:{ArrowUp:['T0',10],ArrowDown:['T0',-10]}}];
-        if(p.proc==='isochor') h.push({id:'Tend',x:xT,y:yT(p.Tend),имя:p=>`T = ${p.Tend} K`,тянуть:изT('Tend'),клав:{ArrowUp:['Tend',10],ArrowDown:['Tend',-10]}});
-        else h.push({id:'Vend',x:g.cx+g.ш/2,y:y(p.Vend),имя:p=>`V = ${p.Vend} л`,тянуть:из('Vend'),клав:{ArrowUp:['Vend',0.5],ArrowDown:['Vend',-0.5]}});
-        if(S.цепь(p)){ if(p.proc2==='isochor') h.push({id:'T2',x:xT,y:yT(p.T2),имя:p=>`T₂ = ${p.T2} K`,тянуть:изT('T2'),клав:{ArrowUp:['T2',10],ArrowDown:['T2',-10]}});
-          else h.push({id:'V2',x:g.cx+g.ш/2,y:y(p.V2),имя:p=>`V₂ = ${p.V2} л`,тянуть:из('V2'),клав:{ArrowUp:['V2',0.5],ArrowDown:['V2',-0.5]}}); }
+    return [HANDLES({name:'Объёмы и температуры',
+      gripsOf(p){ const g=S.geomOf(), y=V=>g.bottomPart+g.H*clamp(V/S.SCALE_V,0.04,0.98), xT=g.cx+g.ww_/2+0.35, yT=T=>g.bottomPart+g.H*clamp(T/S.SCALE_T,0,1);
+        const from=V=>(t,wx,wy)=>t.set(V,(wy-g.bottomPart)/g.H*S.SCALE_V), fromT=k=>(t,wx,wy)=>t.set(k,(wy-g.bottomPart)/g.H*S.SCALE_T);
+        const h=[{id:'V0',x:g.cx-g.ww_/2,y:y(p.V0),name_:p=>`V₀ = ${p.V0} л`,drag_:from('V0'),keys_:{ArrowUp:['V0',0.5],ArrowDown:['V0',-0.5]}},
+          {id:'T0',x:xT,y:yT(p.T0),name_:p=>`T₀ = ${p.T0} K`,drag_:fromT('T0'),keys_:{ArrowUp:['T0',10],ArrowDown:['T0',-10]}}];
+        if(p.proc==='isochor') h.push({id:'Tend',x:xT,y:yT(p.Tend),name_:p=>`T = ${p.Tend} K`,drag_:fromT('Tend'),keys_:{ArrowUp:['Tend',10],ArrowDown:['Tend',-10]}});
+        else h.push({id:'Vend',x:g.cx+g.ww_/2,y:y(p.Vend),name_:p=>`V = ${p.Vend} л`,drag_:from('Vend'),keys_:{ArrowUp:['Vend',0.5],ArrowDown:['Vend',-0.5]}});
+        if(S.circuit(p)){ if(p.proc2==='isochor') h.push({id:'T2',x:xT,y:yT(p.T2),name_:p=>`T₂ = ${p.T2} K`,drag_:fromT('T2'),keys_:{ArrowUp:['T2',10],ArrowDown:['T2',-10]}});
+          else h.push({id:'V2',x:g.cx+g.ww_/2,y:y(p.V2),name_:p=>`V₂ = ${p.V2} л`,drag_:from('V2'),keys_:{ArrowUp:['V2',0.5],ArrowDown:['V2',-0.5]}}); }
         return h; }})]; },
   /* Цилиндр дном вниз, поршень сверху. Газ окрашен по температуре; плита
      под дном красная, когда газ получает теплоту, синяя — когда отдаёт;
      на адиабате стенки заштрихованы — теплоизоляция. */
   draw(ctx,s,v,p){
     const ink=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), px=1/ppm();
-    const st=this.stateAt(p,s.u), g=this.геом(), y=V=>g.низ+g.H*clamp(V/this.ШКАЛА_V,0.04,0.98);
-    const тепло=this.тепло(p,s);
-    АРТ.цилиндр(ctx,{x:g.cx,низ:g.низ,ш:g.ш,H:g.H,верхГаза:y(st.V),T:st.T,мол:p.showMol?s.mol:null,тепло,плотн:Math.sqrt(p.V0/st.V)},v);
+    const st=this.stateAt(p,s.u), g=this.geomOf(), y=V=>g.bottomPart+g.H*clamp(V/this.SCALE_V,0.04,0.98);
+    const heat=this.тепло(p,s);
+    ART.cylinderOf(ctx,{x:g.cx,bottomPart:g.bottomPart,ww_:g.ww_,H:g.H,gasTop:y(st.V),T:st.T,molOf:p.showMol?s.mol:null,тепло: heat,dens:Math.sqrt(p.V0/st.V)},v);
     // отметки объёмов на стенке
     ctx.strokeStyle=meas; ctx.lineWidth=1*px; ctx.setLineDash([3*px,3*px]);
-    const отм=[[p.V0,'V₀']]; if(p.proc!=='isochor') отм.push([p.Vend,this.цепь(p)?'V₁':'V']); if(this.цепь(p)&&p.proc2!=='isochor') отм.push([p.V2,'V₂']);
-    for(const [V,н] of отм){ ctx.beginPath(); ctx.moveTo(g.cx-g.ш/2-0.15,y(V)); ctx.lineTo(g.cx+g.ш/2+0.15,y(V)); ctx.stroke(); }
+    const mark_=[[p.V0,'V₀']]; if(p.proc!=='isochor') mark_.push([p.Vend,this.circuit(p)?'V₁':'V']); if(this.circuit(p)&&p.proc2!=='isochor') mark_.push([p.V2,'V₂']);
+    for(const [V,n] of mark_){ ctx.beginPath(); ctx.moveTo(g.cx-g.ww_/2-0.15,y(V)); ctx.lineTo(g.cx+g.ww_/2+0.15,y(V)); ctx.stroke(); }
     ctx.setLineDash([]);
-    отм.forEach(([V,н])=>v.label(ctx,н,g.cx-g.ш/2-0.15,y(V),-22,0,meas));
+    mark_.forEach(([V,n2])=>v.label(ctx,n2,g.cx-g.ww_/2-0.15,y(V),-22,0,meas));
     // шкала температуры
-    const xT=g.cx+g.ш/2+0.35, yT=T=>g.низ+g.H*clamp(T/this.ШКАЛА_T,0,1);
-    ctx.strokeStyle=ink3; ctx.lineWidth=1*px; ctx.beginPath(); ctx.moveTo(xT,g.низ); ctx.lineTo(xT,g.низ+g.H);
-    for(let T=0;T<=this.ШКАЛА_T;T+=100){ ctx.moveTo(xT,yT(T)); ctx.lineTo(xT+(T%500?0.06:0.12),yT(T)); } ctx.stroke();
-    ctx.fillStyle=АРТ.ц(АРТ.цветT(st.T),0.9); ctx.fillRect(xT-0.04,g.низ,0.08,yT(st.T)-g.низ);
-    const st2=14/ppm(), xr=xT+0.35, yt=g.низ+g.H;
+    const xT=g.cx+g.ww_/2+0.35, yT=T=>g.bottomPart+g.H*clamp(T/this.SCALE_T,0,1);
+    ctx.strokeStyle=ink3; ctx.lineWidth=1*px; ctx.beginPath(); ctx.moveTo(xT,g.bottomPart); ctx.lineTo(xT,g.bottomPart+g.H);
+    for(let T=0;T<=this.SCALE_T;T+=100){ ctx.moveTo(xT,yT(T)); ctx.lineTo(xT+(T%500?0.06:0.12),yT(T)); } ctx.stroke();
+    ctx.fillStyle=ART.cc_(ART.colorT(st.T),0.9); ctx.fillRect(xT-0.04,g.bottomPart,0.08,yT(st.T)-g.bottomPart);
+    const st2=14/ppm(), xr=xT+0.35, yt=g.bottomPart+g.H;
     v.text(ctx,`V = ${st.V.toFixed(1)} л`,xr,yt-st2*0.5,ink,10,'left',true);
     v.text(ctx,`P = ${(st.P/1000).toFixed(0)} кПа`,xr,yt-st2*1.5,ink,10,'left',true);
     v.text(ctx,`T = ${st.T.toFixed(0)} K`,xr,yt-st2*2.5,ink,10,'left',true);
-    const подп={нагрев:'газ получает теплоту',холод:'газ отдаёт теплоту',изол:'теплоизоляция: Q = 0'}[тепло]||'теплообмена нет';
-    v.text(ctx,подп,xr,yt-st2*3.7,тепло==='нагрев'?v.c('--danger'):тепло==='холод'?v.c('--accent'):ink3,10,'left');
+    const subOf={нагрев:'газ получает теплоту',холод:'газ отдаёт теплоту',изол:'теплоизоляция: Q = 0'}[heat]||'теплообмена нет';
+    v.text(ctx,subOf,xr,yt-st2*3.7,heat==='нагрев'?v.c('--danger'):heat==='холод'?v.c('--accent'):ink3,10,'left');
     const nm={iso:'изотермический',isobar:'изобарический',isochor:'изохорический',adiab:'адиабатический',line:'линейный',poly:'политропический'};
-    v.text(ctx,this.цепь(p)?`${nm[p.proc]}, затем ${nm[p.proc2]}`:nm[p.proc]+' процесс',g.cx,g.низ+g.H+g.ш*0.3+st2,ink3,10,'center');
+    v.text(ctx,this.circuit(p)?`${nm[p.proc]}, затем ${nm[p.proc2]}`:nm[p.proc]+' процесс',g.cx,g.bottomPart+g.H+g.ww_*0.3+st2,ink3,10,'center');
   }
 }
 ,
@@ -723,21 +723,21 @@ carnot:{
     const st=this.stateAt(p,s.f), seg=Math.floor(((s.f%4)+4)%4), pt=this.points(p);
     const Vmin=Math.min(pt.VA,pt.VB,pt.VC,pt.VD)*1000, Vmax=Math.max(pt.VA,pt.VB,pt.VC,pt.VD)*1000;
     const uV=(st.V-Vmin)/(Vmax-Vmin+1e-9);
-    const cx=-0.7, низ=-3, H=6, ш=2.6, верх=низ+H*clamp(0.12+0.8*uV,0.1,0.92);
-    const тепло=p.showRes?['нагрев','изол','холод','изол'][seg]:(seg%2?'изол':null);
-    АРТ.цилиндр(ctx,{x:cx,низ,ш,H,верхГаза:верх,T:st.T,тепло,t:s.t,сила:0.9},v);
+    const cx=-0.7, bottomPart=-3, H=6, w=2.6, topOf=bottomPart+H*clamp(0.12+0.8*uV,0.1,0.92);
+    const heat=p.showRes?['нагрев','изол','холод','изол'][seg]:(seg%2?'изол':null);
+    ART.cylinderOf(ctx,{x:cx,bottomPart,ww_: w,H,gasTop:topOf,T:st.T,тепло: heat,t:s.t,сила:0.9},v);
     // шкала температуры 0…1200 K: газ, T₁ и T₂
-    const px=1/ppm(), xT=cx+ш/2+0.35, yT=T=>низ+H*clamp(T/1200,0,1);
-    ctx.strokeStyle=ink3; ctx.lineWidth=1*px; ctx.beginPath(); ctx.moveTo(xT,низ); ctx.lineTo(xT,низ+H); ctx.stroke();
-    ctx.fillStyle=АРТ.ц(АРТ.цветT(st.T),0.9); ctx.fillRect(xT-0.04,низ,0.08,yT(st.T)-низ);
+    const px=1/ppm(), xT=cx+w/2+0.35, yT=T=>bottomPart+H*clamp(T/1200,0,1);
+    ctx.strokeStyle=ink3; ctx.lineWidth=1*px; ctx.beginPath(); ctx.moveTo(xT,bottomPart); ctx.lineTo(xT,bottomPart+H); ctx.stroke();
+    ctx.fillStyle=ART.cc_(ART.colorT(st.T),0.9); ctx.fillRect(xT-0.04,bottomPart,0.08,yT(st.T)-bottomPart);
     for(const [T,c] of [[p.T1,dang],[p.T2,sec]]){ ctx.strokeStyle=c; ctx.lineWidth=1.4*px; ctx.beginPath(); ctx.moveTo(xT-0.12,yT(T)); ctx.lineTo(xT+0.12,yT(T)); ctx.stroke(); }
-    const st2=14/ppm(), xr=cx+ш/2+0.75;
+    const st2=14/ppm(), xr=cx+w/2+0.75;
     const phase=['A→B изотерм. расширение','B→C адиабат. расширение','C→D изотерм. сжатие','D→A адиабат. сжатие'][seg];
-    v.text(ctx,phase,xr,низ+H-st2*0.5,ink,10,'left',true);
-    v.text(ctx,`T = ${st.T.toFixed(0)} K`,xr,низ+H-st2*1.5,ink,10,'left');
+    v.text(ctx,phase,xr,bottomPart+H-st2*0.5,ink,10,'left',true);
+    v.text(ctx,`T = ${st.T.toFixed(0)} K`,xr,bottomPart+H-st2*1.5,ink,10,'left');
     if(p.showRes){
-      v.text(ctx,`нагреватель T₁ = ${p.T1} K`,xr,низ+H-st2*3,seg===0?dang:ink3,10,'left',seg===0);
-      v.text(ctx,`холодильник T₂ = ${p.T2} K`,xr,низ+H-st2*4,seg===2?sec:ink3,10,'left',seg===2);
+      v.text(ctx,`нагреватель T₁ = ${p.T1} K`,xr,bottomPart+H-st2*3,seg===0?dang:ink3,10,'left',seg===0);
+      v.text(ctx,`холодильник T₂ = ${p.T2} K`,xr,bottomPart+H-st2*4,seg===2?sec:ink3,10,'left',seg===2);
     }
   }
 }
@@ -888,7 +888,7 @@ calorimetry:{
     ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(cx,cy,v.lw(4.5),0,7); ctx.fill();
     v.label(ctx,`${cur.T.toFixed(1)} °C`,cx,cy,8,-8,dang);
     // ---- полоса подведённой теплоты ----
-    let низ=y0-14/ppm();
+    let bottomPart=y0-14/ppm();
     if(p.bar){
       const by=-2.5-10/ppm(), bh=0.42;
       ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.2);
@@ -902,12 +902,12 @@ calorimetry:{
       ctx.fillStyle=dang; ctx.globalAlpha=.55;
       ctx.fillRect(x0,by,cx-x0,bh); ctx.globalAlpha=1;
       const k=1/ppm();
-      низ=КС.абзац(ctx,v,`подведено Q = ${(s.Q/1000).toFixed(1)} из ${(Qt/1000).toFixed(1)} кДж; ширина участка — сколько теплоты он «съедает»`,x0,by-11*k,x1-x0,ink3,9.5);
+      bottomPart=QS.paragraph(ctx,v,`подведено Q = ${(s.Q/1000).toFixed(1)} из ${(Qt/1000).toFixed(1)} кДж; ширина участка — сколько теплоты он «съедает»`,x0,by-11*k,x1-x0,ink3,9.5);
     }
     // вывод — строками в пикселях под полосой: при любом масштабе не наезжают
-    { const k=1/ppm(), yb=низ-6*k;
+    { const k=1/ppm(), yb=bottomPart-6*k;
       v.text(ctx,`${S.name}, ${p.m} кг: сейчас — ${cur.kind}`,x0,yb,acc,10,'left',true);
-      КС.абзац(ctx,v,'на полке вся теплота идёт на разрыв связей, а не на нагрев — термометр стоит',x0,yb-15*k,x1-x0,ink3,10); }
+      QS.paragraph(ctx,v,'на полке вся теплота идёт на разрыв связей, а не на нагрев — термометр стоит',x0,yb-15*k,x1-x0,ink3,10); }
   }
 }
 ,
@@ -1068,15 +1068,15 @@ bernoulli:{
      горловины, напор на входе (верх первого пьезометра) и расход (стрелка
      у входа); зонд — скорость, давление и напор в любой точке трубы. */
   tools(p){ const S=this, A=r=>Math.pow(r/0.66,2)*100;
-    return [РУЧКИ({name:'Сечения, подъём, напор, расход',
-      ручки(p){ return [
-        {id:'A1',x:-5.2,y:S.yAt(p,-5.2)+S.rAt(p,-5.2),имя:p=>`A₁ = ${p.A1} см²`,тянуть(т,wx,wy){ т.set('A1',A(Math.max(0.05,wy-S.yAt(т.p,-5.2)))); },клав:{ArrowUp:['A1',5],ArrowDown:['A1',-5]}},
-        {id:'A2',x:0.6,y:S.yAt(p,0.6)+S.rAt(p,0.6),имя:p=>`A₂ = ${p.A2} см²`,тянуть(т,wx,wy){ т.set('A2',A(Math.max(0.05,wy-т.p.dy))); },клав:{ArrowUp:['A2',5],ArrowDown:['A2',-5]}},
-        {id:'dy',x:0,y:p.dy,имя:p=>`подъём ${p.dy} м`,тянуть(т,wx,wy){ т.set('dy',wy); },клав:{ArrowUp:['dy',0.1],ArrowDown:['dy',-0.1]}},
-        {id:'H1',x:-4.2,y:S.yAt(p,-4.2)+S.rAt(p,-4.2)+p.H1*0.42,имя:p=>`H₁ = ${p.H1} м`,тянуть(т,wx,wy){ т.set('H1',(wy-S.yAt(т.p,-4.2)-S.rAt(т.p,-4.2))/0.42); },клав:{ArrowUp:['H1',0.1],ArrowDown:['H1',-0.1]}},
-        {id:'Q',x:S.X0-0.3,y:S.yAt(p,S.X0)-S.rAt(p,S.X0)-0.35-p.Q*0.008,имя:p=>`Q = ${p.Q} л/с (тяните вниз)`,тянуть(т,wx,wy){ т.set('Q',(S.yAt(т.p,S.X0)-S.rAt(т.p,S.X0)-0.35-wy)/0.008); },клав:{ArrowUp:['Q',-1],ArrowDown:['Q',1]}}]; }}),
-      ЗОНД({hint:'щёлкните внутрь трубы — местные скорость, давление и напор',
-        замер(p,s,x,y){ if(x<S.X0||x>S.X1||Math.abs(y-S.yAt(p,x))>S.rAt(p,x)) return null;
+    return [HANDLES({name:'Сечения, подъём, напор, расход',
+      gripsOf(p){ return [
+        {id:'A1',x:-5.2,y:S.yAt(p,-5.2)+S.rAt(p,-5.2),name_:p=>`A₁ = ${p.A1} см²`,drag_(t,wx,wy){ t.set('A1',A(Math.max(0.05,wy-S.yAt(t.p,-5.2)))); },keys_:{ArrowUp:['A1',5],ArrowDown:['A1',-5]}},
+        {id:'A2',x:0.6,y:S.yAt(p,0.6)+S.rAt(p,0.6),name_:p=>`A₂ = ${p.A2} см²`,drag_(t,wx,wy){ t.set('A2',A(Math.max(0.05,wy-t.p.dy))); },keys_:{ArrowUp:['A2',5],ArrowDown:['A2',-5]}},
+        {id:'dy',x:0,y:p.dy,name_:p=>`подъём ${p.dy} м`,drag_(t,wx,wy){ t.set('dy',wy); },keys_:{ArrowUp:['dy',0.1],ArrowDown:['dy',-0.1]}},
+        {id:'H1',x:-4.2,y:S.yAt(p,-4.2)+S.rAt(p,-4.2)+p.H1*0.42,name_:p=>`H₁ = ${p.H1} м`,drag_(t,wx,wy){ t.set('H1',(wy-S.yAt(t.p,-4.2)-S.rAt(t.p,-4.2))/0.42); },keys_:{ArrowUp:['H1',0.1],ArrowDown:['H1',-0.1]}},
+        {id:'Q',x:S.X0-0.3,y:S.yAt(p,S.X0)-S.rAt(p,S.X0)-0.35-p.Q*0.008,name_:p=>`Q = ${p.Q} л/с (тяните вниз)`,drag_(t,wx,wy){ t.set('Q',(S.yAt(t.p,S.X0)-S.rAt(t.p,S.X0)-0.35-wy)/0.008); },keys_:{ArrowUp:['Q',-1],ArrowDown:['Q',1]}}]; }}),
+      PROBE({hint:'щёлкните внутрь трубы — местные скорость, давление и напор',
+        measurement(p,s,x,y){ if(x<S.X0||x>S.X1||Math.abs(y-S.yAt(p,x))>S.rAt(p,x)) return null;
           return [`v = ${S.vAt(p,x).toFixed(2)} м/с`,`p = ${(S.pAt(p,x)/1000).toFixed(2)} кПа (избыточное)`,`напор H = ${S.headAt(p,x).toFixed(2)} м`,`Re = ${Math.round(S.Re(p,x))}`]; }})]; },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'),
@@ -1088,23 +1088,23 @@ bernoulli:{
     /* Строгий рисунок: стенки трубы — линии, жидкость — один тон. Линии
        тока сходятся в горловине, частицы оставляют штрих тем длиннее, чем
        быстрее идут: неразрывность видна без подписей. */
-    const px=1/ppm(), тон={water:'вода',oil:'масло',gly:'глицерин',merc:'ртуть'}[p.liq]||'вода';
+    const px=1/ppm(), tone={water:'вода',oil:'масло',gly:'глицерин',merc:'ртуть'}[p.liq]||'вода';
     const top=xs.map(x=>[x,this.yAt(p,x)+this.rAt(p,x)]);
     const bot=xs.map(x=>[x,this.yAt(p,x)-this.rAt(p,x)]);
-    ctx.fillStyle=АРТ.заливкаЖ(тон); ctx.beginPath();
+    ctx.fillStyle=ART.liquidFill(tone); ctx.beginPath();
     top.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); for(let i=bot.length-1;i>=0;i--) ctx.lineTo(bot[i][0],bot[i][1]);
     ctx.closePath(); ctx.fill();
     ctx.strokeStyle=ink; ctx.lineWidth=1.8*px;
     for(const A of [top,bot]){ ctx.beginPath(); A.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke(); }
     if(p.lines){
-      ctx.strokeStyle=АРТ.ц(АРТ.тон(тон),0.35); ctx.lineWidth=0.8*px;
+      ctx.strokeStyle=ART.cc_(ART.tone(tone),0.35); ctx.lineWidth=0.8*px;
       for(const f of [-0.66,-0.33,0,0.33,0.66]){ ctx.beginPath();
         xs.forEach((x,i)=>{ const y=this.yAt(p,x)+f*this.rAt(p,x); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke(); }
       const k=0.5/Math.max(this.vAt(p,this.X0),1e-6);
-      ctx.strokeStyle=АРТ.линияЖ(тон); ctx.lineCap='round'; ctx.lineWidth=1.6*px;
+      ctx.strokeStyle=ART.liquidLine(tone); ctx.lineCap='round'; ctx.lineWidth=1.6*px;
       for(const q of s.parts){
         const r=this.rAt(p,q.x), y=this.yAt(p,q.x)+q.s*r*0.78;
-        const дл=clamp(this.vAt(p,q.x)*k*0.35,0.04,1.2), xa=Math.max(this.X0,q.x-дл), ya=this.yAt(p,xa)+q.s*this.rAt(p,xa)*0.78;
+        const lenOf=clamp(this.vAt(p,q.x)*k*0.35,0.04,1.2), xa=Math.max(this.X0,q.x-lenOf), ya=this.yAt(p,xa)+q.s*this.rAt(p,xa)*0.78;
         ctx.beginPath(); ctx.moveTo(xa,ya); ctx.lineTo(q.x,y); ctx.stroke();
       }
     }
@@ -1112,11 +1112,11 @@ bernoulli:{
     if(p.mano){
       const HS=0.42, Hmax=Math.max(p.H1,...[-4.2,0,4.2].map(x=>this.headAt(p,x)));
       for(const x of [-4.2,0,4.2]){
-        const yTop=this.yAt(p,x)+this.rAt(p,x), H=this.headAt(p,x), col=Math.max(0,H)*HS, верхТр=yTop+Math.max(Hmax*HS+0.5,0.8), ш=0.13;
-        if(H>0) АРТ.жидкость(ctx,x-ш,yTop,x+ш,yTop+col,{тон});
-        АРТ.стакан(ctx,x-ш,x+ш,yTop,верхТр,0,{дно:false,lw:1.4});
-        if(H<=0){ ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.8); ctx.beginPath(); ctx.moveTo(x-ш,yTop); ctx.lineTo(x+ш,yTop); ctx.stroke(); }
-        v.label(ctx,`H = ${H.toFixed(2)} м`,x+ш,yTop+col,6,0,H>0?ink:dang);
+        const yTop=this.yAt(p,x)+this.rAt(p,x), H=this.headAt(p,x), col=Math.max(0,H)*HS, tubeTop=yTop+Math.max(Hmax*HS+0.5,0.8), w=0.13;
+        if(H>0) ART.жидкость(ctx,x-w,yTop,x+w,yTop+col,{tone});
+        ART.beaker(ctx,x-w,x+w,yTop,tubeTop,0,{bottomOf:false,lw:1.4});
+        if(H<=0){ ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.8); ctx.beginPath(); ctx.moveTo(x-w,yTop); ctx.lineTo(x+w,yTop); ctx.stroke(); }
+        v.label(ctx,`H = ${H.toFixed(2)} м`,x+w,yTop+col,6,0,H>0?ink:dang);
       }
       const y0=this.yAt(p,X0)+this.rAt(p,X0)+p.H1*0.42;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.45; ctx.lineWidth=v.lw(1); ctx.setLineDash([v.lw(4),v.lw(4)]);
@@ -1141,7 +1141,7 @@ bernoulli:{
       const Y=h=>gy+(h-lo)/Math.max(hi-lo,1e-6)*gh;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(X0,Y(0)); ctx.lineTo(X1,Y(0)); ctx.stroke(); ctx.globalAlpha=1;
-      ctx.fillStyle=АРТ.ц(АРТ.rgb(acc)||[40,80,200],0.08); ctx.beginPath(); ctx.moveTo(X0,Y(0));
+      ctx.fillStyle=ART.cc_(ART.rgb(acc)||[40,80,200],0.08); ctx.beginPath(); ctx.moveTo(X0,Y(0));
       xs.forEach((x,i)=>ctx.lineTo(x,Y(hs[i]))); ctx.lineTo(X1,Y(0)); ctx.closePath(); ctx.fill();
       ctx.strokeStyle=acc; ctx.lineWidth=v.lw(2);
       ctx.beginPath();

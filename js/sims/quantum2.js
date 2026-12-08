@@ -16,7 +16,7 @@
    одинаковые настройки дают одинаковую картину, а статистика сходится к
    теории так, как в опыте.
    ============================================================================= */
-const КВ2={
+const KV2={
   rnd(s){ s.seed=(Math.imul(s.seed^(s.seed>>>15),2246822507)+0x9e3779b9)|0;
     return ((s.seed>>>0)%1000003)/1000003; },
   sinc(x){ return Math.abs(x)<1e-9 ? 1 : Math.sin(x)/x; }
@@ -55,33 +55,33 @@ slits1:{
   /* интенсивность на экране в точке x (мм); малые углы: sin θ ≈ x/L */
   I(p,x){
     const s=x*1e-3/p.L, λ=this.lam(p);
-    const env=Math.pow(КВ2.sinc(Math.PI*p.a*s/λ),2);
+    const env=Math.pow(KV2.sinc(Math.PI*p.a*s/λ),2);
     if(p.open!=='both' || p.which) return env;         // одна щель или известен путь — без интерференции
     return env*Math.pow(Math.cos(Math.PI*p.d*s/λ),2);
   },
   X(p){ return 1.5*this.envelope(p); },               // полуширина экрана, мм: центральный максимум огибающей и половина соседних
   BINS:120,
-  init(p){ return {t:0,seed:20260926,hits:[],bins:new Array(this.BINS).fill(0),полёт:[],копилка:0,__stop:null}; },
+  init(p){ return {t:0,seed:20260926,hits:[],bins:new Array(this.BINS).fill(0),flight:[],piggy:0,__stop:null}; },
   step(s,dt,p){
     s.t+=dt;
-    s.копилка+=dt*p.rate;
+    s.piggy+=dt*p.rate;
     const X=this.X(p);
-    while(s.копилка>=1){
-      s.копилка-=1;
+    while(s.piggy>=1){
+      s.piggy-=1;
       // точка на экране — отбором по |ψ|² (максимум равен 1 в центре)
-      let x, охр=0;
-      do{ x=(КВ2.rnd(s)*2-1)*X; } while(КВ2.rnd(s)>this.I(p,x) && ++охр<400);
-      const y=КВ2.rnd(s);                              // высота вдоль щели — равномерно
-      const щель = p.open==='left'?1 : p.open==='right'?-1 : (КВ2.rnd(s)<0.5?1:-1);
-      s.полёт.push({x,y,щель,t:0});
-      if(s.полёт.length>60) { const q=s.полёт.shift(); this.засчитать(s,q,X); }
+      let x, ochre=0;
+      do{ x=(KV2.rnd(s)*2-1)*X; } while(KV2.rnd(s)>this.I(p,x) && ++ochre<400);
+      const y=KV2.rnd(s);                              // высота вдоль щели — равномерно
+      const slit = p.open==='left'?1 : p.open==='right'?-1 : (KV2.rnd(s)<0.5?1:-1);
+      s.flight.push({x,y,щель: slit,t:0});
+      if(s.flight.length>60) { const q=s.flight.shift(); this.countIt(s,q,X); }
     }
-    const скорость=Math.max(1.6,p.rate/30);               // при частом счёте летят быстрее, чтобы долетать
-    for(const q of s.полёт) q.t+=dt*скорость;
-    while(s.полёт.length && s.полёт[0].t>=1) this.засчитать(s,s.полёт.shift(),X);
+    const speed=Math.max(1.6,p.rate/30);               // при частом счёте летят быстрее, чтобы долетать
+    for(const q of s.flight) q.t+=dt*speed;
+    while(s.flight.length && s.flight[0].t>=1) this.countIt(s,s.flight.shift(),X);
     if(p.Nstop>0 && s.hits.length>=p.Nstop){ s.__stop=`Попаданий: ${s.hits.length}. Сравните гистограмму с кривой |ψ|²`; }
   },
-  засчитать(s,q,X){
+  countIt(s,q,X){
     s.hits.push(q); if(s.hits.length>20000) s.hits.shift();
     const b=Math.floor((q.x+X)/(2*X)*this.BINS); if(b>=0&&b<this.BINS) s.bins[b]++;
   },
@@ -127,7 +127,7 @@ slits1:{
       v.label(ctx,'детектор: какая щель',wall+0.35,ys,-60,-18,dang);
     }
     // летящие электроны: до стенки прямо, потом к точке попадания
-    for(const q of s.полёт){
+    for(const q of s.flight){
       const yh=Y(q.x), sl=q.щель*ys;
       let x,y;
       if(q.t<0.5){ const u=q.t/0.5; x=src+(wall-src)*u; y=sl*u; }

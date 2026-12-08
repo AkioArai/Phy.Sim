@@ -17,22 +17,22 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
      между собой: разошлись — значит кэш отдал разнородные файлы.
    Проставлять это руками в трёх файлах означает однажды забыть — и забыть
    ровно там, где ошибка не видна до выпуска. Поэтому сборка вписывает сама. */
-function проставитьВерсию(){
+function stampVersion(){
   const v = JSON.parse(read('package.json')).version;
-  const правки = [
-    ['sw.js',       /const ВЕРСИЯ = '[^']*';/,                  `const ВЕРСИЯ = '${v}';`],
+  const edits = [
+    ['sw.js',       /const VERSION = '[^']*';/,                  `const VERSION = '${v}';`],
     ['index.html',  /<meta name="physim-build" content="[^"]*">/, `<meta name="physim-build" content="${v}">`],
     ['js/app.js',   /window\.PHYSIM_BUILD = '[^']*';/,           `window.PHYSIM_BUILD = '${v}';`],
   ];
-  for(const [файл, что, чем] of правки){
-    const было = read(файл);
-    if(!что.test(было)) throw new Error(`в ${файл} не найдена метка версии — сборка не может её проставить`);
-    const стало = было.replace(что, чем);
-    if(стало !== было) writeFileSync(join(root, файл), стало);
+  for(const [file, whatIs, than] of edits){
+    const wasBefore = read(file);
+    if(!whatIs.test(wasBefore)) throw new Error(`в ${file} не найдена метка версии — сборка не может её проставить`);
+    const became_ = wasBefore.replace(whatIs, than);
+    if(became_ !== wasBefore) writeFileSync(join(root, file), became_);
   }
   return v;
 }
-const ВЕРСИЯ = проставитьВерсию();
+const VERSION = stampVersion();
 
 /* KaTeX встраиваем целиком, вместе со шрифтами: в один файл нельзя положить
    папку fonts/, а без шрифтов формулы съезжают (браузер подставляет свой
@@ -93,8 +93,8 @@ function checkSingleBackslash(topicsSrc){
   const hits=[];
   const re=/\$([^$\n]*)\$/g; let m;
   while((m=re.exec(topicsSrc))){
-    const остаток=m[1].replace(/\\\\/g,'').replace(/\\['"`]/g,'');
-    if(остаток.includes('\\')) hits.push(m[0].slice(0,70));
+    const remainder=m[1].replace(/\\\\/g,'').replace(/\\['"`]/g,'');
+    if(remainder.includes('\\')) hits.push(m[0].slice(0,70));
   }
   if(hits.length){
     console.error('\nСБОРКА ОСТАНОВЛЕНА — в формуле одиночный обратный слеш:');
