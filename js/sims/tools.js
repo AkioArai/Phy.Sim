@@ -180,9 +180,6 @@
   ставить('rolling',function(p){ return [РУЧКИ_П({name:'Склон',ручки:[
     {key:'ang',где:p=>[p.L*Math.cos(p.ang*Math.PI/180),-p.L*Math.sin(p.ang*Math.PI/180)],имя:p=>`α = ${p.ang}°, длина ${p.L} м`,шаг:1,
       set(т,wx,wy){ т.set('ang',град(Math.atan2(-wy,Math.max(1e-6,wx)))); т.set('L',Math.hypot(wx,wy)); }}]})]; });
-  ставить('rigid3d',function(p){ return [РУЧКИ_П({name:'Угловая скорость',ручки:[
-    {key:'w0',где:()=>[1.4,-1.2],ось:'x',k:0.5,имя:p=>`ω₀ = ${p.w0} рад/с (тяните вбок)`,шаг:0.1},
-    {key:'eps',где:()=>[1.4,-1.6],ось:'x',k:0.2,имя:p=>`ε = ${p.eps} рад/с² (тяните вбок)`,шаг:0.05}]})]; });
   ставить('lissajous',function(p){ return [РУЧКИ_П({name:'Амплитуды и сдвиг фаз',ручки:[
     {key:'A1',где:p=>[p.A1,0],имя:p=>`A₁ = ${p.A1} м`,ось:'x',шаг:0.1,set(т,wx){ т.set('A1',Math.abs(wx)); },если:p=>p.mode==='perp'},
     {key:'A2',где:p=>[0,p.A2],имя:p=>`A₂ = ${p.A2} м`,ось:'y',шаг:0.1,set(т,wx,wy){ т.set('A2',Math.abs(wy)); },если:p=>p.mode==='perp'},

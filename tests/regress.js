@@ -282,7 +282,7 @@ async function сторож(b) {
       topics: ALL.length,
       problems: ALL.reduce((n, t) => n + (t.problems || []).length, 0),
     }));
-    ok('135 симуляций', counts.sims === 135, counts);
+    ok('123 симуляции', counts.sims === 123, counts);
     ok('темы и задачи на месте', counts.topics >= 40 && counts.problems >= 430, counts);
 
     // Каждая симуляция: настоящая инициализация приложения → 300 шагов → отрисовка
@@ -344,7 +344,7 @@ async function сторож(b) {
     });
     ok('на схемах и графиках числовых осей нет', оси.нет.length === 0, оси.нет.slice(0, 5));
     ok('настройка убирает числовые оси', оси.неубралось.length === 0, оси.неубралось.slice(0, 5));
-    ok('схемы размечены', оси.схем === 79, оси.схем);
+    ok('схемы размечены', оси.схем === 69, оси.схем);
 
     // Формулы: ни одна не должна вылезать за свой блок.
     const wide = await p.evaluate(async () => {
@@ -546,7 +546,7 @@ async function сторож(b) {
                точекВКривой: файл && ((файл.текст.match(/points="([^"]+)"/) || [])[1] || '').trim().split(/\s+/).length };
     });
     ok('развёртка по параметру работает там, где нет времени',
-        разв.параметром >= 90 && разв.времени === 74 && разв.никак.length <= 3, разв);
+        разв.параметром >= 90 && разв.времени === 69 && разв.никак.length <= 3, разв);
     ok('развёртка сходится с законом Кулона',
         разв.точек === 25 && разв.разброс < 1e-12, { точек: разв.точек, разброс: разв.разброс });
     ok('развёртка доходит до картинки',
@@ -1163,7 +1163,7 @@ async function сторож(b) {
     const закрылся = await p.evaluate(() => !путьОткрыт());
     ok('«Мой путь»: пять вкладок, карта всех тем, фронт — начало курса, Esc закрывает',
       путьВид.открыт && путьВид.вкладки.join('|') === 'Сегодня|Карта|Диагностика|Навыки|От вопроса' && путьВид.старт &&
-      путьВид.узлов === 47 && путьВид.фронт.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(путьВид.карточка) &&
+      путьВид.узлов === 43 && путьВид.фронт.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(путьВид.карточка) &&
       путьВид.вопросов >= 36 && закрылся, путьВид);
 
     /* Неверный ответ с перепутанными sin и cos узнаётся и записывается */
@@ -1463,8 +1463,8 @@ async function сторож(b) {
           выводов: тема.derivations.length, часы, шкала, ac: S.topic && S.topic.id, rlc: S.active,
           главная: typeof видРаздела === 'function' && видРаздела(раздел).с };
       });
-      ok('раздел «Теория относительности»: тема, 20 задач, 6 выводов (7.0: разгон силой), часы в нс; переменный ток открывается',
-        сто.раздел === 'Теория относительности' && сто.задач === 20 && сто.выводов === 6 &&
+      ok('раздел «Теория относительности»: тема, 15 задач, 6 выводов (разгон силой), часы в нс; переменный ток открывается',
+        сто.раздел === 'Теория относительности' && сто.задач === 15 && сто.выводов === 6 &&
         /нс/.test(сто.часы) && /нс/.test(сто.шкала) && сто.ac === 'em.ac' && сто.rlc === 'rlc' && сто.главная === '#4d7c0f', сто);
     }
     /* Слои сцены: стробоскоп ставит метки, призрак остаётся после перезапуска,
@@ -1532,7 +1532,7 @@ async function сторож(b) {
         window.dispatchEvent(new PointerEvent('pointermove', { clientX:r.left + 250, clientY:r.top + 240, pointerId:1, bubbles:true }));
         window.dispatchEvent(new PointerEvent('pointerup', { clientX:r.left + 250, clientY:r.top + 240, pointerId:1, bubbles:true }));
         const после = a.view.rot;
-        const темы = ['q.slits', 'q.spin'].map(id => { openTopic(id); return S.topic && S.topic.id === id && S.topic.problems.length === 5; });
+        const темы = ['q.slits'].map(id => { openTopic(id); return S.topic && S.topic.id === id && S.topic.problems.length === 5; });
         openSim('slits1'); const b = A(); restart(b);
         for (let k = 0; k < 3 / DT; k++) b.def.step(b.state, DT, b.params);
         const попаданий = b.state.hits.length;
@@ -1564,16 +1564,13 @@ async function сторож(b) {
         const бросок = крутится('proj2d', { d3:true, az1:30 });
         const плоский = (() => { openSim('proj2d'); loadPreset({ d3:false }); return !(typeof A().def.rotate3d === 'function' && A().def.rotate3d(A().params)); })();
         const маятник = !SIMS.conical || !SIMS.conical.rotate3d;
-        const тело = крутится('rigid3d', { mode:'axis' });
         /* 10.2: лоток с водой в «частице в ящике» заменён измерением координаты и спектром — сцена плоская */
         const ящик = !SIMS.box.rotate3d && typeof SIMS.box.нажать === 'function';
         openSim('xray'); const x = A(); restart(x); for (let k = 0; k < 4 / DT; k++) x.def.step(x.state, DT, x.params);
-        openSim('laser'); const л = A(); loadPreset({ P:1.5, R:95 }); restart(л); for (let k = 0; k < 40 / DT; k++) л.def.step(л.state, DT, л.params);
-        openTopic('q.laser'); const тема = S.topic && S.topic.id === 'q.laser' && S.topic.problems.length === 6;
-        return { бросок, плоский, маятник, тело, ящик, фотонов: x.state.N, инверсия: л.state.N2, порог: л.def.Nth(л.params), тема };
+        return { бросок, плоский, маятник, ящик, фотонов: x.state.N };
       });
-      ok('3.2: бросок и твёрдое тело вращаются в объёме, маятник плоский, рентген копит спектр, лазер на пороге, тема «Лазер»',
-        т.бросок && т.плоский && т.маятник && т.тело && т.ящик && т.фотонов > 100 && Math.abs(т.инверсия - т.порог) < 0.01 && т.тема, т);
+      ok('3.2: бросок вращается в объёме, маятник плоский, рентген копит спектр',
+        т.бросок && т.плоский && т.маятник && т.ящик && т.фотонов > 100, т);
     }
 
     /* ============ 3.3.0 ============ */
@@ -1599,7 +1596,7 @@ async function сторож(b) {
         S.settings.rot3dInvX = было;
         openSim('minkowski'); const мк = typeof A().def.rotate3d === 'function' && A().def.rotate3d(A().params);
         openSim('emwave'); const эм = A().def.rotate3d(A().params);
-        openTopic('mech.rot'); const вМеню = [...document.querySelectorAll('#simsel option')].some(o => o.value === 'rigid3d');
+        openTopic('mech.rot'); const вМеню = [...document.querySelectorAll('#simsel option')].some(o => o.value === 'rolling');
         return { правая, инв, прямо, мк, эм, вМеню };
       });
       ok('3.3: проекция — правая тройка, поворот по вертикали инвертируется настройкой, Минковский и ЭМ-волна объёмные, сцены из «попробовать» в меню темы',
@@ -1640,8 +1637,6 @@ async function сторож(b) {
        под рисунком не налезает на сцену. */
     {
       const т = await p.evaluate(async () => {
-        const R = SIMS.rigid3d, h = R.ходы({ hod:100, ang:90, seq:'alt' });
-        const ходы = h.N === 100 && h.MA.length === 101 && Math.abs(R.ходы({ hod:6, ang:90, seq:'alt' }).разн[6]) < 1e-9;
         const Rf = SIMS.refraction, фиол = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:400 }), красн = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:700 });
         const дисперсия = фиол < красн && Math.abs(Rf.n2({ mat2:'glass', lam:550 }) - 1.5) < 1e-12;
         const френель = Math.abs(Rf.R({ mat1:'air', mat2:'glass', ang:0, lam:550 }) - 0.04) < 1e-9;
@@ -1651,9 +1646,9 @@ async function сторож(b) {
         const телескоп = Math.abs(кеп.уг + 9) < 1e-9 && !isFinite(кеп.x);
         openSim('lens'); restart(A()); fitView(); drawAll();
         const плашка = VIEW._txt.some(r => r.w === CW && r.y > CH * 0.5);
-        return { ходы, дисперсия, френель, секанс, фокус, телескоп, плашка };
+        return { дисперсия, френель, секанс, фокус, телескоп, плашка };
       });
-      ok('3.5: сто ходов поворотов, дисперсия, Френель, закон секанса, F′, телескоп Кеплера ×9, пояснение под рисунком',
+      ok('3.5: дисперсия, Френель, закон секанса, F′, телескоп Кеплера ×9, пояснение под рисунком',
         Object.values(т).every(Boolean), т);
     }
 
@@ -1852,10 +1847,10 @@ async function сторож(b) {
         r.безПовторов = повторы.length === 0 || повторы.map(([k, v]) => k + ':' + v.join('+')).join(' ');
         const ид = ALL.map(t => t.id);
         r.темы = ид.indexOf('th.solid') === ид.indexOf('th.phase') + 1 && ид.indexOf('el.circuits') === ид.indexOf('el.current') + 1
-          && ид.indexOf('em.threephase') === ид.indexOf('em.ac') + 1 && ид.indexOf('mech.momentum') > ид.indexOf('mech.energy');
-        r.сцены = ['capillary', 'tensile', 'otto', 'metal', 'diode', 'bridge', 'lc', 'dcmotor', 'threephase']
+          && ид.indexOf('mech.momentum') > ид.indexOf('mech.energy');
+        r.сцены = ['capillary', 'tensile', 'otto', 'metal', 'diode', 'bridge', 'lc', 'dcmotor']
           .every(id => { openSim(id); return S.active === id && A().state; });
-        r.вуз = ['th.solid', 'el.circuits', 'em.fields', 'em.induction', 'em.ac', 'em.threephase'].every(id => естьВуз({ id }));
+        r.вуз = ['th.solid', 'el.circuits', 'em.fields', 'em.induction', 'em.ac'].every(id => естьВуз({ id }));
         return r;
       });
       ok('6.4: у каждой сцены одна тема, новые темы и сцены по книгам на месте', Object.values(т).every(v => v === true), т);
@@ -1898,15 +1893,14 @@ async function сторож(b) {
         openTopic('mech.work'); await жди(250);
         r.вернулась = !app.classList.contains('b9-read') && видно($('#simpane')) && !!S.active;
         const ид = ALL.map(t => t.id);
-        r.темыКниг = ид.indexOf('mech.sound') === ид.indexOf('mech.osc') + 1 && ид.indexOf('q.thermal') === ид.indexOf('q.wave') - 1
-          && ид.indexOf('q.reactions') === ид.indexOf('q.nuclear') + 1;
+        r.темыКниг = ид.indexOf('mech.sound') === ид.indexOf('mech.osc') + 1 && ид.indexOf('q.thermal') === ид.indexOf('q.wave') - 1;
         const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
         const живые = [];
-        for (const id of ['sound', 'pipe', 'fresnel', 'polar', 'mirror', 'blackbody', 'photometry', 'relforce', 'rutherford', 'chain', 'shield', 'tracks']) {
+        for (const id of ['sound', 'pipe', 'fresnel', 'polar', 'mirror', 'blackbody', 'relforce', 'rutherford']) {
           openSim(id); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
           if (S.active === id && A().state && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 12 || живые;
-        r.вузКниг = ['mech.sound', 'op.matter', 'op.interf', 'op.optics', 'rel.sr', 'q.thermal', 'q.wave', 'q.hydrogen', 'q.nuclear', 'q.reactions', 'q.particles'].every(id => естьВуз({ id }));
+        r.сценыЖивые = живые.length === 8 || живые;
+        r.вузКниг = ['mech.sound', 'op.matter', 'op.interf', 'op.optics', 'rel.sr', 'q.thermal', 'q.wave', 'q.hydrogen', 'q.nuclear', 'q.particles'].every(id => естьВуз({ id }));
         // титульный лист: заглавие, «Продолжить», оглавление с отточиями, рисунок с рябью
         открытьГлавную(); await жди(300);
         // 10.3: «Продолжить» с кнопкой, разделы плитками, рисунок без подписи; ни выпуска, ни поиска, ни мастерской
@@ -1971,7 +1965,7 @@ async function сторож(b) {
           && SECTIONS[0].topics.some(t => t.id === 'intro.dim') && !!ПРИЁМЫ['размерности'];
         openTopic('intro.dim'); await жди(250);
         r.темаРазмерностей = S.active === 'dims' && /X=k/.test(S.topic.formulas[0].tex) && document.querySelector('#t-sub').textContent.includes('вводная');
-        r.сцен = Object.keys(SIMS).length === 135 || Object.keys(SIMS).length;
+        r.сцен = Object.keys(SIMS).length === 123 || Object.keys(SIMS).length;
         return r;
       });
       ok('9.1: инструменты модели (перенос тела, стрелки клавиатуры), участки разгона и торможения, три тела, сближение тел, метод размерностей',
@@ -2214,7 +2208,7 @@ async function сторож(b) {
       const т = await p.evaluate(() => {
         const rgb = s => s.match(/\d+/g).map(Number), r = {};
         r.красный = [650, 700, 750, 780].every(l => { const [R, G, B] = rgb(ВОЛНЫ7.цветВолны(l)); return R > G + 40 && R > B + 40; });
-        r.плоско = ['blackbody', 'photometry', 'relforce', 'rutherford'].every(id => !/create(Radial|Linear)Gradient/.test(String(SIMS[id].draw)));
+        r.плоско = ['blackbody', 'relforce', 'rutherford'].every(id => !/create(Radial|Linear)Gradient/.test(String(SIMS[id].draw)));
         r.узко = SIMS.photoeffect.fit({ graph: true }, { W: 390, H: 700 }).y < -1 && SIMS.photoeffect.fit({ graph: true }, { W: 1200, H: 700 }).y > -1;
         return r;
       });
@@ -2282,30 +2276,21 @@ async function сторож(b) {
         for (const [lam, U] of [[350, -1.26], [300, -1.85], [250, -2.68], [450, -0.48]]) { loadPreset({ lam, U }); ЛАБ.записать(A().def.жимя(A().params), { x: A().def.freq(A().params) / 1e14, y: -U, σ: 0.03 }); }
         const R = ЛАБ.мнк(ЛАБ.журнал(имя)), h = R && R.a * 1.602176634e-19 / 1e14;
         r.планк = !!R && Math.abs(h / 6.626e-34 - 1) < 0.03 || h;
-        // статистика: Белл даёт S > 2 у квантового источника и не больше 2 у скрытых параметров
-        const q = прогон('bell', { model: 'q', rate: 4000 }, 6), Sq = q.def.итог(q.state, q.params).S;
-        const л = прогон('bell', { model: 'lhv', rate: 4000 }, 6), Sl = л.def.итог(л.state, л.params).S;
-        r.белл = Sq > 2.6 && Sl < 2.12 || { Sq, Sl };
-        // Франк — Герц: пики через 4,9 В; Мах — Цендер: при 180° всё в D2
+        // Франк — Герц: пики через 4,9 В
         const фг = прогон('bohr', { gas: 'hg', Ur: 1.5 }, 30), пк = фг.def.пики(фг.state, фг.params);
         r.франк = !!пк && Math.abs(пк.E - 4.89) < 0.25 || пк;
-        const мц = прогон('machzehnder', { phi: 180, which: false, rate: 1000 }, 2);
-        r.мах = мц.state.N2 > 1500 && мц.state.N1 < 40 || { N1: мц.state.N1, N2: мц.state.N2 };
-        const ласт = прогон('machzehnder', { phi: 0, which: true, eraser: false, rate: 1000 }, 2), f = ласт.state.N1 / (ласт.state.N1 + ласт.state.N2);
-        r.путь = Math.abs(f - 0.5) < 0.05 || f;
         // распад: оценка T½ по счёту сходится к заданному
         const р = прогон('decay', { type: 'beta', A: 14, Z: 6, half: 10, N0: 200000, r: 1 }, 40), оц = р.def.оценка(р.state, р.params);
         r.распад = !!оц && Math.abs(оц.T - 10) < 3 * оц.σT + 0.3 || оц;
         // новые сцены в темах, прежние показания на месте, никаких «волн со стрелочкой» и градиентов
-        openTopic('q.spin'); const спин = [...document.querySelectorAll('#simsel option')].map(o => o.value);
         openTopic('q.slits'); const щели = [...document.querySelectorAll('#simsel option')].map(o => o.value);
-        r.темы = спин.includes('polar1') && спин.includes('bell') && щели.includes('machzehnder') || { спин, щели };
-        const лаб = ['slits1', 'photoeffect', 'sterngerlach', 'decay', 'compton', 'debroglie', 'uncertainty', 'box', 'tunnel', 'bohr', 'hspectrum', 'xray', 'rutherford', 'shield', 'laser', 'antimatter', 'machzehnder', 'polar1', 'bell'];
+        r.темы = щели.join() === 'slits1' || щели;
+        const лаб = ['slits1', 'photoeffect', 'decay', 'compton', 'debroglie', 'uncertainty', 'box', 'tunnel', 'bohr', 'hspectrum', 'xray', 'rutherford', 'antimatter'];
         r.плоско = лаб.every(id => !/create(Radial|Linear)Gradient|\.photon\(|КС\.пакет\(/.test(String(SIMS[id].draw))) || лаб.filter(id => /create(Radial|Linear)Gradient|\.photon\(|КС\.пакет\(/.test(String(SIMS[id].draw)));
         r.кнопки = лаб.every(id => typeof SIMS[id].нажать === 'function');
         return r;
       });
-      ok('10.2.0: квантовая лаборатория — кнопка на приборе пишет в журнал, h по фотоэффекту, Белл S > 2, Франк — Герц 4,9 В, Мах — Цендер, T½ по счёту, новые сцены в темах',
+      ok('10.2.0: квантовая лаборатория — кнопка на приборе пишет в журнал, h по фотоэффекту, Франк — Герц 4,9 В, T½ по счёту',
         Object.values(т).every(v => v === true), т);
     }
 

@@ -6706,9 +6706,13 @@ function buildVariants(o){
     const мешок=пул.slice();
     // перемешивание Фишера — Йетса тем же датчиком, что и параметры
     for(let i=мешок.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [мешок[i],мешок[j]]=[мешок[j],мешок[i]]; }
-    const items=мешок.slice(0,o.per).map(({t,pr,i})=>{
+    // задачу без вычислимого ответа (её условие держится на особом наборе) пропускаем
+    const items=[];
+    for(const {t,pr} of мешок){
+      if(items.length>=o.per) break;
       const def=SIMS[pr.sim];
       const {params,answer}=solvableParams(pr,def,rnd);
+      if(!Number.isFinite(answer)) continue;
       const keys=answerParams(pr,params);
       const дано=def.params.filter(q=>q.type!=='group'&&keys.includes(q.key)).map(q=>{
         let v=params[q.key];
@@ -6717,8 +6721,8 @@ function buildVariants(o){
         else if(typeof v==='number') v=fmtNice(v);
         return {label:q.label, value:v, unit:q.unit||''};
       });
-      return {topic:t.title, sim:def.title, pr, дано, answer, params, keys};
-    });
+      items.push({topic:t.title, sim:def.title, pr, дано, answer, params, keys});
+    }
     варианты.push({n:v+1, items});
   }
   return варианты;
