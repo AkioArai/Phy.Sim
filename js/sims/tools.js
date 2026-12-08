@@ -180,10 +180,6 @@
   ставить('rolling',function(p){ return [РУЧКИ_П({name:'Склон',ручки:[
     {key:'ang',где:p=>[p.L*Math.cos(p.ang*Math.PI/180),-p.L*Math.sin(p.ang*Math.PI/180)],имя:p=>`α = ${p.ang}°, длина ${p.L} м`,шаг:1,
       set(т,wx,wy){ т.set('ang',град(Math.atan2(-wy,Math.max(1e-6,wx)))); т.set('L',Math.hypot(wx,wy)); }}]})]; });
-  ставить('lissajous',function(p){ return [РУЧКИ_П({name:'Амплитуды и сдвиг фаз',ручки:[
-    {key:'A1',где:p=>[p.A1,0],имя:p=>`A₁ = ${p.A1} м`,ось:'x',шаг:0.1,set(т,wx){ т.set('A1',Math.abs(wx)); },если:p=>p.mode==='perp'},
-    {key:'A2',где:p=>[0,p.A2],имя:p=>`A₂ = ${p.A2} м`,ось:'y',шаг:0.1,set(т,wx,wy){ т.set('A2',Math.abs(wy)); },если:p=>p.mode==='perp'},
-    {key:'phi',где:p=>[p.A1*0.7,-p.A2-0.4],ось:'x',k:30,имя:p=>`φ = ${p.phi}° (тяните вбок)`,шаг:1,если:p=>p.mode==='perp'}]})]; });
   ставить('spring',function(p){ return [РУЧКИ_П({name:'Отклонение и жёсткость',ручки:[
     {key:'A',где:p=>[p.A,0.5],имя:p=>`x₀ = ${p.A} м`,ось:'x',шаг:0.1,set(т,wx){ т.set('A',Math.abs(wx)); },если:p=>!p.vert},
     {key:'k',где:p=>[-2,1.3],ось:'x',лог:1,имя:p=>`k = ${p.k} Н/м (тяните вбок)`,шаг:1,если:p=>!p.vert},

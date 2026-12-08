@@ -282,7 +282,7 @@ async function сторож(b) {
       topics: ALL.length,
       problems: ALL.reduce((n, t) => n + (t.problems || []).length, 0),
     }));
-    ok('123 симуляции', counts.sims === 123, counts);
+    ok('112 симуляций', counts.sims === 112, counts);
     ok('темы и задачи на месте', counts.topics >= 40 && counts.problems >= 430, counts);
 
     // Каждая симуляция: настоящая инициализация приложения → 300 шагов → отрисовка
@@ -344,7 +344,7 @@ async function сторож(b) {
     });
     ok('на схемах и графиках числовых осей нет', оси.нет.length === 0, оси.нет.slice(0, 5));
     ok('настройка убирает числовые оси', оси.неубралось.length === 0, оси.неубралось.slice(0, 5));
-    ok('схемы размечены', оси.схем === 69, оси.схем);
+    ok('схемы размечены', оси.схем === 62, оси.схем);
 
     // Формулы: ни одна не должна вылезать за свой блок.
     const wide = await p.evaluate(async () => {
@@ -546,7 +546,7 @@ async function сторож(b) {
                точекВКривой: файл && ((файл.текст.match(/points="([^"]+)"/) || [])[1] || '').trim().split(/\s+/).length };
     });
     ok('развёртка по параметру работает там, где нет времени',
-        разв.параметром >= 90 && разв.времени === 69 && разв.никак.length <= 3, разв);
+        разв.параметром >= 90 && разв.времени === 60 && разв.никак.length <= 3, разв);
     ok('развёртка сходится с законом Кулона',
         разв.точек === 25 && разв.разброс < 1e-12, { точек: разв.точек, разброс: разв.разброс });
     ok('развёртка доходит до картинки',
@@ -1163,7 +1163,7 @@ async function сторож(b) {
     const закрылся = await p.evaluate(() => !путьОткрыт());
     ok('«Мой путь»: пять вкладок, карта всех тем, фронт — начало курса, Esc закрывает',
       путьВид.открыт && путьВид.вкладки.join('|') === 'Сегодня|Карта|Диагностика|Навыки|От вопроса' && путьВид.старт &&
-      путьВид.узлов === 43 && путьВид.фронт.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(путьВид.карточка) &&
+      путьВид.узлов === 40 && путьВид.фронт.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(путьВид.карточка) &&
       путьВид.вопросов >= 36 && закрылся, путьВид);
 
     /* Неверный ответ с перепутанными sin и cos узнаётся и записывается */
@@ -1325,8 +1325,8 @@ async function сторож(b) {
       await hp.evaluate(() => { S.settings.startScreen = 'last'; applySettings(); });
       await hp.reload(); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
       const безГлавной = await hp.evaluate(() => ({ видна: главнаяОткрыта(), тема: S.topic.id }));
-      ok('главный экран: 8 разделов в своих цветах, раздел ведёт в тему, «Главная» возвращает, настройка «сразу тема»',
-        главная.видна && главная.разделов === 8 && new Set(главная.цвета).size === 8 && главная.поиск && главная.миниатюр === 8 &&
+      ok('главный экран: 7 разделов в своих цветах, раздел ведёт в тему, «Главная» возвращает, настройка «сразу тема»',
+        главная.видна && главная.разделов === 7 && new Set(главная.цвета).size === 7 && главная.поиск && главная.миниатюр === 7 &&
         тема.тема === 'op.matter' && тема.скрыта && снова.видна && /Взаимодействие излучения/.test(снова.продолжить) &&
         !безГлавной.видна && безГлавной.тема === 'op.matter' && hErrs.length === 0, { главная, тема, снова, безГлавной, hErrs });
 
@@ -1684,7 +1684,7 @@ async function сторож(b) {
           && [...document.fonts].some(f => /Literata/.test(f.family) && f.status === 'loaded');
         открытьГлавную(); await жди(400);
         const cv = document.querySelector('#hm-cv');
-        r.поле = !!cv && cv.width > 0 && document.querySelectorAll('#home .hm10-art').length === 8 && !document.querySelector('#home canvas[data-mini]');
+        r.поле = !!cv && cv.width > 0 && document.querySelectorAll('#home .hm10-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
         r.знак = !!document.querySelector('#tbrand svg ellipse') && /svg/.test(document.querySelector('link[rel=icon]').href);
         r.безЛишнего = !document.querySelector('#home .hm-q, #home .hm-tools, #home .hm4-heat, #home .hm-foot');
         const кн = document.querySelector('#hm-task-go'), зд = { т: кн.dataset.t, i: кн.dataset.i };
@@ -1732,7 +1732,7 @@ async function сторож(b) {
         r.светлая = фон[0] > 200 && фон[1] > 200 && фон[2] > 200;
         const лого = [...document.querySelectorAll('#home .hm10-art')];
         // 10.3: на плитках главной — плоские рисунки разделов; в оглавлении — квадратик цвета раздела
-        r.значки = лого.length === 8 && лого.every(svg => !svg.querySelector('linearGradient') && getComputedStyle(svg).backgroundColor.match(/\d+/g).slice(3).join() === '0')
+        r.значки = лого.length === 7 && лого.every(svg => !svg.querySelector('linearGradient') && getComputedStyle(svg).backgroundColor.match(/\d+/g).slice(3).join() === '0')
           && document.querySelectorAll('#tree .sec-ic.sec-mark circle, .sec>.hd .sec-mark circle').length >= 7;
         закрытьГлавную(); openTopic('mech.energy'); await жди(150);
         const sp = document.querySelector('#simpane'); sp.style.width = '500px'; sp.style.flex = '0 0 500px';
@@ -1774,9 +1774,9 @@ async function сторож(b) {
           if (Math.abs(c[0] + c[1] + c[2] - яФон) > 30) отличных++; }
         r.плёнка = cv.width > 0 && отличных >= 4;
         закрытьГлавную();
-        // 9.4: гидромеханика ушла в свой раздел «Гидродинамика» и открывает его
-        const мех = SECTIONS.find(s => s.id === 'mech').topics.map(t => t.id), гидро = SECTIONS.find(s => s.id === 'hydro');
-        r.порядок = мех.indexOf('mech.momentum') === мех.indexOf('mech.energy') + 1 && !мех.includes('mech.fluids') && !!гидро && гидро.topics[0].id === 'mech.fluids';
+        // гидромеханика — тема механики сразу после импульса; отдельного раздела нет
+        const мех = SECTIONS.find(s => s.id === 'mech').topics.map(t => t.id);
+        r.порядок = мех.indexOf('mech.momentum') === мех.indexOf('mech.energy') + 1 && мех.indexOf('mech.fluids') === мех.indexOf('mech.momentum') + 1 && !SECTIONS.some(s => s.id === 'hydro');
         r.сцены = ['impact', 'torricelli', 'drag'].every(id => { openSim(id); return S.active === id && A().state; });
         S.settings.level = 'uni'; openTopic('mech.fluids'); await жди(150);
         r.вуз = !!document.querySelector('#pane .uni') && !document.querySelector('#t-lvl').classList.contains('hidden')
@@ -1904,7 +1904,7 @@ async function сторож(b) {
         // титульный лист: заглавие, «Продолжить», оглавление с отточиями, рисунок с рябью
         открытьГлавную(); await жди(300);
         // 10.3: «Продолжить» с кнопкой, разделы плитками, рисунок без подписи; ни выпуска, ни поиска, ни мастерской
-        r.титул = !!$('#home .hm10-go [data-topic]') && document.querySelectorAll('#home .hm10-grid .hm10-sec').length === 8
+        r.титул = !!$('#home .hm10-go [data-topic]') && document.querySelectorAll('#home .hm10-grid .hm10-sec').length === 7
           && !!$('#home .hm10-plate #hm-cv') && !$('#home figcaption') && !/выпуск|Рис\. 1/.test($('#home').textContent)
           && !$('#home #hm-search') && !$('#home #hm-workshop');
         закрытьГлавную();
@@ -1955,9 +1955,6 @@ async function сторож(b) {
         const b = SIMS.proj2d, pb = Object.assign({}, b.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), b.presets.find(q => /Три угла/.test(q.name)).values);
         const sb = b.init(pb); for (let i = 0; i < 120; i++) b.step(sb, 1 / 120, pb);
         r.триТела = b.graphs[0].get(sb, pb).filter(v => typeof v === 'number').length === 3 && b.tools(pb).some(t => t.id === 'aim');
-        // 9.2: ракету сменило сближение двух тел в потоке — у него свои инструменты
-        openTopic('mech.2d'); openSim('meet2d'); await жди(200);
-        r.сближениеИнстр = ['sim:pos', 'sim:vel', 'sim:flow'].every(x => !!document.querySelector(`.simtool-m[data-tool="${x}"]`));
         // метод размерностей: вводная тема, весы сходятся при a = ½, c = −½, период ≈ 2π√(L/g)
         const D = SIMS.dims, pd = { L: 1.6, m: 2, g: 9.8, th0: 4, a: 0.5, b: 0, c: -0.5 }, sd = D.init(pd);
         for (let i = 0; i < 120 * 6; i++) D.step(sd, 1 / 120, pd);
@@ -1965,7 +1962,7 @@ async function сторож(b) {
           && SECTIONS[0].topics.some(t => t.id === 'intro.dim') && !!ПРИЁМЫ['размерности'];
         openTopic('intro.dim'); await жди(250);
         r.темаРазмерностей = S.active === 'dims' && /X=k/.test(S.topic.formulas[0].tex) && document.querySelector('#t-sub').textContent.includes('вводная');
-        r.сцен = Object.keys(SIMS).length === 123 || Object.keys(SIMS).length;
+        r.сцен = Object.keys(SIMS).length === 112 || Object.keys(SIMS).length;
         return r;
       });
       ok('9.1: инструменты модели (перенос тела, стрелки клавиатуры), участки разгона и торможения, три тела, сближение тел, метод размерностей',
@@ -1998,10 +1995,10 @@ async function сторож(b) {
         // новые сцены живые
         const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
         const живые = [];
-        for (const [тема, id] of [['mech.2d', 'meet2d'], ['mech.2d', 'pursuit'], ['mech.dyn', 'plank'], ['mech.energy', 'loop']]) {
+        for (const [тема, id] of [['mech.2d', 'pursuit'], ['mech.dyn', 'plank'], ['mech.energy', 'loop']]) {
           openTopic(тема); openSim(id); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
           if (S.active === id && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 4 || живые;
+        r.сценыЖивые = живые.length === 3 || живые;
         // модели решают задачи: сопротивление, наклонная с блоком, петля
         const K = SIMS.kin1d, pk = Object.assign(K.params.reduce((o, q) => (q.key && (o[q.key] = q.default), o), {}), { law1:'drag', v01:9, a1:0, al1:0.3, k1:0.5 });
         const sk = K.init(pk); for (let i = 0; i < 120 * 30; i++) K.step(sk, 1 / 120, pk);
@@ -2031,16 +2028,10 @@ async function сторож(b) {
         const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
         закрытьГлавную();
         const живые = [];
-        for (const [тема, id] of [['mech.momentum', 'cmass'], ['mech.rot', 'rotor'], ['mech.rot', 'spin'], ['mech.osc', 'lissajous']]) {
+        for (const [тема, id] of [['mech.momentum', 'cmass'], ['mech.rot', 'rotor'], ['mech.rot', 'spin']]) {
           openTopic(тема); openSim(id); if ('stopH' in A().params) A().params.stopH = false; restart(A()); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
           if (S.active === id && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 4 || живые;
-        // задача на биения собирает режим «одного направления» с частотами из условия
-        openTopic('mech.osc'); S.tab = 'problems'; S.prFilter = 'src'; renderPane(); await жди(150);
-        const кн = [...document.querySelectorAll('#pane .problem .btn.setup')].find(b => S.topic.problems[+b.closest('.problem').dataset.i].sim === 'lissajous');
-        if (кн) { кн.click(); await жди(250); }
-        r.собрано = !!кн && S.active === 'lissajous' && A().params.mode === 'same';
-        S.prFilter = 'all'; S.tab = 'notes'; renderPane();
+        r.сценыЖивые = живые.length === 3 || живые;
         // горка с трением: остановка в h/μ от вершины
         const E = SIMS.energy, pe = пар(E, { mode:'slope', hs:3, alS:35, muS:0.25, stopEvent:true, tStop:0 });
         const se = E.init(pe); for (let i = 0; i < 120 * 30 && !se.__stop; i++) E.step(se, 1 / 120, pe);
@@ -2071,20 +2062,11 @@ async function сторож(b) {
         const r = {}, $ = s => document.querySelector(s);
         const кадр = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
         закрытьГлавную();
-        const гидро = SECTIONS.find(s => s.id === 'hydro');
-        r.раздел = !!гидро && гидро.title === 'Гидродинамика' && гидро.topics.filter(t => t.kind !== 'recap').map(t => t.id).join() === 'mech.fluids,hyd.vessels,hyd.viscous'
-          && ВИД_РАЗДЕЛОВ.hydro && ВИД_РАЗДЕЛОВ.hydro.с !== ВИД_РАЗДЕЛОВ.intro.с;
         const живые = [];
-        for (const [тема, id] of [['mech.fluids', 'torricelli'], ['hyd.vessels', 'rotfluid'], ['hyd.vessels', 'utube'], ['hyd.viscous', 'poiseuille'],
-                                  ['th.kinetic', 'vessel'], ['th.distr', 'maxwell'], ['th.second', 'cycle'], ['th.phase', 'vapor']]) {
+        for (const [тема, id] of [['mech.fluids', 'torricelli'], ['th.kinetic', 'gas'], ['th.second', 'carnot']]) {
           openTopic(тема); openSim(id); restart(A()); S.playing = true; await жди(350); const a = кадр(); await жди(450); const b = кадр();
           if (S.active === id && a !== b) живые.push(id); }
-        r.сценыЖивые = живые.length === 8 || живые;
-        // задача по Иродову из новой темы собирает модель
-        openTopic('th.distr'); S.tab = 'problems'; S.prFilter = 'src'; renderPane(); await жди(150);
-        const кн = $('#pane .problem .btn.setup'); if (кн) { кн.click(); await жди(250); }
-        r.собрано = !!кн && (S.active === 'maxwell' || S.active === 'atmos');
-        S.prFilter = 'all'; S.tab = 'notes'; renderPane();
+        r.сценыЖивые = живые.length === 3 || живые;
         // панель pV: у адиабаты теплота ноль и при γ ≠ 5/3
         openTopic('th.thermo'); openSim('thermo'); loadPreset({ proc:'adiab', n:1, T0:600, V0:8, Vend:25, gamma:1.4, tStop:0 });
         const a = A(); for (let i = 0; i < 120; i++) a.def.step(a.state, 1 / 120, a.params); updatePVBox(a);
@@ -2095,7 +2077,7 @@ async function сторож(b) {
         r.тёмный = АРТ.тёмный() === true; prefSet('bgStyle', было || 'plain');
         return r;
       });
-      ok('9.4: раздел «Гидродинамика», новые сцены живые, задача собирает модель, панель pV согласна с окном величин',
+      ok('9.4: сцены живые, панель pV согласна с окном величин',
         Object.values(т).every(v => v === true), т);
     }
 
@@ -2108,7 +2090,7 @@ async function сторож(b) {
       const т = await p.evaluate(async () => {
         const r = {}; закрытьГлавную();
         const безИнстр = [], мёртвые = [];
-        for (const sec of SECTIONS.filter(s => ['mech', 'hydro', 'thermo'].includes(s.id))) for (const t of sec.topics) {
+        for (const sec of SECTIONS.filter(s => ['mech', 'thermo'].includes(s.id))) for (const t of sec.topics) {
           if (t.kind === 'recap') continue; const sims = new Set();
           for (const f of ['explore', 'formulas', 'problems', 'derivations']) for (const x of t[f] || []) if (x.sim) sims.add(x.sim);
           for (const id of sims) {
@@ -2136,7 +2118,7 @@ async function сторож(b) {
         r.динамометр = !!ряд && ряд[1] > 0 && ряд[1] < 7800 * 0.027 * 9.81;
         return r;
       });
-      const плоские = ['art', 'fluids', 'hydro', 'thermo', 'thermo4', 'mechanics', 'tools'].filter(f => /Gradient\(/.test(fs.readFileSync(path.join(ROOT, 'js/sims/' + f + '.js'), 'utf8')));
+      const плоские = ['art', 'fluids', 'thermo', 'mechanics', 'tools'].filter(f => /Gradient\(/.test(fs.readFileSync(path.join(ROOT, 'js/sims/' + f + '.js'), 'utf8')));
       т.безГрадиентов = !плоские.length || плоские;
       ok('9.5: у всех сцен механики, гидро- и термодинамики есть инструменты и живые ручки, рисунки без градиентов, процесс из двух участков, динамометр',
         Object.values(т).every(v => v === true), т);

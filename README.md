@@ -21,7 +21,7 @@
 
 ## Коротко
 
-- **123 симуляции**, **52 темы**, **646 задач**: механика, термодинамика, электричество, оптика,
+- **112 симуляций**, **48 тем**, **593 задачи**: механика, термодинамика, электричество, оптика,
   относительность, квантовая и ядерная физика.
 - Каждая тема начинается с опыта: *«поменяйте это — посмотрите на то»*. Теория ниже, она свёрнута.
 - Работает **без интернета, без регистрации и без рекламы**. Ничего никуда не отправляет.
@@ -174,7 +174,7 @@ npm test && npm run physics && npm run audit && npm run curriculum
 
 **TL;DR:** physics, but you get to break things first. 🧪
 
-Phy.Sim is a pocket physics course (in Russian) with **123 simulations** you can poke at, from a
+Phy.Sim is a pocket physics course (in Russian) with **112 simulations** you can poke at, from a
 thrown rock to decaying uranium. The quantum part is a pretend lab with real statistics: switch
 on the detectors, wait for the clicks and fit the law yourself. No more wave-with-an-arrow
 cartoons.
