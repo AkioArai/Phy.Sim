@@ -1,0 +1,4 @@
+11.0.0 — the course without the extras.
+• Topics and scenes outside the textbook removed: spin, laser, nuclear reactions, three-phase current, Mach–Zehnder, Bell's inequality, photometry, the cloud chamber and more.
+• 52 topics, 123 simulations and 646 problems remain.
+• Dead styles and old version notes cleaned out; the architecture rewrite has started.

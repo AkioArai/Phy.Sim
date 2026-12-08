@@ -126,7 +126,7 @@ function переставить9(на){
     const tb=document.querySelector('.topbar');
     const sh=document.querySelector('#simpane .simhead');
     взять(document.getElementById('rail'),sh,document.getElementById('clock'));
-    /* 10.3: меню сцены и «во весь экран» — в шапке самой сцены, а не в
+    /* меню сцены и «во весь экран» — в шапке самой сцены, а не в
        общей панели: они про сцену, и на главной им нечего делать.
        Настройки — последней кнопкой общей панели. */
     взять(document.getElementById('btn-simmenu'),sh,null);

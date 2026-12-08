@@ -1,4 +1,4 @@
-/* ---------- шрифты (9.0.0) ----------
+/* ---------- шрифты ----------
    Лежат в vendor/fonts и работают без сети: IBM Plex Sans — интерфейс,
    IBM Plex Mono — числа и показания, Literata — текст тем (книжный шрифт с
    хорошей кириллицей, дружит с формулами KaTeX). По два набора символов —
@@ -39,7 +39,7 @@
   --second:#7a4fa3; --measure:#c07615; --danger:#b3452f; --third:#a3367f;
   --grid:#dfe3e8; --grid-major:#c9cfd6; --canvas:#fbfcfd;
   --ok:#2e7d4f;                       /* «верно», прирост величины */
-  /* Силы в механике (3.0.0): одна сила — один цвет во всех сценах.
+  /* Силы в механике: одна сила — один цвет во всех сценах.
      Тяжесть красная, реакция опоры синяя, трение оранжевое, натяжение
      малиновое, упругость бирюзовая, Архимед зелёный, приложенная — акцент. */
   --f-grav:#b3452f; --f-norm:#2563eb; --f-fric:#c07615; --f-tens:#be185d;
@@ -70,9 +70,7 @@
 }
 /* Черта, гаснущая на концах, — подпись этой системы. Ею разделяются группы
    внутри панели, где сплошная линия читалась бы как граница блока. */
-.rule{height:1px;border:0;flex:0 0 1px;
-  background:linear-gradient(to right,transparent,var(--divider) 48px,
-    var(--divider) calc(100% - 48px),transparent)}
+
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{font-family:var(--sans);font-size:var(--fs);color:var(--ink);background:var(--bg);overflow:hidden;-webkit-font-smoothing:antialiased;
@@ -89,13 +87,8 @@ input,textarea,select,[contenteditable]{user-select:text;-webkit-user-select:tex
    Убираем их везде, кроме служебных списков, где полоса — единственный
    признак, что содержимое длиннее окна. Прокрутка колесом, клавишами и
    пальцем работает как обычно. */
-.pane,.content,.sidebar,#tree,.prefs-body,.prefs-side,.cmdk-list,
-.msheet-body,.simbottom,.toolfan,.modal{scrollbar-width:none;-ms-overflow-style:none}
-.pane::-webkit-scrollbar,.content::-webkit-scrollbar,.sidebar::-webkit-scrollbar,
-#tree::-webkit-scrollbar,.prefs-body::-webkit-scrollbar,.prefs-side::-webkit-scrollbar,
-.cmdk-list::-webkit-scrollbar,.msheet-body::-webkit-scrollbar,
-.simbottom::-webkit-scrollbar,.toolfan::-webkit-scrollbar,
-.modal::-webkit-scrollbar{width:0;height:0}
+.pane,.content,.sidebar,#tree,.prefs-body,.prefs-side,.cmdk-list,.simbottom,.toolfan,.modal{scrollbar-width:none;-ms-overflow-style:none}
+.pane::-webkit-scrollbar,.content::-webkit-scrollbar,.sidebar::-webkit-scrollbar,#tree::-webkit-scrollbar,.prefs-body::-webkit-scrollbar,.prefs-side::-webkit-scrollbar,.cmdk-list::-webkit-scrollbar,.simbottom::-webkit-scrollbar,.toolfan::-webkit-scrollbar,.modal::-webkit-scrollbar{width:0;height:0}
 /* Там, где полоса всё же нужна (плавающие панели показаний), делаем её
    тонкой и в цвет темы, а не системной белой. */
 *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
@@ -110,7 +103,7 @@ input,textarea,select,[contenteditable]{user-select:text;-webkit-user-select:tex
       отзывались на палец. Отклик даём через :active — он работает и мышью,
       и пальцем.
    3) touch-action:manipulation снимает задержку 300 мс и двойной тап-зум. */
-button,a,input,select,label,.topic-item,.sec>.hd,.pop .item,.iconbtn,.tagsim{
+button,a,input,select,label,.topic-item,.sec>.hd,.pop .item,.iconbtn{
   -webkit-tap-highlight-color:transparent;
   -webkit-touch-callout:none;
   touch-action:manipulation}
@@ -119,7 +112,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .iconbtn.on:active,.iconbtn[aria-pressed="true"]:active{
   background:transparent;background:color-mix(in srgb,var(--accent) 28%,transparent)}
 .topic-item:active,.sec>.hd:active,.pop .item:active{background:var(--accent-soft);color:var(--accent)}
-.tagsim:active{filter:brightness(.92)}
+
 input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:3px}
 
@@ -436,7 +429,6 @@ h3.sub{font-size:.95em;font-weight:600;margin:18px 0 8px}
 .ex-ans span{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ok);font-weight:600}
 .ex-check{font-size:12px;color:var(--ink-3);margin-top:7px;line-height:1.55}
 
-
 /* ---------------------------------------------------------------------------
    ПОВТОРЕНИЕ, А НЕ КУРС С НУЛЯ.
    «Покрутите сами» — первый и самый заметный блок страницы: модель первична.
@@ -469,7 +461,6 @@ h3.sub{font-size:.95em;font-weight:600;margin:18px 0 8px}
 .deep-s{font-size:12px;color:var(--ink-3)}
 .deep-b{padding:2px 0 12px}
 
-
 /* ---------------- Справочник: обозначения, константы, единицы ---------------- */
 .ref-lead{font-size:12.5px;color:var(--ink-3);line-height:1.55;margin-bottom:12px}
 .ref-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
@@ -501,7 +492,6 @@ table.ref tr:last-child td{border-bottom:0}
 .tabs button.on .nprob{background:var(--accent-soft);color:var(--accent)}
 .tabs button.empty-tab{opacity:.5}
 
-.pr-lead{color:var(--ink-3);font-size:13px;margin-bottom:12px;line-height:1.6}
 /* полоса прогресса по задачам темы: при 380 задачах без неё не понять, докуда дошёл */
 .pr-prog{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .pp-bar{flex:1;height:6px;border-radius:3px;background:var(--panel-2);overflow:hidden}
@@ -530,7 +520,7 @@ table.ref tr:last-child td{border-bottom:0}
 .problem{border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px}
 .problem .head{display:flex;align-items:center;gap:9px;margin-bottom:8px}
 .dots{display:flex;gap:2px}.dots i{width:5px;height:5px;border-radius:50%;background:var(--line)}.dots i.f{background:var(--measure)}
-.tagsim{font-family:var(--mono);font-size:10px;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:2px 6px;margin-left:auto}
+
 .problem .st{line-height:1.6;margin-bottom:10px}
 .answer{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .answer input{width:140px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel-2);font-family:var(--mono);font-size:13px}
@@ -618,7 +608,7 @@ table.ref tr:last-child td{border-bottom:0}
   border-radius:7px;border:1px solid var(--line)}
 .histo-body{padding:8px 11px 7px}
 .histobox.hidden{display:none}
-.histobox .htitle{font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-bottom:4px}
+
 /* Столбики и теоретическая кривая лежат друг на друге: обёртка задаёт систему
    координат, svg растягивается ровно по её габаритам. */
 .histobox .hwrap{position:relative}
@@ -743,8 +733,6 @@ table.ref tr:last-child td{border-bottom:0}
 [data-density] .field{margin-bottom:calc(9px*var(--dens))}
 [data-density] .item{padding:calc(7px*var(--dens)) 10px}
 [data-density] .pset{padding:calc(13px*var(--dens)) 2px}
-[data-density] .topicbtn{padding:calc(7px*var(--dens)) 10px}
-[data-density] .frow{padding:calc(10px*var(--dens)) 12px}
 
 /* ===== ПОЛНОЭКРАННЫЕ НАСТРОЙКИ =====
    Раскладка привычная по редакторам: слева разделы, сверху поиск,
@@ -947,7 +935,7 @@ table.ref tr:last-child td{border-bottom:0}
 
    z-index выше экрана доступа (500): заставка играет и до ввода пароля.
    Половины непрозрачные — они и есть «занавес», который раздвигается. */
-/* 6.0: заставка — знак Φ рисует сам себя. Орбита прочерчивается, ось
+/* заставка — знак Φ рисует сам себя. Орбита прочерчивается, ось
    вырастает из центра, частица делает виток и встаёт на место, под знаком
    проявляется имя; затем всё мягко гаснет. Фон всегда чернильный — цвет
    знака, а не темы. До класса .run это просто ровный фон (индикатор загрузки). */
@@ -1007,8 +995,7 @@ table.ref tr:last-child td{border-bottom:0}
      --vh: адресная строка браузера то появляется, то исчезает, и обычные
      100vh на телефоне врут (в Safari — на высоту всей панели). */
 [data-ui="mobile"] #app{height:var(--appvh,100vh);height:var(--appvh,100dvh);min-height:0}
-[data-ui="mobile"] .topbar,
-[data-ui="mobile"] .statusbar{display:none}
+[data-ui="mobile"] .topbar,[data-ui="mobile"] .statusbar{display:none}
 /* весь верхний и нижний UI компьютера убран */
 [data-ui="mobile"] .mtop{display:flex}
 [data-ui="mobile"] .body{min-height:0}
@@ -1071,18 +1058,14 @@ table.ref tr:last-child td{border-bottom:0}
     padding-top:env(safe-area-inset-top);
     padding-bottom:env(safe-area-inset-bottom)}
 [data-ui="mobile"] .simpane.hidden{display:none}
-[data-ui="mobile"] #btn-simfull,
-[data-ui="mobile"] #btn-cmdk{display:none}
+[data-ui="mobile"] #btn-simfull,[data-ui="mobile"] #btn-cmdk{display:none}
 [data-ui="mobile"] .cmdk{padding:8vh 10px 10px}
 [data-ui="mobile"] .cmdk-item{padding:11px 10px}
 [data-ui="mobile"] .iconbtn{width:40px;height:40px}
 /* ---- Шапка симуляции: [‹] Название ▾ [⚙] [⋯] ---- */
 [data-ui="mobile"] .simhead{padding:2px 5px;gap:1px;font-size:13px;text-transform:none;letter-spacing:0;
     border-bottom:1px solid var(--line)}
-[data-ui="mobile"] .simhead-lbl,
-[data-ui="mobile"] #clock,
-[data-ui="mobile"] #btn-graph,
-[data-ui="mobile"] #btn-makeout{display:none}
+[data-ui="mobile"] #clock,[data-ui="mobile"] #btn-graph,[data-ui="mobile"] #btn-makeout{display:none}
 [data-ui="mobile"] #btn-simback{display:inline-flex}
 [data-ui="mobile"] .mobile-only{display:inline-flex}
 /* Название симуляции на телефоне.
@@ -1238,23 +1221,17 @@ table.ref tr:last-child td{border-bottom:0}
   border:1px solid var(--line);box-shadow:0 8px 26px -14px #0009}
 .penbar.hidden{display:none}
 #cwrap.has-toolbar .eventflag{bottom:52px}   /* уступает место полосе инструмента */
-.pb-dash{width:26px;height:20px;border-radius:5px;display:grid;place-items:center}
-.pb-dash i{display:block;width:16px;height:0;border-top:2px solid var(--ink-2)}
-.pb-dash.on{background:var(--accent-soft)}
-.pb-dash.on i{border-top-style:dashed;border-top-color:var(--accent)}
+
 .pb-row{display:flex;align-items:center;gap:4px}
 .pb-sep{width:1px;height:18px;background:var(--line)}
 .pb-color{width:20px;height:20px;border-radius:50%;background:var(--pc);
   border:2px solid transparent;box-shadow:inset 0 0 0 1px #0002}
 .pb-color.on{border-color:var(--ink);transform:scale(1.12)}
-.pb-width{width:26px;height:20px;border-radius:5px;display:grid;place-items:center}
-.pb-width i{display:block;width:16px;background:var(--ink-2);border-radius:3px}
-.pb-width.on{background:var(--accent-soft)}
-.pb-width.on i{background:var(--accent)}
+
 [data-ui="mobile"] .penbar{top:6px;bottom:auto;gap:6px;padding:7px 10px}
 [data-ui="mobile"] #cwrap.has-toolbar .eventflag{bottom:8px}
 [data-ui="mobile"] .pb-color{width:24px;height:24px}
-[data-ui="mobile"] .pb-width{width:30px;height:24px}
+
 /* На телефоне панель инструментов прижата к низу и растёт вверх — тогда
    раскрытие папки не выносит её за экран, где бы ни стояла кнопка. */
 [data-ui="mobile"] .toolfan{position:fixed;left:8px;right:8px;width:auto;
@@ -1278,7 +1255,6 @@ table.ref tr:last-child td{border-bottom:0}
 [data-ui="mobile"] .mbplay{width:40px;height:40px}
 
 }
-
 
 /* ============================ РЕЖИМ УЧИТЕЛЯ ============================
    Диалог сборки и сама контрольная. Контрольная — отдельный слой поверх
@@ -1419,23 +1395,19 @@ table.ref tr:last-child td{border-bottom:0}
    правила ниже были написаны без этой оговорки, на телефоне конспект
    прятался в положении «край» — то есть по умолчанию и всегда, когда
    симуляция закрыта. Читать на телефоне было нечего. */
-[data-ui="mobile"] #simbottom,
-[data-ui="mobile"][data-sim="on"][data-detent="full"] .content,
-[data-ui="mobile"][data-sim="on"][data-detent="half"] .content{
+[data-ui="mobile"] #simbottom,[data-ui="mobile"][data-sim="on"][data-detent="full"] .content,[data-ui="mobile"][data-sim="on"][data-detent="half"] .content{
   position:fixed;z-index:125;left:0;right:0;
   bottom:calc(var(--foot,150px) + var(--vvbottom,0px));
   height:calc(var(--sheet) - var(--sheet-head) - var(--foot,150px));
   max-height:none;min-height:0;transform:none;border-radius:0;border:0;
   background:var(--chrome);overflow-y:auto;box-shadow:none;
   transition:height .22s cubic-bezier(.32,.72,0,1)}
-[data-ui="mobile"][data-detent="peek"] #simbottom,
-[data-ui="mobile"][data-sim="on"][data-detent="peek"] .content{display:none}
+[data-ui="mobile"][data-detent="peek"] #simbottom,[data-ui="mobile"][data-sim="on"][data-detent="peek"] .content{display:none}
 [data-ui="mobile"] .msheet-head{display:none}
 /* На листе заголовок темы и её собственные вкладки не нужны: тему называет
    шапка приложения, а вкладки — сам лист. Без сцены заголовок и вкладки
    возвращаются: иначе непонятно, что читаешь и где задачи. */
-[data-ui="mobile"][data-sim="on"][data-detent="half"] .chead,
-[data-ui="mobile"][data-sim="on"][data-detent="full"] .chead{display:none}
+[data-ui="mobile"][data-sim="on"][data-detent="half"] .chead,[data-ui="mobile"][data-sim="on"][data-detent="full"] .chead{display:none}
 [data-ui="mobile"] .content .pane{padding:14px 16px 28px}
 /* Экран чтения без сцены: конспект во всю высоту, лист не мешает. */
 [data-ui="mobile"][data-sim="off"] .content{position:static;height:auto;flex:1;
@@ -1461,9 +1433,6 @@ table.ref tr:last-child td{border-bottom:0}
 /* Параметры: значение — само себе ползунок.
    Тянуть пальцем по узкому бегунку неудобно, поэтому горизонтальный протяг
    ловится всей строкой, а число подчёркнуто пунктиром — знак, что его тянут. */
-[data-ui="mobile"] .p-row{min-height:52px}
-[data-ui="mobile"] .p-num{font-family:var(--mono);font-size:16px;color:var(--accent-300);
-  border-bottom:1px dashed var(--accent-700);touch-action:pan-y}
 
 /* Перемотка — часть дна листа: она отвечает на вопрос «где я во времени»,
    и стоять ей рядом с пуском, а не отдельной полосой над сценой. */
@@ -1530,8 +1499,7 @@ table.ref tr:last-child td{border-bottom:0}
   color:var(--ink-2);font-size:12px}
 [data-ui="mobile"] .stripctl .sc-chip:active{background:var(--accent-800);color:var(--accent-300)}
 /* В полном положении низ листа освобождается целиком. */
-[data-ui="mobile"][data-detent="full"] .mbar2.show,
-[data-ui="mobile"][data-detent="full"] .timeline{display:none!important}
+[data-ui="mobile"][data-detent="full"] .mbar2.show,[data-ui="mobile"][data-detent="full"] .timeline{display:none!important}
 [data-ui="mobile"][data-detent="full"] .mbar{display:none}
 
 /* ---- Панель настроек инструмента: сегменты ----
@@ -1555,10 +1523,7 @@ table.ref tr:last-child td{border-bottom:0}
   border:2px solid currentColor}
 .pb-s i.fl.on{background:currentColor;opacity:.55}
 /* Свой цвет: кружок как у пресетов, но с системным выбором внутри. */
-.pb-custom{position:relative;overflow:hidden;display:grid;place-items:center;
-  background:conic-gradient(#e14,#fa0,#2d5,#2af,#84f,#e14)}
-.pb-custom.on{border-color:var(--ink);transform:scale(1.12)}
-.pb-custom input{position:absolute;top:-6px;right:-6px;bottom:-6px;left:-6px;opacity:0;cursor:pointer;border:0;padding:0}
+
 .pb-reset{width:24px;height:22px;border-radius:6px;color:var(--ink-3);font-size:13px;line-height:1}
 .pb-reset:hover{background:var(--panel-2);color:var(--ink)}
 [data-ui="mobile"] .pb-s{min-width:32px;height:30px;font-size:12px}
@@ -1605,7 +1570,7 @@ table.ref tr:last-child td{border-bottom:0}
    лежит почти всё, что нужно для подложки под чертёж. */
 .pb-alpha{display:flex;align-items:center;gap:4px;height:22px;padding:0 5px;
   border:1px solid var(--line);border-radius:6px;background:var(--panel-2)}
-.pb-ai{display:block;width:13px;height:13px;border-radius:3px;background:var(--ink-2);flex:0 0 auto}
+
 .pb-alpha input[type=range]{width:46px;accent-color:var(--accent)}
 .pb-ap{width:26px;border:0;background:transparent;text-align:right;
   font-family:var(--mono);font-size:11px;color:var(--ink);padding:0}
@@ -1748,9 +1713,7 @@ table.ref tr:last-child td{border-bottom:0}
 [data-touch="1"][data-ui="desktop"] .rail{width:52px;flex:0 0 52px}
 [data-touch="1"][data-ui="desktop"] #app.mid .sidebar{left:52px}
 [data-touch="1"][data-ui="desktop"][data-rail="right"] #app.mid .sidebar{left:0}
-[data-touch="1"][data-ui="desktop"] .rail .iconbtn,
-[data-touch="1"][data-ui="desktop"] .topbar .iconbtn,
-[data-touch="1"][data-ui="desktop"] .statusbar .iconbtn{width:40px;height:40px}
+[data-touch="1"][data-ui="desktop"] .rail .iconbtn,[data-touch="1"][data-ui="desktop"] .topbar .iconbtn,[data-touch="1"][data-ui="desktop"] .statusbar .iconbtn{width:40px;height:40px}
 /* рейка на невысоком экране прокручивается — кнопки в ней не должны сжиматься */
 [data-touch="1"][data-ui="desktop"] .rail>*{flex-shrink:0}
 [data-touch="1"][data-ui="desktop"] .statusbar{height:48px}
@@ -1843,13 +1806,13 @@ table.ref tr:last-child td{border-bottom:0}
   border:1px solid var(--line-soft);border-radius:var(--radius-sm);background:var(--panel)}
 .g-an div+div{margin-top:3px}
 .g-an i{font-style:normal;color:var(--ink)}
-.g-an .g-hint{color:var(--ink-3)}
+
 .g-an .g-ok{color:var(--ok);font-weight:600}
 .g-act{display:flex;gap:6px;align-items:center;margin-top:6px}
 .g-act .btn{font-size:11.5px;padding:3px 9px}
 [data-ui="mobile"] .g-an{font-size:13px}
 
-/* ==================== МОЙ ПУТЬ (2.0.0) ====================
+/* ==================== МОЙ ПУТЬ ====================
    Цвета статусов тем — из палитры смыслов: освоено — «верно», пора
    повторить — цвет измерений, трудности — опасность, в работе — акцент. */
 :root{--st-new:var(--ink-3);--st-work:var(--accent);--st-done:var(--ok);--st-due:var(--measure);--st-stuck:var(--danger)}
@@ -2090,7 +2053,7 @@ svg.pm{display:block;margin:0 auto;font-family:var(--sans)}
 @keyframes вспышка{0%{box-shadow:0 0 0 0 var(--ok)}40%{box-shadow:0 0 0 5px transparent}100%{box-shadow:none}}
 @keyframes тряска{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}}
 
-/* ==================== ДВИЖЕНИЕ И ОТКЛИК (2.0.0) ====================
+/* ==================== ДВИЖЕНИЕ И ОТКЛИК ====================
    Один набор кривых и длительностей на всё приложение: кнопки, меню,
    панели, вкладки. Настройка «Анимации» (data-motion) выбирает меру:
    full — всё, calm — только короткие переходы цвета, off — ничего.
@@ -2220,7 +2183,7 @@ article p,article ul{line-height:var(--lh)}
 [data-btnstyle="soft"] .btn{border-color:transparent;background:var(--panel-2)}
 [data-btnstyle="soft"] .btn:hover{background:var(--accent-soft)}
 
-/* ==================== НАСТРОЙКИ: сегменты и «Главное» (2.0.0) ==================== */
+/* ==================== НАСТРОЙКИ: сегменты и «Главное» ==================== */
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:var(--radius-lg);background:var(--panel-2);border:1px solid var(--line-soft)}
 .seg button{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:var(--radius);color:var(--ink-2);white-space:nowrap;
   transition:background-color var(--t2) var(--ease),color var(--t2) var(--ease),box-shadow var(--t2) var(--ease)}
@@ -2276,10 +2239,10 @@ input[type="color"]{width:38px;height:28px;border:1px solid var(--line);border-r
 [data-ui="mobile"] .q-grid{grid-template-columns:1fr;gap:6px}
 [data-ui="mobile"] .q-grid>span{margin-top:6px}
 /* конспект мягко появляется при смене темы и вкладки */
-#pane>article,#pane>.pr-lead,#pane>.pr-prog{animation:появиться var(--t3) var(--ease)}
+#pane>article,#pane>.pr-prog{animation:появиться var(--t3) var(--ease)}
 .pr-grp span b{color:var(--accent);font-weight:600}
 
-/* ==================== СЛОИ (2.1.0) ====================
+/* ==================== СЛОИ ====================
    Диалоги подтверждения жили на z-index 80 — ниже настроек (140), «Моего
    пути» (140) и палитры (300): окно «Сбросить?» открывалось под настройками,
    и казалось, что кнопка не работает. Порядок снизу вверх:
@@ -2293,7 +2256,7 @@ input[type="color"]{width:38px;height:28px;border:1px solid var(--line);border-r
 .modal-bg.danger .modal{border-top:3px solid var(--danger)}
 .modal.ask .ask-text{line-height:1.55}
 
-/* ==================== РАЗДЕЛЫ: ЦВЕТ И ЗНАЧОК (2.1.0) ==================== */
+/* ==================== РАЗДЕЛЫ: ЦВЕТ И ЗНАЧОК ==================== */
 .sx{--sec:var(--sec-l,var(--accent))}
 [data-theme="dark"] .sx{--sec:var(--sec-d,var(--accent))}
 .sec>.hd .sec-ic{width:15px;height:15px;flex:0 0 auto;stroke:var(--sec);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -2311,9 +2274,7 @@ input[type="color"]{width:38px;height:28px;border:1px solid var(--line);border-r
 .t-ic svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .t-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .t-meta:empty{display:none}
-.tm-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);padding:3px 9px 3px 7px;border-radius:var(--radius-lg);
-  background:var(--panel);border:1px solid var(--line-soft)}
-.tm-chip svg{width:13px;height:13px;stroke:var(--sec,var(--ink-3));fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
 [data-ui="mobile"] .t-ic{width:28px;height:28px;margin-bottom:4px}
 [data-ui="mobile"] .t-ic svg{width:16px;height:16px}
 [data-ui="mobile"] .t-meta{margin-top:4px}
@@ -2332,75 +2293,15 @@ input[type="color"]{width:38px;height:28px;border:1px solid var(--line);border-r
 [data-ui="mobile"] .to-top{position:fixed;bottom:calc(var(--sheet,0px) + 16px)}
 [data-ui="mobile"][data-sim="on"] .to-top{display:none}
 
-/* ==================== ГЛАВНЫЙ ЭКРАН (2.1.0) ==================== */
+/* ==================== ГЛАВНЫЙ ЭКРАН ==================== */
 .home{position:absolute;top:0;left:0;right:0;bottom:0;z-index:55;overflow-y:auto;overscroll-behavior:contain;background:var(--bg)}
 .home.hidden{display:none}
 .home-on .statusbar{visibility:hidden}
 [data-ui="mobile"].home-on .msheet,[data-ui="mobile"].home-on .mbar,[data-ui="mobile"].home-on .mbar2{visibility:hidden}
 .hm{max-width:1120px;margin:0 auto;padding:30px 28px 48px;animation:появиться var(--t3) var(--ease)}
-.hm-hero{padding:26px 28px 24px;border-radius:var(--radius-lg);margin-bottom:16px;position:relative;overflow:hidden;
-  background:var(--panel);border:1px solid var(--line-soft)}
-.hm-hero::before{content:none}
-.hm-brand{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:-.02em}
-.hm-brand span{color:var(--accent)}
-.hm-lead{margin:6px 0 16px;color:var(--ink-2);font-size:14px;line-height:1.55;max-width:640px}
-.hm-search{display:flex;align-items:center;gap:10px;width:100%;max-width:560px;padding:11px 14px;border-radius:var(--radius-lg);
-  border:1px solid var(--line);background:var(--bg);color:var(--ink-3);font-size:14px;text-align:left;
-  transition:border-color var(--t2),box-shadow var(--t2)}
-.hm-search:hover{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.hm-search svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;flex:0 0 auto}
-.hm-search span{flex:1}
-.hm-search kbd{font-family:var(--mono);font-size:11px;padding:2px 6px;border-radius:5px;border:1px solid var(--line);background:var(--panel)}
-.hm-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:16px}
-.hm-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px 18px;border-radius:var(--radius-lg);
-  background:var(--panel);border:1px solid var(--line-soft);position:relative;overflow:hidden;
-  transition:border-color var(--t2),transform var(--t2) var(--ease),box-shadow var(--t2)}
-button.hm-card:hover{border-color:var(--sec,var(--accent));transform:translateY(-2px);box-shadow:var(--shadow-md)}
-.hm-k{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3)}
-.hm-s{font-size:12.5px;color:var(--ink-3);line-height:1.5}
-.hm-cont.sx::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sec)}
-.hm-cont-t{display:flex;align-items:center;gap:9px;font-size:18px}
-.hm-ic{width:22px;height:22px;stroke:var(--sec,var(--accent));fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
-.hm-bar{display:block;width:100%;height:5px;border-radius:3px;background:var(--panel-2);overflow:hidden;margin-top:4px}
-.hm-bar i{display:block;height:100%;background:var(--sec,var(--accent));border-radius:3px;transition:width .6s var(--ease)}
-.hm-list{list-style:none;display:flex;flex-direction:column;gap:3px;font-size:13.5px;color:var(--ink-2)}
-.hm-list b{color:var(--ink)}
-.hm-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-.hm-h{font-size:12px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin:22px 2px 10px}
-.hm-secs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-bottom:18px}
-.hm-sec{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px 16px 14px;border-radius:var(--radius-lg);
-  background:var(--panel);border:1px solid var(--line-soft);position:relative;overflow:hidden;
-  transition:border-color var(--t2),transform var(--t2) var(--ease),box-shadow var(--t2)}
-.hm-sec::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--sec);opacity:.8;pointer-events:none}
-.hm-sec:hover{border-color:var(--sec);transform:translateY(-3px);box-shadow:var(--shadow-md)}
-.hm-sec:active{transform:translateY(-1px) scale(.99)}
-.hm-sec-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-lg);background:var(--panel);border:1px solid var(--line-soft);
-  box-shadow:0 3px 10px -5px var(--sec);position:relative}
-.hm-sec-ic .hm-ic{width:22px;height:22px}
-.hm-sec-t{font-weight:650;font-size:15px;color:var(--ink);position:relative}
-.hm-sec-t small{display:block;font-weight:500;font-size:11px;color:var(--danger);margin-top:1px}
-.hm-sec-ts{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
-.hm-sec-ts i{font-style:normal;font-size:11px;color:var(--ink-2);padding:2px 7px;border-radius:var(--radius-lg);background:var(--panel-2)}
-.hm-sec-p{display:flex;flex-direction:column;gap:3px;width:100%;margin-top:4px;font-size:11px;color:var(--ink-3)}
-.hm-q b{font-size:16px;line-height:1.4;color:var(--ink)}
-.hm-tgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;width:100%;margin-top:4px}
-.hm-tgrid button{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:var(--radius);border:1px solid var(--line-soft);
-  background:var(--bg);font-size:13px;color:var(--ink-2);transition:border-color var(--t2),color var(--t2),background-color var(--t2)}
-.hm-tgrid button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
-.hm-tgrid svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.hm-foot{text-align:center;font-size:12px;color:var(--ink-3);margin-top:22px}
-.hm-secs>*,.hm-row>*{animation:появиться var(--t3) var(--ease) both}
-.hm-secs>*:nth-child(2){animation-delay:.03s}.hm-secs>*:nth-child(3){animation-delay:.06s}
-.hm-secs>*:nth-child(4){animation-delay:.09s}.hm-secs>*:nth-child(5){animation-delay:.12s}.hm-secs>*:nth-child(6){animation-delay:.15s}
+
 #btn-home.on,#m-home.on{background:var(--accent-soft);color:var(--accent)}
 [data-ui="mobile"] .hm{padding:14px 14px 40px}
-[data-ui="mobile"] .hm-hero{padding:18px 16px}
-[data-ui="mobile"] .hm-brand{font-size:24px}
-[data-ui="mobile"] .hm-search kbd{display:none}
-[data-ui="mobile"] .hm-row{grid-template-columns:1fr}
-[data-ui="mobile"] .hm-secs{grid-template-columns:1fr 1fr;gap:10px}
-[data-ui="mobile"] .hm-sec-ts{display:none}
-@media (max-width:360px){[data-ui="mobile"] .hm-secs{grid-template-columns:1fr}}
 
 /* ==================== 2.2.0 ==================== */
 /* шапка темы уезжает вверх при чтении (js: подключитьЧтение) */
@@ -2452,7 +2353,7 @@ h2.sect::after{content:'';flex:1;height:1px;background:var(--line-soft)}
 .content.wide .chead{padding-left:12vw;padding-right:12vw;
   padding-left:max(34px,calc(50% - var(--read-wc) / 2));padding-right:max(34px,calc(50% - var(--read-wc) / 2))}
 
-/* ==================== СТРОГИЙ СТИЛЬ (2.2.1) ====================
+/* ==================== СТРОГИЙ СТИЛЬ ====================
    Отзыв: «слишком детский». Детскими интерфейс делали конкретные вещи —
    таблетки с большими скруглениями, пружинящие анимации, карточки, которые
    подпрыгивают под курсором, цветные значки в рамках со свечением, круглые
@@ -2465,40 +2366,29 @@ h2.sect::after{content:'';flex:1;height:1px;background:var(--line-soft)}
 :root{--radius:5px;--radius-sm:4px;--radius-lg:calc(var(--radius) + 2px);--ease-spring:var(--ease);--lift:0px}
 
 /* ничего не подпрыгивает */
-.btn:hover,.pt-card:hover,.hm-card:hover,button.hm-card:hover,.hm-sec:hover,.hm-sec:active,.q-theme:hover,
-.aq-i:hover,.to-top:hover,.pt-card:active{transform:none}
+.btn:hover,.pt-card:hover,.q-theme:hover,.aq-i:hover,.to-top:hover,.pt-card:active{transform:none}
 .btn:hover{box-shadow:none}
 .btn.primary,.btn.primary:hover{box-shadow:none}
-.pt-card:hover,button.hm-card:hover,.hm-sec:hover{box-shadow:none;background:var(--panel-2)}
+.pt-card:hover{box-shadow:none;background:var(--panel-2)}
 .iconbtn:hover svg{transform:none}
 .q-sw:hover{transform:none}
 .sk-dots i.on{transform:none}
 
 /* подписи-«таблетки» — прямоугольные ярлыки */
-.op-chip,.tm-chip,.tp-need-b,.pt-link,.pt-chip,.qa-self button,.hm-sec-ts i,.pc-tag,.calc-tabs button,.calc-v,.pm-st,.f-solve{border-radius:var(--radius-sm)}
+.op-chip,.tp-need-b,.pt-link,.pt-chip,.qa-self button,.pc-tag,.calc-tabs button,.calc-v,.pm-st,.f-solve{border-radius:var(--radius-sm)}
 .toast{border-radius:var(--radius)}
 .badge{border-radius:3px}
 
 /* значки без рамок и свечения, монохромные */
 .t-ic{width:auto;height:auto;border:0;background:none;box-shadow:none;margin-bottom:6px;color:var(--ink-3)}
 .t-ic svg{width:18px;height:18px}
-.hm-sec-ic{width:auto;height:auto;border:0;background:none;box-shadow:none;place-items:start}
-.hm-ic,.hm-sec-ic .hm-ic{stroke:var(--ink-2)}
+
 .sec>.hd .sec-ic{stroke:var(--ink-3)}
 .sec.open>.hd .sec-ic{stroke:var(--ink-2)}
-.tm-chip svg{stroke:var(--ink-3)}
+
 .chead.sx::after{height:2px;opacity:.9}
-.hm-sec::before{height:2px}
-.hm-cont.sx::before{width:2px}
 
 /* главный экран сдержаннее: без плашки-героя, заголовок обычным шрифтом */
-.hm-hero{background:none;border:0;padding:6px 2px 18px;border-bottom:1px solid var(--line-soft);border-radius:0;margin-bottom:20px}
-.hm-brand{font-family:var(--ui-font);font-size:26px;font-weight:700;letter-spacing:-.02em}
-.hm-card,.hm-sec{border-color:var(--line)}
-.hm-sec{padding:14px 16px 12px}
-.hm-sec-t{font-weight:600}
-.hm-sec-ts i{background:none;padding:0;color:var(--ink-3)}
-.hm-sec-ts{gap:2px 10px}
 
 /* сложность задачи — полоски, а не цветные точки */
 .dots{gap:2px;align-items:flex-end}
@@ -2514,14 +2404,14 @@ h2.sect::after{content:'';flex:1;height:1px;background:var(--line-soft)}
 .tsearch,.tnav,.seg{border-radius:var(--radius)}
 .tnav .tbtn,.seg button{border-radius:var(--radius-sm)}
 
-/* ==================== СЛОИ СЦЕНЫ (3.0.0) ====================
+/* ==================== СЛОИ СЦЕНЫ ====================
    Переключатели в меню сцены: справа кружок состояния — пустой или залитый. */
 .pop .item.tog::after{content:"";margin-left:auto;width:9px;height:9px;border-radius:50%;flex:0 0 auto;
   border:2px solid var(--line);transition:background-color var(--t2) var(--ease),border-color var(--t2) var(--ease)}
 .pop .item.tog.on{color:var(--ink)}
 .pop .item.tog.on::after{background:var(--accent);border-color:var(--accent)}
 
-/* ==================== ЛАБОРАТОРИЯ (3.0.0) ==================== */
+/* ==================== ЛАБОРАТОРИЯ ==================== */
 .modal.lab{width:94vw;width:min(620px,94vw);max-height:92vh;max-height:92dvh;overflow:auto}
 .lab-grid{display:grid;grid-template-columns:auto 1fr 84px;gap:8px 10px;align-items:center;margin:0 0 10px}
 .lab-grid label{font-size:13px;color:var(--ink-2)}
@@ -2543,7 +2433,7 @@ h2.sect::after{content:'';flex:1;height:1px;background:var(--line-soft)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 @media (max-width:520px){ .lab-grid{grid-template-columns:1fr 84px} .lab-grid label{grid-column:1/-1} }
 
-/* Вектор над буквой в подписях параметров и показаний (3.4.0): «⃗» шрифты
+/* Вектор над буквой в подписях параметров и показаний: «⃗» шрифты
    рисуют как попало, поэтому стрелку рисуем сами — черта и уголок. */
 .vec{position:relative;display:inline-block;padding-top:.18em;line-height:1}
 .vec::before{content:'';position:absolute;left:12%;right:10%;top:.06em;border-top:1px solid currentColor}
@@ -2552,11 +2442,11 @@ h2.sect::after{content:'';flex:1;height:1px;background:var(--line-soft)}
 .ro-more.ro-btn{cursor:pointer;color:var(--accent);opacity:1;text-align:center;border-radius:4px;padding:1px 0;pointer-events:auto}
 .ro-more.ro-btn:hover{background:var(--hover,rgba(0,0,0,.05))}
 /* текстовое показание — через две колонки и с переносом: длинная фраза не
-   раздувает панель на полсцены (3.4.0) */
+   раздувает панель на полсцены */
 .ro-v.ro-txt{white-space:normal;max-width:24ch;text-align:right;grid-column:2 / span 2;line-height:1.3}
 .ro-v.ro-txt + .ro-u{display:none}
 /* узкая сцена: PV-диаграмма и показатели делят верх пополам, а не лежат
-   друг на друге; гистограмма — поуже (3.4.0) */
+   друг на друге; гистограмма — поуже */
 #cwrap.narrow .hud{max-width:calc(50% - 12px)}
 #cwrap.narrow .pvbox{width:calc(50% - 12px);min-width:170px}
 #cwrap.narrow .pvbox .pvrow{font-size:10.5px}
@@ -2696,7 +2586,7 @@ h2.sect::after{content:'';flex:1;height:1px;background:var(--line-soft)}
 .chead .sub{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;margin-top:7px}
 .t-ic{color:var(--sec,var(--accent));margin-bottom:10px}
 .t-ic svg{width:22px;height:22px}
-.tm-chip{border-color:var(--line-soft);background:var(--panel);font-size:11.5px}
+
 .tabs{border-bottom-color:var(--line-soft)}
 .tabs button{font-size:13.5px;font-weight:550;color:var(--ink-3);padding:11px 16px}
 .tabs button.on{color:var(--ink)}
@@ -2893,7 +2783,7 @@ details.deep>summary{font-family:var(--head)}
 
 /* список тем */
 .tree{font-family:var(--sans)}
-.tree .sec-t,.tree .sec>button,.tree .sec-head{font-family:var(--head);letter-spacing:-.01em}
+.tree .sec>button{font-family:var(--head);letter-spacing:-.01em}
 
 /* мягкое появление темы: только прозрачность, без прыжков */
 @keyframes v5in{from{opacity:0}to{opacity:1}}
@@ -2902,44 +2792,7 @@ details.deep>summary{font-family:var(--head)}
 /* ---- главная 5.0 ----
    Шапка — живое поле во всю ширину; поверх неё одна фраза и два действия.
    Ниже — задача дня и путь, ещё ниже — разделы с живыми миниатюрами. */
-.hm5{max-width:1180px}
-.hm5 .hm5-hero{position:relative;overflow:hidden;min-height:440px;display:flex;align-items:flex-end;
-  background:var(--bar);border:0;border-radius:22px;padding:0;margin:0 0 18px}
-.hm5-hero canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-.hm5-in{position:relative;padding:40px 44px 40px;max-width:760px;pointer-events:none}
-.hm5-in>*{pointer-events:auto}
-.hm5-k{margin:0 0 6px;font-size:14px;font-weight:550;color:var(--bar-ink-2)}
-.hm5-h{font-family:var(--head);font-size:64px;font-size:clamp(40px,6vw,76px);font-weight:800;letter-spacing:-.018em;line-height:1;
-  color:var(--bar-ink);margin:0 0 26px;text-wrap:balance}
-.hm5-act{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.hm5-go{height:48px;padding:0 26px;font-size:15.5px;border-radius:12px}
-.hm5-search{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:12px;min-width:280px;
-  border:1px solid var(--bar-line);background:rgba(14,17,24,.55);color:var(--bar-ink-2);font:inherit;font-size:14.5px;cursor:pointer;
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.hm5-search:hover{color:var(--bar-ink);border-color:var(--bar-accent)}
-.hm5-search svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9}
-.hm5-search span{flex:1;text-align:left}
-.hm5-search kbd{font:500 11px var(--mono);padding:2px 6px;border-radius:6px;border:1px solid var(--bar-line)}
-.hm5-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:8px}
-.hm5 .hm-card{border:1px solid var(--hair);border-radius:18px;box-shadow:none;background:var(--panel);padding:20px 22px;gap:8px}
-.hm5 button.hm-card:hover{border-color:var(--accent);background:var(--panel);transform:none}
-.hm5-l{font-size:12.5px;font-weight:600;color:var(--ink-3)}
-.hm5-task .hm4-stmt{font-size:15px;line-height:1.55;color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:6px}
-.hm5-path b{font-family:var(--head);font-size:21px;font-weight:760;letter-spacing:-.01em;color:var(--ink);line-height:1.2}
-.hm5 .hm-h{font-family:var(--head);text-transform:none;letter-spacing:-.015em;font-size:26px;font-weight:800;color:var(--ink);margin:34px 2px 14px}
-.hm5-secs{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))!important;gap:14px!important}
-.hm5 .hm-sec{border:1px solid var(--hair);border-radius:18px;background:var(--panel);box-shadow:none;padding:18px 20px 18px;overflow:hidden;gap:6px;animation:none;min-height:190px}
-.hm5 .hm-sec::before{display:none}
-.hm5 .hm-sec:hover{border-color:var(--sec);transform:none;background:var(--panel)}
-.hm5 .hm-sec-t{font-family:var(--head);font-size:21px;font-weight:780;letter-spacing:-.012em;line-height:1.15}
-.hm5 .hm-sec .hm-bar{margin:6px 0 0;width:100%;height:3px}
-.hm5 .hm-sec-t small{display:inline;margin-left:6px;font-family:var(--sans);font-size:11px;font-weight:600}
-[data-ui="mobile"] .hm5 .hm5-hero{min-height:62vh;border-radius:0;margin:-14px -14px 16px}
-[data-ui="mobile"] .hm5-in{padding:28px 20px 26px}
-[data-ui="mobile"] .hm5-h{font-size:44px;margin-bottom:20px}
-[data-ui="mobile"] .hm5-go,[data-ui="mobile"] .hm5-search{width:100%;min-width:0}
-[data-ui="mobile"] .hm5-search kbd{display:none}
-[data-ui="mobile"] .hm5-secs{grid-template-columns:1fr 1fr!important;gap:10px!important}
+
 .home-on .statusbar>*{visibility:hidden}
 .home-on .statusbar{background:var(--bg);border-color:transparent}
 
@@ -2958,14 +2811,11 @@ details.deep>summary{font-family:var(--head)}
 [data-ui="mobile"] .msheet-tabs{border-bottom:1px solid var(--hair)}
 [data-ui="mobile"] h2.sect{font-size:1.22em;margin-top:32px}
 [data-ui="mobile"] .why{font-size:1.05em}
-[data-ui="mobile"][data-detent="half"]:not([data-sheettab="params"]),
-[data-ui="mobile"][data-detent="full"]:not([data-sheettab="params"]){--sheet-head:74px}
+[data-ui="mobile"][data-detent="half"]:not([data-sheettab="params"]),[data-ui="mobile"][data-detent="full"]:not([data-sheettab="params"]){--sheet-head:74px}
 [data-ui="mobile"] .pr-grp{flex-direction:column;align-items:flex-start!important;gap:4px}
 
 /* транспорт: одна строка, редкое — в «ещё» */
-[data-ui="mobile"] #mb-undo,[data-ui="mobile"] #mb-slow,[data-ui="mobile"] #mb-fast,
-[data-ui="mobile"] #tl-prev,[data-ui="mobile"] #tl-next,[data-ui="mobile"] #tl-loop,
-[data-ui="mobile"] .mbar2 .mb-sep{display:none!important}
+[data-ui="mobile"] #mb-undo,[data-ui="mobile"] #mb-slow,[data-ui="mobile"] #mb-fast,[data-ui="mobile"] #tl-prev,[data-ui="mobile"] #tl-next,[data-ui="mobile"] #tl-loop,[data-ui="mobile"] .mbar2 .mb-sep{display:none!important}
 [data-ui="mobile"] #mb-speed{width:64px;text-align:center;border-radius:12px;font:600 14px var(--mono);caret-color:transparent}
 [data-ui="mobile"] .mbar2 .m2row{justify-content:space-between}
 /* 5.0 прятал показания вне вкладки параметров — но в «крае» вкладка не видна,
@@ -2973,20 +2823,7 @@ details.deep>summary{font-family:var(--head)}
 [data-ui="mobile"][data-detent="peek"] .msheet-tabs{display:none!important}
 
 /* ---- разделы 5.1: номер, тонкий значок, три темы — без картинок ---- */
-.hm6-top{display:flex;align-items:flex-start;justify-content:space-between;width:100%;margin-bottom:14px}
-.hm6-n{font-family:var(--head);font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:.9;color:var(--sec)}
-.hm6-ic{width:26px;height:26px;fill:none;stroke:var(--sec);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
-.hm6-ts{font-size:13px;line-height:1.5;color:var(--ink-3);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.hm6-f{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:auto;padding-top:10px}
-.hm6-p{font:600 12px var(--mono);color:var(--sec)}
-.hm5 .hm-sec:hover .hm6-n{transform:translateX(2px)}
-.hm6-n{transition:transform .2s ease}
-[data-ui="mobile"] .hm5 .hm-sec{min-height:0;padding:14px 14px 14px}
-[data-ui="mobile"] .hm6-n{font-size:32px}
-[data-ui="mobile"] .hm6-top{margin-bottom:8px}
-[data-ui="mobile"] .hm5 .hm-sec-t{font-size:16.5px}
-[data-ui="mobile"] .hm6-ts{display:none}
-[data-ui="mobile"] .hm6-f .hm-s{font-size:11.5px}
+
 .m-brand svg{width:26px;height:26px}
 /* ползунок в списке параметров на телефоне */
 [data-ui="mobile"] .param.has-rng{flex-wrap:wrap}
@@ -3002,9 +2839,7 @@ details.deep>summary{font-family:var(--head)}
 [data-m6="1"] #m6-notes,[data-m6="1"] #m6-params{display:inline-flex}
 [data-m6="1"] #m6dock{display:flex}
 /* старое: лист, плавающие панели, полоса «развернуть», лишние входы в настройки */
-[data-m6="1"] #msheet,[data-m6="1"] .mbar,[data-m6="1"] .mbar2,[data-m6="1"] #stripctl,
-[data-m6="1"] #m2more,[data-m6="1"] #btn-simback,[data-m6="1"] #m-cmdk,[data-m6="1"] #m-settings,
-[data-m6="1"] #msheet-bg,[data-m6="1"] .msheet-head,[data-m6="1"] #mi-prefs{display:none!important}
+[data-m6="1"] #msheet,[data-m6="1"] .mbar,[data-m6="1"] .mbar2,[data-m6="1"] #stripctl,[data-m6="1"] #m2more,[data-m6="1"] #btn-simback,[data-m6="1"] #m-cmdk,[data-m6="1"] #m-settings,[data-m6="1"] #msheet-bg,[data-m6="1"] .msheet-head,[data-m6="1"] #mi-prefs{display:none!important}
 [data-m6="1"] .simpane{padding-bottom:0!important;display:flex;flex-direction:column}
 [data-m6="1"] .simpane.hidden{display:none}
 [data-m6="1"] .canvas-wrap{flex:1 1 auto!important;min-height:0!important}
@@ -3084,38 +2919,15 @@ details.deep>summary{font-family:var(--head)}
   width:auto!important;box-shadow:none!important;border-radius:0!important;margin:0!important;align-items:center}
 [data-m6="1"] #tl-live{display:inline-flex!important}
 
-/* 6.0: «Главная» в верхней панели не нужна — туда ведёт знак Phy.Sim */
+/* «Главная» в верхней панели не нужна — туда ведёт знак Phy.Sim */
 #btn-home{display:none!important}
 .rail .iconbtn svg,.tnav svg{stroke-linecap:round;stroke-linejoin:round}
 
 /* ---- главная 6.0: газ, слоган, карточки внутри газа ---- */
-.hm7 .hm7-hero{min-height:0;display:block;padding:0}
-.hm7-in{position:relative;padding:48px 48px 36px;pointer-events:none;max-width:none}
-.hm7-in>*{pointer-events:none}
-.hm7-in .hm5-act,.hm7-cards{pointer-events:none}
-.hm7-in button,.hm7-in .hm-card,.hm7-in a{pointer-events:auto}
-.hm7-h{display:inline-block;font-family:var(--head);font-size:52px;font-size:clamp(36px,5.2vw,66px);font-weight:800;letter-spacing:-.02em;line-height:1.02;
-  color:var(--bar-ink);margin:0 0 26px}
-.hm7-h em{font-style:normal;color:#ffb27a}
-.hm7-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hm7-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:40px;max-width:900px}
-.hm7 .hm7-card{background:rgba(18,21,30,.78)!important;border:1px solid rgba(255,255,255,.1)!important;color:var(--bar-ink);
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);will-change:transform}
-.hm7 .hm7-card .hm5-l{color:var(--bar-ink-2)}
-.hm7 .hm7-card .hm4-stmt{color:var(--bar-ink)}
-.hm7 .hm7-card b{color:var(--bar-ink)!important}
-.hm7 .hm7-card .hm-s{color:var(--bar-ink-2)}
-.hm7 button.hm7-card:hover{border-color:#ffb27a!important;background:rgba(18,21,30,.86)!important}
-.hm7-logo{width:52px;height:52px;flex:0 0 auto;border-radius:14px}
-.hm7-n{font-family:var(--head);font-size:15px;font-weight:700;color:var(--ink-3);letter-spacing:.02em}
-.sec>.hd .sec-ic{width:20px!important;height:20px!important;border-radius:6px}
-[data-ui="mobile"] .hm7 .hm7-hero{min-height:0;border-radius:0;margin:-14px -14px 16px}
-[data-ui="mobile"] .hm7-in{padding:30px 18px 22px}
-[data-ui="mobile"] .hm7-h{font-size:38px;margin-bottom:20px}
-[data-ui="mobile"] .hm7-cards{grid-template-columns:1fr;margin-top:26px}
-[data-ui="mobile"] .hm7-logo{width:40px;height:40px;border-radius:11px}
 
-/* ---- интересные факты (6.0) ---- */
+.sec>.hd .sec-ic{width:20px!important;height:20px!important;border-radius:6px}
+
+/* ---- интересные факты ---- */
 .facts{display:grid;gap:12px;margin:4px 0 8px}
 .fact{display:flex;gap:14px;padding:16px 18px;border-radius:16px;background:var(--panel-2)}
 .fact-n{flex:0 0 30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--sec,var(--accent));color:#fff;
@@ -3126,7 +2938,7 @@ details.deep>summary{font-family:var(--head)}
 .ls-fact b{font-family:var(--head);font-size:21px}
 .ls-fact p{margin:6px 0 0;color:var(--ink-2)}
 
-/* ---- уровень «Школа | Вуз» (6.0) ---- */
+/* ---- уровень «Школа | Вуз» ---- */
 .t-lvl{position:static;display:inline-flex;margin:12px 0 0;background:var(--panel-2);border-radius:10px;padding:3px;z-index:2}
 .t-lvl.hidden{display:none}
 .t-lvl button{height:28px;padding:0 12px;border:0;border-radius:8px;background:none;font:600 12.5px var(--sans);color:var(--ink-3);cursor:pointer}
@@ -3137,42 +2949,30 @@ details.deep>summary{font-family:var(--head)}
 .uni>h2.sect{margin-top:0}
 .uni-b h3{font-family:var(--head);font-size:1.12em;margin:18px 0 6px}
 
-/* 6.1: в полном экране сцена берёт всю ширину, даже если раньше ширину
+/* в полном экране сцена берёт всю ширину, даже если раньше ширину
    задали перетаскиванием разделителя (инлайновый width побеждал правило,
    и справа оставалась пустая полоса). Низ с графиками — не больше трети. */
 #app.simfull .simpane{flex:1 1 auto!important;width:auto!important;max-width:none!important}
 #app.simfull #simbottom:not(.collapsed){max-height:36vh}
 
 /* =====================================================================
-   6.1: шапка главной следует теме. В светлой — тёплая бумага и тёмный
+   шапка главной следует теме. В светлой — тёплая бумага и тёмный
    текст, в тёмной — чернила, как раньше. Значки разделов — одноцветные.
    ===================================================================== */
 :root{--hero-bg:#f6f4ef;--hero-ink:#0d1017;--hero-ink2:#5a6273;--hero-hot:#e8590c;--hero-card:rgba(255,255,255,.82);--hero-line:rgba(13,16,23,.1)}
 [data-theme="dark"]{--hero-bg:#0e1118;--hero-ink:#eef0f6;--hero-ink2:#9aa2b5;--hero-hot:#ffb27a;--hero-card:rgba(18,21,30,.8);--hero-line:rgba(255,255,255,.1)}
-.hm7 .hm7-hero{background:var(--hero-bg);box-shadow:inset 0 0 0 1px var(--hero-line)}
-.hm7-h{color:var(--hero-ink)}
-.hm7-h em{color:var(--hero-hot)}
-.hm7 .hm5-search{background:var(--hero-card);border-color:var(--hero-line);color:var(--hero-ink2)}
-.hm7 .hm5-search:hover{color:var(--hero-ink);border-color:var(--hero-hot)}
-.hm7 .hm5-search kbd{border-color:var(--hero-line);color:var(--hero-ink2)}
-.hm7 .hm7-card{background:var(--hero-card)!important;border-color:var(--hero-line)!important;color:var(--hero-ink)}
-.hm7 .hm7-card .hm5-l,.hm7 .hm7-card .hm-s{color:var(--hero-ink2)}
-.hm7 .hm7-card .hm4-stmt,.hm7 .hm7-card b{color:var(--hero-ink)!important}
-.hm7 button.hm7-card:hover{border-color:var(--hero-hot)!important;background:var(--hero-card)!important}
-/* значки разделов: линия цвета раздела на лёгкой подложке того же цвета */
-.hm7-logo{width:48px;height:48px;padding:11px;border-radius:14px;color:var(--sec);background:var(--panel-2);
-  background:color-mix(in srgb,var(--sec) 11%,transparent)}
-.sec>.hd .sec-ic{color:var(--sec);stroke:currentColor!important;border-radius:0!important}
-[data-ui="mobile"] .hm7-logo{width:40px;height:40px;padding:9px;border-radius:12px}
 
-/* 6.3.0: значки разделов — заглушки до авторских логотипов: квадратик цвета
+/* значки разделов: линия цвета раздела на лёгкой подложке того же цвета */
+
+.sec>.hd .sec-ic{color:var(--sec);stroke:currentColor!important;border-radius:0!important}
+
+/* значки разделов — заглушки до авторских логотипов: квадратик цвета
    раздела на карточке, точка в оглавлении. Без плиток и подложек. */
-.hm7-logo.sec-mark{width:16px;height:16px;padding:0;border-radius:0;background:none;color:var(--sec)}
-[data-ui="mobile"] .hm7-logo.sec-mark{width:14px;height:14px;padding:0}
+
 .sec>.hd .sec-ic.sec-mark{width:12px!important;height:12px!important;color:var(--sec);stroke:none!important}
 
 /* =====================================================================
-   9.0: «ТЕТРАДЬ И ПРИБОР»
+   «ТЕТРАДЬ И ПРИБОР»
    Отзывы к 7.0 и 8.0 — «слишком ИИшный», «поплыло». Причина была в двух
    вещах: фиолетовый акцент и карточки со скруглениями — общее место
    сгенерированных интерфейсов; а шесть слоёв прежних редизайнов спорили
@@ -3331,7 +3131,7 @@ article h3,article h3.sub,.deep-b h3{font-family:var(--read-font);font-weight:60
 /* формулы — строки таблицы */
 .formula{background:none!important;border:0!important;border-bottom:1px solid var(--line-soft)!important;border-radius:0!important;padding:16px 0!important;box-shadow:none!important}
 .f-kind{font:500 10px var(--mono)!important;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
-.op-chip,.tm-chip,.tagsim{border-radius:2px!important;font-family:var(--sans)}
+.op-chip{border-radius:2px!important;font-family:var(--sans)}
 /* то, с чем работают руками, — в тонкой рамке, без скруглений */
 .qa,.problem,.deriv,.example,.pitfall,.needs,.xlink{border:1px solid var(--line)!important;border-radius:var(--radius)!important;box-shadow:none!important;background:var(--panel)!important}
 .problem{padding:18px 20px!important}
@@ -3390,11 +3190,10 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 .penbar{border:1px solid var(--line)!important;border-radius:var(--radius)!important;background:var(--panel)!important;box-shadow:var(--pop-shadow)!important}
 
 /* =====================================================================
-   9.0: КОМПЬЮТЕР — «СТЕНД» (js/bench.js). Слева конспект, справа прибор.
+   КОМПЬЮТЕР — «СТЕНД» (js/bench.js). Слева конспект, справа прибор.
    ===================================================================== */
 .b9-toc,.b9-deck,.b9-tochead{display:none}
-[data-lay="bench"] #btn-rail,[data-lay="bench"] #tab-search,[data-lay="bench"] #btn-simhide,[data-lay="bench"] #crumb,
-[data-lay="bench"] .topbar>.sep,[data-lay="bench"] #tab-topics,[data-lay="bench"] #btn-home{display:none!important}
+[data-lay="bench"] #btn-rail,[data-lay="bench"] #tab-search,[data-lay="bench"] #btn-simhide,[data-lay="bench"] #crumb,[data-lay="bench"] .topbar>.sep,[data-lay="bench"] #tab-topics,[data-lay="bench"] #btn-home{display:none!important}
 [data-lay="bench"] .topbar>.tbrand{order:1}
 [data-lay="bench"] .b9-toc{order:2}
 [data-lay="bench"] .topbar>.tnav+.spacer{order:3}
@@ -3504,7 +3303,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 [data-lay="bench"] .simbottom>.hud .ro-u{font-size:11px}
 [data-lay="bench"] .simbottom>.hud .ro-txt{grid-column:2/4;text-align:right;font-family:var(--sans);font-size:12px;white-space:normal}
 [data-lay="bench"] .simbottom>.hud .ro-more{display:block;border:0;padding:6px 0;cursor:pointer}
-[data-lay="bench"] .simbottom .resizer,[data-lay="bench"] .simbottom .hud>.rz{display:none}
+[data-lay="bench"] .simbottom .hud>.rz{display:none}
 /* параметр: подпись и поле в строку, ползунок под ними */
 [data-lay="bench"] .simbottom .pbox-head{margin:0 0 6px;gap:4px}
 [data-lay="bench"] .simbottom .pbox-head>span:first-child{font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-right:auto}
@@ -3528,82 +3327,18 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 .t-lvl button.on{background:var(--ink)!important;color:var(--panel)!important}
 
 /* =====================================================================
-   9.0: ГЛАВНАЯ — ТИТУЛЬНЫЙ ЛИСТ
+   ГЛАВНАЯ — ТИТУЛЬНЫЙ ЛИСТ
    Заглавие, эпиграф, «Продолжить», оглавление с отточиями; справа — рисунок
    с живой волновой ванной и подписью, поиск, путь, задача дня.
    ===================================================================== */
 .home{background:var(--panel)}
-.hm9{min-height:100%;display:flex;justify-content:center;padding:56px 48px 64px}
-.hm9-page{width:100%;max-width:1180px;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:auto 1fr;column-gap:64px;row-gap:28px;align-content:start}
-.hm9-title{grid-column:1;grid-row:1}
-.hm9-toc{grid-column:1;grid-row:2;min-width:0}
-.hm9-side{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:14px;min-width:0;padding-top:6px}
-.hm9-kick{display:flex;align-items:center;gap:9px;font:600 13px var(--sans);color:var(--ink);letter-spacing:0}
-.hm9-kick svg{width:22px;height:22px}
-.hm9-kick svg path[stroke="#f1f2f7"]{stroke:var(--ink)}
-.hm9-kick svg [stroke^="var(--bar"]{stroke:var(--panel)}
-.hm9-ver{font:500 11.5px var(--mono);color:var(--ink-3);margin-left:6px;padding-left:10px;border-left:1px solid var(--line)}
-.hm9-h{font:600 56px/1.02 var(--serif);letter-spacing:-.02em;color:var(--ink);margin:30px 0 14px}
-.hm9-epi{font:italic 400 16px/1.5 var(--serif);color:var(--ink-3);margin:0}
-.hm9-epi::before{content:'— ';}
-.hm9-lbl{font:600 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
-.hm9-lbl span{text-transform:none;letter-spacing:0;font-weight:500}
-.hm9-lbl-toc{margin:30px 0 4px;padding-bottom:8px;border-bottom:1px solid var(--ink)}
+
 /* «Продолжить» — строка-ссылка с чернильной чертой */
-.hm9-go{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:16px;align-items:center;width:100%;text-align:left;
-  padding:14px 16px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--radius);background:var(--panel);cursor:pointer;transition:background .12s}
-.hm9-go:hover{background:var(--panel-2)}
-.hm9-go-l{grid-row:1/3;font:600 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
-.hm9-go-t{font:600 18px/1.3 var(--serif);color:var(--ink)}
-.hm9-go-t i{font:500 13px var(--mono);font-style:normal;color:var(--ink-3);margin-right:10px}
-.hm9-go-s{grid-column:2;font:400 12.5px var(--sans);color:var(--ink-3)}
-.hm9-go svg{grid-column:3;grid-row:1/3;width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
 /* оглавление: номер, название, отточие, счёт; под названием — первые темы */
-.hm9-secs{list-style:none;margin:0;padding:0;display:block!important}
-.hm9-secs li{border-bottom:1px solid var(--line-soft)}
-.hm9 .hm9-sec{display:grid;grid-template-columns:44px auto 1fr auto auto;grid-template-rows:auto auto;column-gap:10px;align-items:baseline;width:100%;
-  padding:14px 4px 13px;border:0;border-radius:0;background:none;text-align:left;cursor:pointer;position:relative;min-height:0;box-shadow:none;animation:none}
-.hm9 .hm9-sec::before{display:none}
-.hm9 .hm9-sec:hover{background:var(--panel-2)}
-.hm9-n{font:500 13px var(--mono);color:var(--sec,var(--ink-3))}
-.hm9-st{display:inline-flex;align-items:baseline;gap:9px;min-width:0}
-.hm9-logo{width:10px;height:10px;color:var(--sec);flex:0 0 auto;align-self:center}
-.hm9 .hm9-sec .hm-sec-t{font:600 19px/1.25 var(--serif);color:var(--ink);letter-spacing:-.005em}
-.hm9-dots{align-self:end;margin-bottom:5px;border-bottom:1px dotted var(--ink-3);opacity:.55;min-width:16px}
-.hm9 .hm9-sec .hm-s{font:400 12.5px var(--sans);color:var(--ink-3);white-space:nowrap}
-.hm9-p{font:500 12px var(--mono);color:var(--sec)}
-.hm9-sub{grid-column:2/6;grid-row:2;font:400 12.5px/1.45 var(--sans);color:var(--ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hm9 .hm9-sec .hm-bar{position:absolute;left:0;right:0;bottom:-1px;height:2px;margin:0;background:none}
-.hm9 .hm9-sec .hm-bar i{background:var(--sec)}
+
 /* рисунок-вкладка */
-.hm9-fig{margin:0}
-.hm9-plate{position:relative;aspect-ratio:4/3;border:1px solid var(--line);background:var(--hero-bg);overflow:hidden}
-@supports not (aspect-ratio:1){ .hm9-plate{height:330px} }
-.hm9-plate canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;cursor:crosshair}
-.hm9-fig figcaption{font:400 13px/1.5 var(--serif);color:var(--ink-2);margin-top:9px}
-.hm9-fig figcaption b{font-weight:600;color:var(--ink)}
-.hm9-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);text-align:left;cursor:pointer}
-.hm9-row:hover{background:var(--panel-2);border-color:var(--ink-3)}
-.hm9-row b{font:600 14px var(--sans);color:var(--ink)}
-.hm9-row span{font:400 12.5px var(--sans);color:var(--ink-3)}
-.hm9-search{flex-direction:row;align-items:center;gap:10px}
-.hm9-search svg{width:16px;height:16px;fill:none;stroke:var(--ink-2);stroke-width:1.7;stroke-linecap:round}
-.hm9-search b{flex:1;font-weight:500}
-.hm9-search kbd{font:500 10.5px var(--mono);color:var(--ink-3);border:1px solid var(--line);padding:1px 5px;border-radius:2px}
-.hm9-task{padding:14px 16px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--well)}
-.hm9-task .hm4-stmt{font:400 14.5px/1.55 var(--serif);color:var(--ink);margin:8px 0 12px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
-@media (max-width:1100px){ .hm9-page{column-gap:40px} .hm9-h{font-size:46px} }
-[data-ui="mobile"] .hm9,.hm9-narrow .hm9{padding:22px 16px 40px}
-[data-ui="mobile"] .hm9-page{grid-template-columns:1fr;row-gap:22px}
-[data-ui="mobile"] .hm9-title,[data-ui="mobile"] .hm9-toc{grid-column:1}
-[data-ui="mobile"] .hm9-toc{grid-row:2}
-[data-ui="mobile"] .hm9-side{grid-column:1;grid-row:3}
-[data-ui="mobile"] .hm9-h{font-size:38px;margin:20px 0 10px}
-[data-ui="mobile"] .hm9 .hm9-sec{grid-template-columns:34px 1fr auto;padding:13px 2px}
-[data-ui="mobile"] .hm9-dots,[data-ui="mobile"] .hm9 .hm9-sec .hm-s{display:none}
-[data-ui="mobile"] .hm9-sub{grid-column:2/4;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-[data-ui="mobile"] .hm9 .hm9-sec .hm-sec-t{font-size:17px}
-[data-ui="mobile"] .hm9-search kbd{display:none}
+
 .home-on .statusbar>*{visibility:hidden}
 [data-lay="bench"] #app.b9-tight .simbottom{flex-direction:column;overflow-y:auto}
 [data-lay="bench"] #app.b9-tight .simbottom>.pbox,[data-lay="bench"] #app.b9-tight .simbottom>.hud,[data-lay="bench"] #app.b9-tight .simbottom>.gbox{flex:0 0 auto;overflow:visible;border-left:0!important;border-top:1px solid var(--line-soft)}
@@ -3611,7 +3346,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 [data-lay="bench"] #app.b9-tight .simhead .rail [data-tool="ruler"],[data-lay="bench"] #app.b9-tight .simhead .rail [data-tool="note"],[data-lay="bench"] #app.b9-tight .simhead .rail [data-tool="select"]{display:none}
 
 /* =====================================================================
-   9.0: НАСТРОЙКИ — как оглавление и страница справочника
+   НАСТРОЙКИ — как оглавление и страница справочника
    ===================================================================== */
 .prefs{background:var(--panel)}
 .prefs-side{background:var(--rail);padding:18px 12px;width:248px}
@@ -3654,14 +3389,14 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 
 /* ---- телефон 9.0: тот же материал, прямые углы ---- */
 [data-ui="mobile"] .mtop,[data-ui="mobile"] .simhead{background:var(--panel)}
-[data-ui="mobile"] button:not(.q-sw):not(.sc-play),[data-ui="mobile"] .m2val,[data-ui="mobile"] .ro-c,[data-ui="mobile"] .msheet-ro>*{border-radius:var(--radius)!important}
+[data-ui="mobile"] button:not(.q-sw):not(.sc-play),[data-ui="mobile"] .m2val,[data-ui="mobile"] .msheet-ro>*{border-radius:var(--radius)!important}
 [data-ui="mobile"] .mbplay,[data-ui="mobile"] .m6-play{background:var(--accent)!important;color:var(--on-accent,#fff)!important}
 [data-theme="dark"][data-ui="mobile"] .mbplay,[data-theme="dark"][data-ui="mobile"] .m6-play{background:var(--accent-700)!important}
 [data-ui="mobile"] .chead h1{font-size:1.65em}
 
 /* ---- знак и заставка 9.0: синяя орбита, красная частица, без градиента ---- */
-.tbrand svg stop,.m-brand svg stop,.hm9-kick svg stop,.sp-mark stop{stop-color:var(--accent)}
-.tbrand svg circle,.m-brand svg circle,.hm9-kick svg circle,.sp-mark circle{fill:var(--danger)}
+.tbrand svg stop,.m-brand svg stop,.sp-mark stop{stop-color:var(--accent)}
+.tbrand svg circle,.m-brand svg circle,.sp-mark circle{fill:var(--danger)}
 .splash{background:var(--panel)!important}
 .sp-word{color:var(--ink)!important;font-family:var(--sans)!important;font-weight:600!important}
 .sp-word i{color:var(--accent)!important}
@@ -3678,7 +3413,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 .pr-filter button.on{background:var(--ink);color:var(--panel)}
 .problem .btn.setup{border-color:var(--second);color:var(--second)}
 
-/* ===================== МАСТЕРСКАЯ (10.0.0) =====================
+/* ===================== МАСТЕРСКАЯ =====================
    Окно того же устройства, что «Мой путь»: шапка с вкладками и тело.
    Внутри — строгие карточки, поля ввода и отчёт проверки. */
 .wk-on .tbtn#btn-workshop{background:var(--panel);border-color:transparent;color:var(--accent)}
@@ -3734,7 +3469,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 .wk .path-tabs button.hidden{display:none}
 .popmenu .item.hidden{display:none}
 
-/* 10.1: переключатель «Все темы | Закладки» в ящике телефона; звёздочка видна бледно,
+/* переключатель «Все темы | Закладки» в ящике телефона; звёздочка видна бледно,
    чтобы тему можно было отметить пальцем (наведения на телефоне нет) */
 [data-ui="mobile"] .side-seg{display:flex;gap:0;margin:0 14px 6px;border:1px solid var(--line);border-radius:var(--r-sm,4px);overflow:hidden}
 .side-seg button{flex:1;font:500 13px var(--sans);padding:8px 6px;background:none;border:0;color:var(--ink-2);cursor:pointer}
@@ -3807,7 +3542,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 .wk-vbtn.hidden,.wk-vlist.hidden,.q-ed.hidden{display:none}
 
 /* =====================================================================
-   10.2.1: НАСТРОЙКИ НА ТЕЛЕФОНЕ — сначала список разделов, потом раздел.
+   НАСТРОЙКИ НА ТЕЛЕФОНЕ — сначала список разделов, потом раздел.
    Раньше слева стояла колонка значков без подписей шириной в полэкрана
    (правило 9.0 с width:248px перебивало узкие 64px), а сами настройки
    ютились в узкой полосе справа. Теперь на узком экране два шага, как в
@@ -3834,7 +3569,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 @media (min-width:761px){ .prefs-side-top{display:none} }
 
 /* =====================================================================
-   10.3: ГЛАВНАЯ — «Продолжить», разделы плитками, задача дня и путь.
+   ГЛАВНАЯ — «Продолжить», разделы плитками, задача дня и путь.
    Плоско: линии и цвет раздела, без теней и градиентов.
    ===================================================================== */
 .hm10{min-height:100%;display:flex;justify-content:center;padding:40px 40px 56px}
@@ -3893,7 +3628,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 [data-ui="mobile"] .hm10-sec-t{font-size:15px}
 [data-ui="mobile"] .hm10-row{grid-template-columns:1fr}
 [data-ui="mobile"] .hm10-h{font-size:18px;margin-bottom:10px}
-/* 10.3: одно действие — одно место.
+/* одно действие — одно место.
    Вычислитель, «Мой путь» и настройки есть в верхней панели — в меню сцены
    они нужны только на телефоне (там панели нет); горячие клавиши без
    клавиатуры не нужны. На главной кнопки сцены и чтения прячутся. */
@@ -3905,7 +3640,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 [data-ui="mobile"] #mi-fitv,[data-ui="mobile"] #mi-fit-ttl{display:none!important}
 
 /* =====================================================================
-   10.3: НОВЫЙ ГОД — снег на главной (js/newyear.js), гирлянда и шапка.
+   НОВЫЙ ГОД — снег на главной (js/newyear.js), гирлянда и шапка.
    Плоские круги и треугольники, без градиентов; мигание — только
    прозрачность одного слоя, и только при полной анимации.
    ===================================================================== */

@@ -1,4 +1,4 @@
-/* ===================== ПЕСОЧНИЦА САМОДЕЛЬНЫХ СИМУЛЯЦИЙ (10.0.0) =====================
+/* ===================== ПЕСОЧНИЦА САМОДЕЛЬНЫХ СИМУЛЯЦИЙ =====================
    Человек описывает сцену словами, ИИ пишет код по нашей инструкции, код
    вставляется в Мастерскую — и получается симуляция с параметрами,
    показаниями, графиками, ручками и зондом, как у встроенных.
@@ -77,14 +77,14 @@ function песочницаПотока(){
     'handles','probe','description','format','timeUnit']);
   const числ=v=>typeof v==='number'&&isFinite(v);
   let М=null;                              // разобранное определение
-  const предупреждения=[], ошибки=[], советы=[];        // советы (10.1) — про качество, не про ошибки
+  const предупреждения=[], ошибки=[], советы=[];        // советы — про качество, не про ошибки
   function разобрать(D){
     if(!D||typeof D!=='object'){ ошибки.push({где:'simulation',msg:'simulation({...}) не вызвана или вызвана не с объектом'}); return null; }
     for(const k of Object.keys(D)) if(!ИЗВЕСТНЫЕ.has(k)) предупреждения.push({где:'simulation',msg:`неизвестное поле «${k}» — оно не используется`});
     for(const k of ['init','draw']) if(typeof D[k]!=='function') ошибки.push({где:k,msg:`нет функции ${k}(...)`});
     if(!D.static && typeof D.step!=='function') ошибки.push({где:'step',msg:'нет функции step(s, dt, p); у неподвижной сцены поставьте static: true'});
     const m={title:String(D.title||D.name||'Без названия').slice(0,90), params:[], видимость:{}, presets:[], graphs:[],
-      // 10.1: короткое описание модели — допущения и формулы; показывается в Мастерской
+      // короткое описание модели — допущения и формулы; показывается в Мастерской
       description:typeof D.description==='string'?D.description.trim().slice(0,600):'',
       static:!!D.static, schema:!!D.schema, dt:1/240, timeUnit:typeof D.timeUnit==='string'?D.timeUnit.slice(0,8):'с',
       handles:typeof D.handles==='function', probe:typeof D.probe==='function'};
