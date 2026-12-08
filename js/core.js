@@ -31,6 +31,14 @@ const STUB={classList:{add(){},remove(){},toggle(){},contains(){return false}},
                 addEventListener(){},removeEventListener(){},setAttribute(){},
                 focus(){},click(){},style:{},dataset:{}};
 const $$=s=>document.querySelector(s)||STUB;
+/* Шина событий. Модули подписываются на то, что случилось (тема открыта,
+   сцена сменилась, главная показана), а не подменяют чужие функции.
+   События: 'topic' (id), 'sim' (id), 'home', 'home-close'. */
+const bus={
+  handlers:{},
+  on(name,fn){ (this.handlers[name]||(this.handlers[name]=[])).push(fn); },
+  emit(name,arg){ for(const fn of this.handlers[name]||[]){ try{ fn(arg); }catch(e){ console.error('bus '+name,e); } } }
+};
 
 /* ===================== НОМЕР ЗАДАЧИ =====================
    Отметка «решено» раньше хранилась по ПОРЯДКОВОМУ номеру задачи внутри темы

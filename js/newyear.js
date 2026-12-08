@@ -55,10 +55,7 @@ function snowFrame(now){
   requestAnimationFrame(snowFrame);
 }
 /* главная перерисовывается при каждом открытии — снег подключается следом */
-(function(){
-  const i=window.openHome; if(typeof i!=='function') return;
-  window.openHome=function(){ const r=i.apply(this,arguments); try{ homeSnow(); }catch(_){} return r; };
-  // смена темы в настройках — включить или убрать снег без перезагрузки
-  new MutationObserver(()=>{ try{ homeSnow(); }catch(_){} }).observe(document.documentElement,{attributes:true,attributeFilter:['data-ptheme','data-motion']});
-  addEventListener('load',()=>{ try{ homeSnow(); }catch(_){} });
-})();
+bus.on('home',()=>{ try{ homeSnow(); }catch(_){} });
+// смена темы в настройках — включить или убрать снег без перезагрузки
+new MutationObserver(()=>{ try{ homeSnow(); }catch(_){} }).observe(document.documentElement,{attributes:true,attributeFilter:['data-ptheme','data-motion']});
+addEventListener('load',()=>{ try{ homeSnow(); }catch(_){} });

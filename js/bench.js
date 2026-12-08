@@ -170,23 +170,16 @@ function updateLayout(){
 
 /* После выбора темы: содержание закрыть, если оно лежит поверх; подписи
    обновить. Тема без сцены открывается конспектом на всё окно. */
-(function(){
-  const old=window.openTopic;
-  if(typeof old!=='function') return;
-  window.openTopic=function(id){
-    const r=old.apply(this,arguments);
-    if(benchLayout()){
-      if(overlay9()) toggleSidebar(true);
-      else toggleSidebar(LS.get('b9Toc',innerWidth>=1600)===false);
-      width9();
-      requestAnimationFrame(()=>{ try{ resize(); }catch(_){} });
-    }
-    mark9();
-    return r;
-  };
-  const scene_=window.openSim;
-  if(typeof scene_==='function') window.openSim=function(){ const r=scene_.apply(this,arguments); mark9(); return r; };
-})();
+bus.on('topic',()=>{
+  if(benchLayout()){
+    if(overlay9()) toggleSidebar(true);
+    else toggleSidebar(LS.get('b9Toc',innerWidth>=1600)===false);
+    width9();
+    requestAnimationFrame(()=>{ try{ resize(); }catch(_){} });
+  }
+  mark9();
+});
+bus.on('sim',()=>mark9());
 addEventListener('resize',()=>{ if(benchLayout()){ width9(); mark9(); } });
 /* разделитель меняет ширину стенда без события resize */
 if(window.ResizeObserver) try{ new ResizeObserver(()=>{ if(benchLayout()) mark9(); }).observe(document.getElementById('simpane')); }catch(_){}

@@ -1,0 +1,4 @@
+11.1.0 — the course follows Orear, and the code is in English.
+• Scenes made only for Irodov's problem book are gone: crossing a stream, Lissajous figures, vessels, Poiseuille, distributions, saturated vapour, cycles.
+• No separate Fluid dynamics section: fluid mechanics is a mechanics topic.
+• The code is translated to English and split into modules. Progress and custom themes are kept.

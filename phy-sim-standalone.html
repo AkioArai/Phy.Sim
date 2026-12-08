@@ -21,7 +21,7 @@
      файлом (file://) браузер их просто не запросит — на однофайловую сборку,
      .apk и .exe это никак не влияет. -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="physim-build" content="11.0.0">
+<meta name="physim-build" content="11.1.0">
 <script>
   /* СТОРОЖ ЗАГРУЗКИ. Написан на ES5 нарочно: он обязан дожить до конца на
      любом движке, иначе на старом планшете некому объяснить, что случилось.
@@ -4492,6 +4492,14 @@ const STUB={classList:{add(){},remove(){},toggle(){},contains(){return false}},
                 addEventListener(){},removeEventListener(){},setAttribute(){},
                 focus(){},click(){},style:{},dataset:{}};
 const $$=s=>document.querySelector(s)||STUB;
+/* Шина событий. Модули подписываются на то, что случилось (тема открыта,
+   сцена сменилась, главная показана), а не подменяют чужие функции.
+   События: 'topic' (id), 'sim' (id), 'home', 'home-close'. */
+const bus={
+  handlers:{},
+  on(name,fn){ (this.handlers[name]||(this.handlers[name]=[])).push(fn); },
+  emit(name,arg){ for(const fn of this.handlers[name]||[]){ try{ fn(arg); }catch(e){ console.error('bus '+name,e); } } }
+};
 
 /* ===================== НОМЕР ЗАДАЧИ =====================
    Отметка «решено» раньше хранилась по ПОРЯДКОВОМУ номеру задачи внутри темы
@@ -44184,12 +44192,14 @@ function openHome(){
     const sp=document.getElementById('simpane');
     if(sp&&!sp.classList.contains('hidden')&&typeof closeSimMobile==='function'){ closeSimMobile(); if(typeof syncMbar==='function') syncMbar(); }
   }
+  bus.emit('home');
 }
 function closeHome(){
   const h=document.getElementById('home'); if(!h||h.classList.contains('hidden')) return;
   h.classList.add('hidden'); document.documentElement.classList.remove('home-on');
   updateNav();
   requestAnimationFrame(()=>{ try{ resize(); }catch(_){} });
+  bus.emit('home-close');
 }
 /* ---------------- задача дня ----------------
    Одна задача в день — из тем, к которым вы готовы («фронт» модели ученика),
@@ -46600,7 +46610,11 @@ function rt(id){
   return RT[id];
 }
 const A=()=>S.active?RT[S.active]:null;
+/* узкий экран (телефон): вид интерфейса ставит applyUiMode в mobile.js */
+const isNarrow=()=>document.documentElement.dataset.ui==='mobile';
 
+;
+'use strict';
 /* ================================ ХОЛСТЫ =============================== */
 const scene=$('#scene'), overlay=$('#overlay');
 const sctx=scene.getContext('2d'), octx=overlay.getContext('2d');
@@ -47998,6 +48012,9 @@ function updateAnalysis(a){
   const h2=box.querySelector('.op-chip'); if(h2) h2.onclick=e=>{ e.stopPropagation(); openTechnique(h2.dataset.op,null,h2); };
 }
 
+
+;
+'use strict';
 /* ================================= ЦИКЛ ================================= */
 let acc=0,last=performance.now(),frames=0,fpsT=last;
 let frameAcc=0;
@@ -48229,6 +48246,9 @@ function stopEvent(a){
   toast(msg,true);
 }
 
+
+;
+'use strict';
 /* ============================== ДЕРЕВО ТЕМ ============================== */
 /* Избранные симуляции — быстрый доступ через палитру (клавиша J). */
 function toggleFav(id){
@@ -48374,6 +48394,7 @@ function openTopic(id){
     try{ syncSheet(); }catch(_){}
     requestAnimationFrame(()=>{ resize(); syncBottomInset(); });
   }
+  bus.emit('topic',id);
 }
 /* Прокрутка текста: на компьютере крутится сам .pane, на телефоне —
    весь .content вместе с заголовком и вкладками. Сбрасывать нужно тот,
@@ -49228,6 +49249,9 @@ function katexWidth(k){
   return w||k.getBoundingClientRect().width;
 }
 
+
+;
+'use strict';
 /* ========================== УПРАВЛЕНИЕ СИМУЛЯЦИЕЙ ====================== */
 function openSim(id){
   S.active=id; const a=rt(id); S.sel=[];
@@ -49269,6 +49293,7 @@ function openSim(id){
        места, если пользователь за это время не двигал и не масштабировал вид. */
     const viewKind=JSON.stringify(a.view);
     setTimeout(()=>{ if(A()===a && JSON.stringify(a.view)===viewKind) fitView(); },350); });
+  bus.emit('sim',id);
 }
 /* Свёрнутые группы параметров запоминаются по симуляции: на «Втором законе»
    двадцать семь полей, и держать их все развёрнутыми — значит прокручивать
@@ -49558,6 +49583,9 @@ function globalUndo(){
   undo();
 }
 
+
+;
+'use strict';
 /* =========================== ИНСТРУМЕНТЫ / МЫШЬ ======================== */
 function snapPt(x,y){
   const a=A(); if(!S.snap) return [x,y];
@@ -50082,6 +50110,9 @@ $$('#zoomval').onchange=e=>{ const a=A(), v=parseFloat(String(e.target.value).re
 $$('#zoomval').onkeydown=e=>e.stopPropagation();
 $$('#btn-fit').onclick=fitView;
 
+
+;
+'use strict';
 /* ================================== UI ================================= */
 document.querySelectorAll('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 /* ---- Настройки инструмента ----
@@ -51055,6 +51086,9 @@ function renderPresets(){
     d.append(b,x); box.append(d);
   });
 }
+
+;
+'use strict';
 /* ============================ ПОЛНОЭКРАННЫЕ НАСТРОЙКИ ============================
    Схема описывает каждую настройку декларативно: раздел, тип, подпись, пояснение
    и значение по умолчанию. Отсюда сами собой получаются поиск по всем разделам
@@ -51826,6 +51860,9 @@ $$('#prefs-back').onclick=()=>{ $('#prefs-search').value=''; renderPrefs(); pref
 $$('#prefs-search').oninput=()=>renderPrefs();
 $$('#prefs').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.stopPropagation(); closePrefs(); } });
 
+
+;
+'use strict';
 /* ======================= ПОВЕДЕНИЕ НА УЗКИХ ЭКРАНАХ =======================
    Телефон: конспект занимает всю ширину, симуляция открывается поверх него
    целиком и закрывается кнопкой «назад». При повороте экрана раскладка
@@ -51881,7 +51918,6 @@ function applyUiMode(){
   return true;                                             // режим сменился
 }
 applyUiMode();
-const isNarrow=()=>document.documentElement.dataset.ui==='mobile';
 
 function closeSimMobile(){
   mSheet(false);                          // на всякий случай закрываем шторку параметров
@@ -52689,6 +52725,9 @@ $$('#speedval').onkeydown=e=>e.stopPropagation();
 setSpeed(+prefGet('defSpeed')||1);          // стартовая скорость времени — из настроек
 
 let tt;
+
+;
+'use strict';
 /* ===================== СВОИ ДИАЛОГИ =====================
    prompt() и confirm() браузера в Android-WebView без WebChromeClient молча
    возвращают null и false — в .apk из-за этого не работали ни заметки, ни
@@ -53156,6 +53195,9 @@ function applyWindowMode(init){
 initFloatingPanels();
 
 
+
+;
+'use strict';
 /* ============================ РЕЖИМ УЧИТЕЛЯ ============================
    Печать контрольной в нескольких вариантах и отдельного листа ответов.
 
@@ -53353,6 +53395,9 @@ initTeacher();
 
 /* СТАРТ — функция запуск() в самом конце файла, см. там. */
 
+
+;
+'use strict';
 /* ============================== ЗАСТАВКА ==============================
    Разметка заставки лежит в index.html и показывается с первого кадра —
    это же и есть индикатор загрузки. Здесь только финал: к моменту, когда
@@ -53622,6 +53667,9 @@ function drawGraph(dr, o){
   dr.text(caption_,px,H-16,C.quiet,11);
 }
 
+
+;
+'use strict';
 /* ======================== ЗАМЕТКИ-КАРТОЧКИ ========================
    Прежняя заметка была пометкой на холсте: точка с текстом в мировых
    координатах. Она уезжала вместе со сценой при панораме, правилась только
@@ -53973,6 +54021,9 @@ function drawLinks(){
   }
 }
 
+
+;
+'use strict';
 /* ===================== РАЗВЁРТКА ПО ПАРАМЕТРУ =====================
    Компилятор графиков гонит модель по времени. Половина симуляций —
    37 из 76 — объявлены timeless: у них от времени не зависит ничего, и
@@ -54343,6 +54394,9 @@ $$('#modal-plot').addEventListener('keydown',e=>{
   e.stopPropagation();                      // горячие клавиши сцены тут не нужны
 });
 
+
+;
+'use strict';
 /* ===================== ВЫЧИСЛИТЕЛЬ =====================
    Две вкладки: «Счёт» — выражение с единицами и погрешностью, перевод
    единиц, проверка размерности равенства; «Формула» — любая формула курса,
@@ -54616,6 +54670,9 @@ $$('#mi-calc').onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); openCalc
 { const uu_=document.getElementById('mi-lesson'); if(uu_) uu_.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); if(isNarrow()) setSheetTab('notes'); startLesson(); }; }
 { const sl=document.getElementById('mi-gloss'); if(sl) sl.onclick=()=>{ $('#pop-simmenu').classList.add('hidden'); openGlossary(); }; }
 
+
+;
+'use strict';
 /* ================================= СТАРТ ===============================
    Стоит последним, после всех объявлений. Раньше он был в середине файла, и
    всё, что объявлено ниже, при запуске ещё лежало в «мёртвой зоне» const.
@@ -54675,7 +54732,7 @@ startup();
    когда её нет, значит скрипт умер по дороге, и надо чинить кэш.
    Номер выпуска тут же: сторож сверяет его с номером в разметке и ловит
    случай, когда служебный поток отдал файлы от разных версий. */
-window.PHYSIM_BUILD = '11.0.0';
+window.PHYSIM_BUILD = '11.1.0';
 window.PHYSIM_READY = true;
 
 ;
@@ -56267,23 +56324,16 @@ function updateLayout(){
 
 /* После выбора темы: содержание закрыть, если оно лежит поверх; подписи
    обновить. Тема без сцены открывается конспектом на всё окно. */
-(function(){
-  const old=window.openTopic;
-  if(typeof old!=='function') return;
-  window.openTopic=function(id){
-    const r=old.apply(this,arguments);
-    if(benchLayout()){
-      if(overlay9()) toggleSidebar(true);
-      else toggleSidebar(LS.get('b9Toc',innerWidth>=1600)===false);
-      width9();
-      requestAnimationFrame(()=>{ try{ resize(); }catch(_){} });
-    }
-    mark9();
-    return r;
-  };
-  const scene_=window.openSim;
-  if(typeof scene_==='function') window.openSim=function(){ const r=scene_.apply(this,arguments); mark9(); return r; };
-})();
+bus.on('topic',()=>{
+  if(benchLayout()){
+    if(overlay9()) toggleSidebar(true);
+    else toggleSidebar(LS.get('b9Toc',innerWidth>=1600)===false);
+    width9();
+    requestAnimationFrame(()=>{ try{ resize(); }catch(_){} });
+  }
+  mark9();
+});
+bus.on('sim',()=>mark9());
 addEventListener('resize',()=>{ if(benchLayout()){ width9(); mark9(); } });
 /* разделитель меняет ширину стенда без события resize */
 if(window.ResizeObserver) try{ new ResizeObserver(()=>{ if(benchLayout()) mark9(); }).observe(document.getElementById('simpane')); }catch(_){}
@@ -56348,13 +56398,10 @@ function snowFrame(now){
   requestAnimationFrame(snowFrame);
 }
 /* главная перерисовывается при каждом открытии — снег подключается следом */
-(function(){
-  const i=window.openHome; if(typeof i!=='function') return;
-  window.openHome=function(){ const r=i.apply(this,arguments); try{ homeSnow(); }catch(_){} return r; };
-  // смена темы в настройках — включить или убрать снег без перезагрузки
-  new MutationObserver(()=>{ try{ homeSnow(); }catch(_){} }).observe(document.documentElement,{attributes:true,attributeFilter:['data-ptheme','data-motion']});
-  addEventListener('load',()=>{ try{ homeSnow(); }catch(_){} });
-})();
+bus.on('home',()=>{ try{ homeSnow(); }catch(_){} });
+// смена темы в настройках — включить или убрать снег без перезагрузки
+new MutationObserver(()=>{ try{ homeSnow(); }catch(_){} }).observe(document.documentElement,{attributes:true,attributeFilter:['data-ptheme','data-motion']});
+addEventListener('load',()=>{ try{ homeSnow(); }catch(_){} });
 </script>
 </body>
 </html>

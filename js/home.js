@@ -138,12 +138,14 @@ function openHome(){
     const sp=document.getElementById('simpane');
     if(sp&&!sp.classList.contains('hidden')&&typeof closeSimMobile==='function'){ closeSimMobile(); if(typeof syncMbar==='function') syncMbar(); }
   }
+  bus.emit('home');
 }
 function closeHome(){
   const h=document.getElementById('home'); if(!h||h.classList.contains('hidden')) return;
   h.classList.add('hidden'); document.documentElement.classList.remove('home-on');
   updateNav();
   requestAnimationFrame(()=>{ try{ resize(); }catch(_){} });
+  bus.emit('home-close');
 }
 /* ---------------- задача дня ----------------
    Одна задача в день — из тем, к которым вы готовы («фронт» модели ученика),
