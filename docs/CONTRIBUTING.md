@@ -59,7 +59,7 @@ npm i -D playwright@1.56.0 --no-save   # только для браузерны�
 
 ## Тема
 
-Темы лежат в `js/topics.js` и собираются в разделы в `SECTIONS`.
+Темы лежат в `js/topics/` по файлу на раздел и собираются в разделы в `SECTIONS` (`js/topics/index.js`).
 
 1. **Объект** `const T_… = { id, ch, title, key, explore, theory, time, needs,
    why, derivations, formulas, examples, mistakes, checks, links, problems }`:
