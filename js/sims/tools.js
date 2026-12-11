@@ -53,37 +53,12 @@
           return [`V = ${φ.toFixed(2)} V_кр`,`p = ${pp.toFixed(2)} p_кр = ${(pp*v.pc/1e6).toFixed(2)} МПа`,`на изотерме здесь p = ${π(φ,p.tau).toFixed(2)} p_кр`]; }})]; });
 
   /* ---------- теплопроводность ---------- */
-  register('heat',function(p){ const S=this, Ws=6, g0=1.2, gh=2.8;
-    const scaleBar=p=>{ const all_=[p.T0,p.T1,p.T2,p.T0+(p.init==='step'?0:p.dT),p.init==='sin'?Math.max(p.T1,p.T2)+p.dT:-1e9].filter(x=>x>-1e8);
-      const lo=Math.min(...all_), xi=Math.max(...all_,lo+1); return {Y:T=>g0+(T-lo)/(xi-lo)*gh,Yi:y=>lo+(y-g0)/gh*(xi-lo)}; };
-    return [HANDLES({name:'Температуры концов',
-        gripsOf(p){ if(p.init==='spot') return []; const SH_=scaleBar(p);
-          return [{id:'T1',x:0,y:SH_.Y(p.T1),name_:p=>`T₁ = ${p.T1} °C`,drag_(t,wx,wy,stt){ t.set('T1',scaleBar(stt.p).Yi(wy)); },keys_:{ArrowUp:['T1',1],ArrowDown:['T1',-1]}},
-            {id:'T2',x:Ws,y:SH_.Y(p.T2),name_:p=>`T₂ = ${p.T2} °C`,drag_(t,wx,wy,stt){ t.set('T2',scaleBar(stt.p).Yi(wy)); },keys_:{ArrowUp:['T2',1],ArrowDown:['T2',-1]}}]; }}),
-      PROBE({hint:'щёлкните по стержню или графику — температура и поток тепла в этом сечении',
-        measurement(p,s,x,y){ if(x<0||x>Ws) return null; const N=S.N, f=x/Ws*(N-1), i=Math.min(N-2,Math.floor(f)), T=s.T[i]+(s.T[i+1]-s.T[i])*(f-i);
-          return [`x = ${(x/Ws*p.L*100).toFixed(1)} см`,`T = ${T.toFixed(1)} °C`,`поток q = ${(S.поток(s,p,Math.round(f))/1000).toFixed(2)} кВт/м²`]; }})]; });
 
   /* ---------- броуновское движение: доля частиц внутри круга ---------- */
-  register('diffusion',function(p){ const S=this;
-    return [PROBE({hint:'щёлкните на расстоянии r от центра — какая доля частиц ближе r, и что даёт теория',
-      measurement(p,s,x,y){ const r=Math.hypot(x,y); let n=0; for(let i=0;i<s.n;i++) if(Math.hypot(s.xy[2*i],s.xy[2*i+1])<r) n++;
-        const D=S.D(p)*1e12, theory_=s.t>0?1-Math.exp(-r*r/(4*D*s.t)):1;
-        return [`r = ${r.toFixed(2)} мкм`,`ближе r: ${(100*n/s.n).toFixed(1)} % частиц`,`теория 1 − e^(−r²/4Dt): ${(100*theory_).toFixed(1)} %`]; }})]; });
 
   /* ---------- капилляры ---------- */
-  register('capillary',function(p){ const S=this;
-    const geomOf=p=>{ const hm=Math.abs(S.h(p,p.r)), W=Math.max(70,(Math.min(400,hm)*1.25+30)*0.9), hanging=Math.max(2.4,Math.min(400,hm)*0.07); return {W,hanging,hm}; };
-    return [HANDLES({name:'Радиус трубки',
-      gripsOf(p){ const g=geomOf(p), w=g.hanging*0.6, x=g.W*0.12; return [{id:'r',x:x+w,y:Math.max(0,clamp(S.h(p,p.r),-400,400))+4,name_:p=>`r = ${p.r} мм (тяните вбок)`,
-        drag_(t,wx,wy,stt){ t.set('r',stt.p.r*Math.pow(2,(wx-stt.wx)/(geomOf(stt.p).W*0.08))); },keys_:{ArrowRight:['r',0.05],ArrowLeft:['r',-0.05]}}]; }})]; });
 
   /* ---------- растяжение: зонд по диаграмме ---------- */
-  register('tensile',function(p){ const S=this;
-    return [PROBE({hint:'щёлкните по диаграмме σ(ε) — напряжение и сила при этом удлинении',
-      measurement(p,s,x,y){ if(p.mode!=='stretch'||!p.diag) return null; const m=S.м(p), gx=3.2, gy=0.5, gw=5.6, gh=3.8, εm=m.ef*1.08;
-        if(x<gx||x>gx+gw||y<gy-0.3||y>gy+gh) return null; const ε=(x-gx)/gw*εm, σ=S.σ(p,Math.min(ε,m.ef));
-        return [`ε = ${(ε*100).toFixed(2)} %`,`σ = ${(σ/1e6).toFixed(0)} МПа`,`сила ${(σ*S.S(p)/1000).toFixed(2)} кН`,`удлинение ${(ε*p.L*1000).toFixed(1)} мм`]; }})]; });
 
   /* ---------- циклы Отто и Дизеля ---------- */
   register('otto',function(p){ const S=this;
@@ -162,12 +137,6 @@
     {key:'m1',где:p=>[p.R,-p.h-3*p.R],ось:'y',logged:-0.6,name_:p=>`m₁ = ${p.m1} кг (вверх-вниз)`,step_:0.1,showIf:p=>p.mode!=='maxwell'},
     {key:'m2',где:p=>[-p.R,-p.h-3*p.R],ось:'y',logged:-0.6,name_:p=>`m₂ = ${p.m2} кг (вверх-вниз)`,step_:0.1,showIf:p=>p.mode==='atwood'},
     {key:'m0',где:()=>[0,0],ось:'y',logged:0.6,name_:p=>`m₀ = ${p.m0} кг (вверх-вниз)`,step_:0.1}]})]; });
-  register('spin',function(p){ return [PARAM_HANDLES({name:'Радиусы',gripsOf:[
-    {key:'ra',где:p=>[p.ra,0],name_:p=>`начальный r = ${p.ra} м`,ось:'x',step_:0.1,set(t,wx,wy){ t.set('ra',Math.hypot(wx,wy)); },showIf:p=>p.mode==='platform'},
-    {key:'rb',где:p=>[-p.rb,0],name_:p=>`конечный r = ${p.rb} м`,ось:'x',step_:0.1,set(t,wx,wy){ t.set('rb',Math.hypot(wx,wy)); },showIf:p=>p.mode==='platform'},
-    {key:'Rd',где:p=>[0,p.Rd],name_:p=>`R = ${p.Rd} м`,ось:'y',step_:0.1,set(t,wx,wy){ t.set('Rd',Math.hypot(wx,wy)); },showIf:p=>p.mode==='platform'},
-    {key:'r0',где:p=>[p.r0,0],name_:p=>`r₀ = ${p.r0} м`,ось:'x',step_:0.01,set(t,wx,wy){ t.set('r0',Math.hypot(wx,wy)); },showIf:p=>p.mode==='puck'},
-    {key:'r1',где:p=>[-p.r1,0],name_:p=>`r₁ = ${p.r1} м`,ось:'x',step_:0.01,set(t,wx,wy){ t.set('r1',Math.hypot(wx,wy)); },showIf:p=>p.mode==='puck'}]})]; });
   register('statics',function(p){ return [PARAM_HANDLES({name:'Опора и грузы',gripsOf:[
     {key:'piv',где:p=>[p.piv,-0.62],name_:p=>`опора в ${p.piv} м`,ось:'x',step_:0.05,set(t,wx){ t.set('piv',wx); },showIf:p=>p.sys==='lever'},
     {key:'m1',где:()=>[0,0.6],ось:'y',logged:0.8,name_:p=>`m₁ = ${p.m1} кг (вверх-вниз)`,step_:0.5,showIf:p=>p.sys==='lever'},

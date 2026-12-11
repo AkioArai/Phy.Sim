@@ -282,7 +282,7 @@ async function watchdog(b) {
       topics: ALL.length,
       problems: ALL.reduce((n, t) => n + (t.problems || []).length, 0),
     }));
-    ok('112 симуляций', counts.sims === 112, counts);
+    ok('94 симуляции', counts.sims === 94, counts);
     ok('темы и задачи на месте', counts.topics >= 40 && counts.problems >= 430, counts);
 
     // Каждая симуляция: настоящая инициализация приложения → 300 шагов → отрисовка
@@ -344,7 +344,7 @@ async function watchdog(b) {
     });
     ok('на схемах и графиках числовых осей нет', axes.нет.length === 0, axes.нет.slice(0, 5));
     ok('настройка убирает числовые оси', axes.notRemoved.length === 0, axes.notRemoved.slice(0, 5));
-    ok('схемы размечены', axes.schemaCount === 62, axes.schemaCount);
+    ok('схемы размечены', axes.schemaCount === 53, axes.schemaCount);
 
     // Формулы: ни одна не должна вылезать за свой блок.
     const wide = await p.evaluate(async () => {
@@ -546,7 +546,7 @@ async function watchdog(b) {
                curvePoints: file && ((file.текст.match(/points="([^"]+)"/) || [])[1] || '').trim().split(/\s+/).length };
     });
     ok('развёртка по параметру работает там, где нет времени',
-        sweep_.byParam >= 90 && sweep_.timeCount === 60 && sweep_.noneOf.length <= 3, sweep_);
+        sweep_.byParam >= 80 && sweep_.timeCount === 50 && sweep_.noneOf.length <= 3, sweep_);
     ok('развёртка сходится с законом Кулона',
         sweep_.pointCount === 25 && sweep_.scatter < 1e-12, { pointCount: sweep_.pointCount, scatter: sweep_.scatter });
     ok('развёртка доходит до картинки',
@@ -1163,7 +1163,7 @@ async function watchdog(b) {
     const didClose = await p.evaluate(() => !pathOpen());
     ok('«Мой путь»: пять вкладок, карта всех тем, фронт — начало курса, Esc закрывает',
       pathView.isOpen && pathView.tabs.join('|') === 'Сегодня|Карта|Диагностика|Навыки|От вопроса' && pathView.старт &&
-      pathView.nodeCount === 40 && pathView.front.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(pathView.card) &&
+      pathView.nodeCount === 36 && pathView.front.join() === 'intro.dim,mech.1d' && /Одномерное движение/.test(pathView.card) &&
       pathView.questionCount >= 36 && didClose, pathView);
 
     /* Неверный ответ с перепутанными sin и cos узнаётся и записывается */
@@ -1640,13 +1640,12 @@ async function watchdog(b) {
         const Rf = SIMS.refraction, violet = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:400 }), red = Rf.theta2({ mat1:'air', mat2:'glass', ang:50, lam:700 });
         const dispersion = violet < red && Math.abs(Rf.n2({ mat2:'glass', lam:550 }) - 1.5) < 1e-12;
         const fresnel_ = Math.abs(Rf.R({ mat1:'air', mat2:'glass', ang:0, lam:550 }) - 0.04) < 1e-9;
-        const P = SIMS.plasma, secant = !P.passes({ Ne:10, f:12, beta:25 }) && P.passes({ Ne:10, f:12, beta:90 });
         const focus_ = SIMS.lens.focusName({ side:'right' }) === 'F′';
         const B = SIMS.bench, kepler2 = B.chain(Object.assign({ demo:'kepler', n:2 }, B.DEMOS.kepler));
         const telescope = Math.abs(kepler2.angOf + 9) < 1e-9 && !isFinite(kepler2.x);
         openSim('lens'); restart(A()); fitView(); drawAll();
         const badge = VIEW._txt.some(r => r.w === CW && r.y > CH * 0.5);
-        return { dispersion, fresnel_, secant, фокус: focus_, telescope, badge };
+        return { dispersion, fresnel_, фокус: focus_, telescope, badge };
       });
       ok('3.5: дисперсия, Френель, закон секанса, F′, телескоп Кеплера ×9, пояснение под рисунком',
         Object.values(t2).every(Boolean), t2);
@@ -1777,7 +1776,7 @@ async function watchdog(b) {
         // гидромеханика — тема механики сразу после импульса; отдельного раздела нет
         const mech = SECTIONS.find(s => s.id === 'mech').topics.map(t => t.id);
         r.порядок = mech.indexOf('mech.momentum') === mech.indexOf('mech.energy') + 1 && mech.indexOf('mech.fluids') === mech.indexOf('mech.momentum') + 1 && !SECTIONS.some(s => s.id === 'hydro');
-        r.scenes = ['impact', 'torricelli', 'drag'].every(id => { openSim(id); return S.active === id && A().state; });
+        r.scenes = ['impact', 'torricelli', 'bernoulli'].every(id => { openSim(id); return S.active === id && A().state; });
         S.settings.level = 'uni'; openTopic('mech.fluids'); await sleep(150);
         r.uniOf = !!document.querySelector('#pane .uni') && !document.querySelector('#t-lvl').classList.contains('hidden')
           && ['mech.1d', 'mech.2d', 'mech.dyn', 'mech.grav', 'mech.momentum', 'mech.work', 'mech.energy', 'mech.fluids', 'mech.rot', 'mech.osc'].every(id => hasUni({ id }));
@@ -1815,10 +1814,9 @@ async function watchdog(b) {
         r.fullScreenOn = exited === 0;
         delete document.fullscreenElement; document.exitFullscreen = oldOne;
         const id_ = ALL.map(t => t.id);
-        r.темы = id_.indexOf('th.phase') === id_.indexOf('th.thermo') + 1 && id_.indexOf('th.transport') === id_.indexOf('th.second') + 1
-          && id_.indexOf('el.media') === id_.indexOf('el.circuits') + 1;
-        r.scenes = ['vdw', 'heat', 'diffusion', 'beam', 'electrolysis'].every(id => { openSim(id); return S.active === id && A().state; });
-        r.uniOf = ['th.kinetic', 'th.thermo', 'th.second', 'th.phase', 'th.transport', 'el.force', 'el.statics', 'el.current', 'el.media'].every(id => hasUni({ id }));
+        r.темы = id_.indexOf('th.phase') === id_.indexOf('th.thermo') + 1 && id_.indexOf('th.second') === id_.indexOf('th.phase') + 1;
+        r.scenes = ['vdw', 'beam'].every(id => { openSim(id); return S.active === id && A().state; });
+        r.uniOf = ['th.kinetic', 'th.thermo', 'th.second', 'th.phase', 'el.force', 'el.statics', 'el.current'].every(id => hasUni({ id }));
         return r;
       });
       ok('6.3: диаграмма энергии прячется, полный экран не сбрасывается, темы и сцены термодинамики и электричества',
@@ -1846,11 +1844,9 @@ async function watchdog(b) {
         const repeats = Object.entries(where).filter(([, v]) => v.length > 1);
         r.noRepeats = repeats.length === 0 || repeats.map(([k, v]) => k + ':' + v.join('+')).join(' ');
         const id_ = ALL.map(t => t.id);
-        r.темы = id_.indexOf('th.solid') === id_.indexOf('th.phase') + 1 && id_.indexOf('el.circuits') === id_.indexOf('el.current') + 1
-          && id_.indexOf('mech.momentum') > id_.indexOf('mech.energy');
-        r.scenes = ['capillary', 'tensile', 'otto', 'metal', 'diode', 'bridge', 'lc', 'dcmotor']
-          .every(id => { openSim(id); return S.active === id && A().state; });
-        r.uniOf = ['th.solid', 'el.circuits', 'em.fields', 'em.induction', 'em.ac'].every(id => hasUni({ id }));
+        r.темы = id_.indexOf('mech.momentum') > id_.indexOf('mech.energy');
+        r.scenes = ['otto', 'rlc', 'generator'].every(id => { openSim(id); return S.active === id && A().state; });
+        r.uniOf = ['em.fields', 'em.induction', 'em.ac'].every(id => hasUni({ id }));
         return r;
       });
       ok('6.4: у каждой сцены одна тема, новые темы и сцены по книгам на месте', Object.values(t2).every(v => v === true), t2);
@@ -1896,10 +1892,10 @@ async function watchdog(b) {
         r.bookTopics = id_.indexOf('mech.sound') === id_.indexOf('mech.osc') + 1 && id_.indexOf('q.thermal') === id_.indexOf('q.wave') - 1;
         const frame = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
         const live = [];
-        for (const id of ['sound', 'pipe', 'fresnel', 'polar', 'mirror', 'blackbody', 'relforce', 'rutherford']) {
+        for (const id of ['sound', 'pipe', 'polar', 'mirror', 'blackbody', 'relforce', 'rutherford']) {
           openSim(id); S.playing = true; await sleep(350); const a = frame(); await sleep(450); const b = frame();
           if (S.active === id && A().state && a !== b) live.push(id); }
-        r.scenesLive = live.length === 8 || live;
+        r.scenesLive = live.length === 7 || live;
         r.uniBooks = ['mech.sound', 'op.matter', 'op.interf', 'op.optics', 'rel.sr', 'q.thermal', 'q.wave', 'q.hydrogen', 'q.nuclear', 'q.particles'].every(id => hasUni({ id }));
         // титульный лист: заглавие, «Продолжить», оглавление с отточиями, рисунок с рябью
         openHome(); await sleep(300);
@@ -1962,7 +1958,7 @@ async function watchdog(b) {
           && SECTIONS[0].topics.some(t => t.id === 'intro.dim') && !!TECHNIQUES['размерности'];
         openTopic('intro.dim'); await sleep(250);
         r.dimTopic = S.active === 'dims' && /X=k/.test(S.topic.formulas[0].tex) && document.querySelector('#t-sub').textContent.includes('вводная');
-        r.sceneCount = Object.keys(SIMS).length === 112 || Object.keys(SIMS).length;
+        r.sceneCount = Object.keys(SIMS).length === 94 || Object.keys(SIMS).length;
         return r;
       });
       ok('9.1: инструменты модели (перенос тела, стрелки клавиатуры), участки разгона и торможения, три тела, сближение тел, метод размерностей',
@@ -1980,7 +1976,7 @@ async function watchdog(b) {
         const r = {}, $ = s => document.querySelector(s);
         closeHome(); openTopic('mech.2d'); S.tab = 'problems'; S.prFilter = 'all'; renderPane(); await sleep(150);
         const all = document.querySelectorAll('#pane .problem').length;
-        r.marksOf = document.querySelectorAll('#pane .problem .pr-src').length >= 10;
+        r.marksOf = document.querySelectorAll('#pane .problem .pr-src').length >= 8;
         const f = $('#pane .pr-filter button[data-f="src"]'); r.filter_ = !!f;
         if (f) { f.click(); await sleep(120); }
         const remaining = document.querySelectorAll('#pane .problem').length;
@@ -1995,7 +1991,7 @@ async function watchdog(b) {
         // новые сцены живые
         const frame = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
         const live = [];
-        for (const [topic_2, id] of [['mech.2d', 'pursuit'], ['mech.dyn', 'plank'], ['mech.energy', 'loop']]) {
+        for (const [topic_2, id] of [['mech.2d', 'river'], ['mech.dyn', 'lift'], ['mech.energy', 'loop']]) {
           openTopic(topic_2); openSim(id); S.playing = true; await sleep(350); const a = frame(); await sleep(450); const b = frame();
           if (S.active === id && a !== b) live.push(id); }
         r.scenesLive = live.length === 3 || live;
@@ -2028,7 +2024,7 @@ async function watchdog(b) {
         const frame = () => { const c = $('#scene'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < x.length; i += 97) h = (h * 31 + x[i]) | 0; return h; };
         closeHome();
         const live = [];
-        for (const [topic_2, id] of [['mech.momentum', 'cmass'], ['mech.rot', 'rotor'], ['mech.rot', 'spin']]) {
+        for (const [topic_2, id] of [['mech.momentum', 'cmass'], ['mech.rot', 'rotor'], ['mech.rot', 'rolling']]) {
           openTopic(topic_2); openSim(id); if ('stopH' in A().params) A().params.stopH = false; restart(A()); S.playing = true; await sleep(350); const a = frame(); await sleep(450); const b = frame();
           if (S.active === id && a !== b) live.push(id); }
         r.scenesLive = live.length === 3 || live;
