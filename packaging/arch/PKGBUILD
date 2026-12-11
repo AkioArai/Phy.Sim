@@ -7,7 +7,7 @@
 # Готовый пакет со своим Electron (Phy.Sim-*.pkg.tar.xz) и AppImage лежат в
 # релизах на GitHub — для тех, кто не хочет собирать.
 pkgname=phy-sim
-pkgver=11.1.0
+pkgver=12.0.0
 pkgrel=1
 pkgdesc='Interactive physics course: notes, problems and 132 live simulations (offline)'
 arch=('any')

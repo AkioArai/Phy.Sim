@@ -1,0 +1,810 @@
+'use strict';
+/* Сцены механики: скатывание, Архимед, ракета, лифт, гироскоп. */
+Object.assign(SIMS,{
+/* ============ ВРАЩЕНИЕ: СКАТЫВАНИЕ ТЕЛ И МОМЕНТ ИНЕРЦИИ ============
+   Орир, т.1: тело катится без проскальзывания по наклонной плоскости.
+   Из mg·sinα − Fтр = m·a и Fтр·R = I·ε, при a = ε·R получаем
+       a = g·sinα / (1 + I/(mR²)),
+   то есть ускорение зависит ТОЛЬКО от формы (через β = I/mR²), но не от
+   массы и радиуса. Нужное для качения трение
+       Fтр = m·a·β,  условие непроскальзывания:  μ ≥ β·tgα/(1+β).          */
+rolling:{
+  title:'Скатывание тел: момент инерции решает, кто быстрее',
+  params:[
+    {key:'ang',label:'Угол наклона α',unit:'°',min:2,max:45,step:0.5,default:20},
+    {key:'L',  label:'Длина склона',unit:'м',min:1,max:20,step:0.5,default:6},
+    {key:'R',  label:'Радиус тел',unit:'м',min:0.1,max:0.8,step:0.05,default:0.3},
+    {key:'m',  label:'Масса каждого тела',unit:'кг',min:0.1,max:50,step:0.1,default:2},
+    {key:'mu', label:'Коэффициент трения μ',min:0,max:1.5,step:0.05,default:0.6},
+    {key:'g',  label:'Ускорение g',unit:'м/с²',min:0.5,max:30,step:0.1,default:9.8},
+    {type:'group',label:'Кто участвует'},
+    {key:'hoop',  label:'Обруч (β = 1)',type:'check',default:true},
+    {key:'disk',  label:'Диск / цилиндр (β = 1/2)',type:'check',default:true},
+    {key:'sphere',label:'Шар (β = 2/5)',type:'check',default:true},
+    {key:'slide', label:'Брусок без трения (β = 0)',type:'check',default:true},
+    {type:'group',label:'Показывать'},
+    {key:'energy',label:'Разделение энергии',type:'check',default:true}
+  ],
+  /* β = I/(mR²) — вся форма тела сидит в одном числе */
+  BODIES:[
+    {key:'hoop',  name:'обруч',  beta:1,   col:'--danger'},
+    {key:'disk',  name:'диск',   beta:0.5, col:'--accent'},
+    {key:'sphere',name:'шар',    beta:0.4, col:'--second'},
+    {key:'slide', name:'брусок', beta:0,   col:'--measure'}
+  ],
+  active(p){ return this.BODIES.filter(b=>p[b.key]); },
+  acc(p,beta){ return p.g*Math.sin(p.ang*Math.PI/180)/(1+beta); },
+  /* нужное трение и предельное, которое может дать поверхность */
+  fNeed(p,beta){ return p.m*this.acc(p,beta)*beta; },
+  fMax(p){ return p.mu*p.m*p.g*Math.cos(p.ang*Math.PI/180); },
+  slips(p,beta){ return beta>0 && this.fNeed(p,beta)>this.fMax(p)+1e-9; },
+  tFinish(p,beta){ const a=this.acc(p,beta); return a>1e-9? Math.sqrt(2*p.L/a) : Infinity; },
+  init(p){
+    const st={t:0,event:null,__stop:null,done:{}};
+    for(const b of this.BODIES) st[b.key]={s:0,v:0,fin:null};
+    return st;
+  },
+  step(s,dt,p){
+    s.t+=dt;
+    let allDone=true;
+    for(const b of this.active(p)){
+      const o=s[b.key];
+      if(o.fin!==null) continue;
+      allDone=false;
+      const a=this.acc(p,b.beta);
+      o.v+=a*dt; o.s+=o.v*dt;
+      if(o.s>=p.L){ o.s=p.L; o.fin=s.t; }
+    }
+    // как только финишировал первый — отмечаем событие
+    if(!s.done.first){
+      const fin=this.active(p).filter(b=>s[b.key].fin!==null);
+      if(fin.length){
+        s.done.first=true;
+        const w=fin[0];
+        s.event={type:'first',t:s.t};
+        s.__stop=`Первым внизу: ${w.name} (β = ${w.beta}), t = ${s[w.key].fin.toFixed(3)} с`;
+      }
+    }
+  },
+  readouts(s,p){
+    const a0=p.g*Math.sin(p.ang*Math.PI/180);
+    const out=[['t',s.t,'с'],['угол α',p.ang,'°'],
+      ['без трения a = g·sinα',a0,'м/с²'],
+      ['предельное трение μN',this.fMax(p),'Н']];
+    for(const b of this.active(p)){
+      const o=s[b.key], a=this.acc(p,b.beta);
+      out.push([`${b.name}: a`,a,'м/с²'],
+        [`${b.name}: путь`,o.s,'м'],
+        [`${b.name}: v`,o.v,'м/с'],
+        [`${b.name}: время спуска`,o.fin!==null?o.fin:this.tFinish(p,b.beta),
+          o.fin!==null?'с (финиш)':'с (расчёт)'],
+        [`${b.name}: нужно трение`,this.fNeed(p,b.beta),
+          this.slips(p,b.beta)?'Н — БОЛЬШЕ предельного, поедет юзом':'Н']);
+    }
+    return out;
+  },
+  graphs:[
+    {label:'Путь по склону',unit:'м',series:['обруч','шар'],
+     get(s,p){ return [s.hoop?s.hoop.s:null, s.sphere?s.sphere.s:null]; }},
+    {label:'Скорость',unit:'м/с',slope_:0,series:['обруч','шар'],
+     get(s,p){ return [s.hoop?s.hoop.v:null, s.sphere?s.sphere.v:null]; }}
+  ],
+  presets:[
+    {name:'Классика: шар обгоняет диск, обруч последний',values:{ang:20,L:6,R:0.3,m:2,mu:0.6}},
+    {name:'Крутой склон: трения не хватает, обруч буксует',values:{ang:40,L:6,R:0.3,m:2,mu:0.15}},
+    {name:'Только обруч и шар — разница видна лучше всего',values:{ang:25,L:8,R:0.3,m:2,mu:0.8,disk:false,slide:false}},
+    {name:'Брусок без трения обгоняет всех',values:{ang:20,L:6,R:0.3,m:2,mu:0.6,slide:true}}
+  ],
+  anchors(s,p){
+    const a=p.ang*Math.PI/180, out=[];
+    this.active(p).forEach((b,i)=>{
+      const o=s[b.key], lane=(i-1)*2.2*p.R;
+      out.push({x:o.s*Math.cos(a)+lane*Math.sin(a), y:-o.s*Math.sin(a)+lane*Math.cos(a)+p.R});
+    });
+    return out;
+  },
+  dragPoints(p){ return [{x:p.L*Math.cos(p.ang*Math.PI/180), y:-p.L*Math.sin(p.ang*Math.PI/180)}]; },
+  dragMove(p,idx,x,y){
+    const L=Math.hypot(x,y); p.L=clamp(Math.round(L*2)/2,1,20);
+    const a=Math.atan2(-y,Math.max(x,0.01))*180/Math.PI;
+    p.ang=clamp(Math.round(a*2)/2,2,45);
+  },
+  fit(p,vp){
+    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320, a=p.ang*Math.PI/180;
+    const spanX=p.L*Math.cos(a)+3, spanY=Math.max(p.L*Math.sin(a)+3.4,4);
+    const scale=clamp(Math.min((W-70)/(spanX*PX_PER_M),(H-70)/(spanY*PX_PER_M)),1e-7,30);
+    return {x:spanX/2-1.2, y:-p.L*Math.sin(a)/2+0.6, scale};
+  },
+  draw(ctx,s,v,p){
+    const ink=v.c('--ink-2'), ink3=v.c('--ink-3'), dang=v.c('--danger');
+    const a=p.ang*Math.PI/180, ca=Math.cos(a), sa=Math.sin(a);
+    const ux=[ca,-sa], uy=[sa,ca];                 // вдоль склона и по нормали
+    const P=(u,n)=>[u*ux[0]+n*uy[0], u*ux[1]+n*uy[1]];
+    // склон
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.4);
+    const e0=P(-0.6,0), e1=P(p.L+0.8,0);
+    ctx.beginPath(); ctx.moveTo(e0[0],e0[1]); ctx.lineTo(e1[0],e1[1]); ctx.stroke();
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.globalAlpha=.5;
+    for(let u=-0.4;u<p.L+0.8;u+=0.42){
+      const q=P(u,0); ctx.beginPath(); ctx.moveTo(q[0],q[1]); ctx.lineTo(q[0]-0.16,q[1]-0.24); ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+    // отметки старта и финиша
+    const st=P(0,0), fi=P(p.L,0);
+    ctx.strokeStyle=ink3; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.lineWidth=v.lw(1.2);
+    ctx.beginPath(); ctx.moveTo(st[0],st[1]); ctx.lineTo(st[0]+uy[0]*1.6,st[1]+uy[1]*1.6);
+    ctx.moveTo(fi[0],fi[1]); ctx.lineTo(fi[0]+uy[0]*1.6,fi[1]+uy[1]*1.6); ctx.stroke();
+    ctx.setLineDash([]);
+    v.label(ctx,'старт',st[0],st[1],-34,-6,ink3);
+    v.label(ctx,`финиш, L = ${p.L} м`,fi[0],fi[1],6,-6,ink3);
+    v.label(ctx,`α = ${p.ang}°`,P(0.9,0)[0],P(0.9,0)[1],0,20,ink3);
+    // тела на своих дорожках
+    const act=this.active(p);
+    act.forEach((b,i)=>{
+      const col=v.c(b.col), o=s[b.key];
+      /* Все тела катятся по ОДНОЙ поверхности: центр на расстоянии R по
+         нормали. Разносить их по нормали нельзя — тела уходили под склон;
+         они и так расходятся сами, потому что ускорения разные. */
+      const q=P(o.s, p.R);
+      ctx.strokeStyle=col; ctx.lineWidth=v.lw(2);
+      if(b.beta===0){
+        // брусок: квадрат, скользит без вращения
+        ctx.save(); ctx.translate(q[0],q[1]); ctx.rotate(-a);
+        ctx.fillStyle=col; ctx.globalAlpha=.2; ctx.fillRect(-p.R,-p.R,2*p.R,2*p.R); ctx.globalAlpha=1;
+        ctx.strokeRect(-p.R,-p.R,2*p.R,2*p.R);
+        ctx.restore();
+      } else {
+        ctx.fillStyle=col; ctx.globalAlpha=.18;
+        ctx.beginPath(); ctx.arc(q[0],q[1],p.R,0,7); ctx.fill(); ctx.globalAlpha=1;
+        ctx.beginPath(); ctx.arc(q[0],q[1],p.R,0,7); ctx.stroke();
+        // спица показывает поворот: φ = s/R
+        const ph=-o.s/Math.max(p.R,1e-6)-a;
+        ctx.beginPath(); ctx.moveTo(q[0],q[1]);
+        ctx.lineTo(q[0]+p.R*Math.cos(ph), q[1]+p.R*Math.sin(ph)); ctx.stroke();
+        if(b.beta===1){   // у обруча внутренняя окружность — видно, что масса на ободе
+          ctx.globalAlpha=.5;
+          ctx.beginPath(); ctx.arc(q[0],q[1],p.R*0.82,0,7); ctx.stroke(); ctx.globalAlpha=1;
+        }
+      }
+      const lab=`${b.name} β=${b.beta}`+(o.fin!==null?`  ${o.fin.toFixed(2)} с`:'');
+      v.label(ctx,lab,q[0],q[1],-14,-p.R*20-10-i*13,col);
+      if(this.slips(p,b.beta)) v.label(ctx,'буксует!',q[0],q[1],-14,p.R*20+14,dang);
+    });
+    // разделение энергии для первого активного тела
+    if(p.energy && act.length){
+      const b=act[0], o=s[b.key];
+      const Ek=0.5*p.m*o.v*o.v, Er=0.5*p.m*b.beta*o.v*o.v;
+      const yb=P(0.2,0)[1]-2.4, xb=P(0.2,0)[0];
+      v.label(ctx,`${b.name}: поступательная ${Ek.toFixed(2)} Дж, вращательная ${Er.toFixed(2)} Дж`,xb,yb,0,0,ink3);
+      v.label(ctx,`доля вращения β/(1+β) = ${(b.beta/(1+b.beta)*100).toFixed(0)} % энергии`,xb,yb,0,16,ink3);
+    }
+    v.label(ctx,'a = g·sinα / (1 + I/mR²) — масса и радиус не влияют, важна только форма',
+      P(-0.5,0)[0],P(-0.5,0)[1]-3.0,0,0,ink3);
+  }
+}
+,
+/* ================= ГИДРОСТАТИКА: АРХИМЕД И ПЛАВАНИЕ =================
+   Орир, т.1. Сила Архимеда равна весу вытесненной жидкости:
+       F_A = ρж·g·V_погр.
+   Плавающее тело тонет ровно настолько, чтобы F_A уравновесила вес:
+       ρт·V·g = ρж·g·V_погр  ⇒  V_погр/V = ρт/ρж.
+   Если ρт > ρж, тело тонет и лежит на дне: N = mg − F_A.
+   Давление на глубине: p = p₀ + ρж·g·h.                                  */
+buoyancy:{
+  title:'Архимед: плавает, тонет или висит',
+  params:[
+    {key:'mode',label:'Опыт',type:'select',default:'free',
+     options:[{v:'free',t:'тело отпустили — плавает или тонет'},{v:'scale',t:'тело висит на динамометре, глубину задаёте вы'}]},
+    {key:'shape',label:'Тело',type:'select',default:'cube',
+     options:[{v:'cube',t:'Куб (сторона a)'},{v:'ball',t:'Шар (радиус R)'}]},
+    {key:'a',   label:'Размер тела (сторона / радиус)',unit:'м',min:0.1,max:1.2,step:0.05,default:0.4},
+    {key:'rho', label:'Плотность тела ρт',unit:'кг/м³',min:50,max:12000,step:10,default:600},
+    {key:'liq', label:'Жидкость',type:'select',default:'water',
+     options:[{v:'water',t:'вода, 1000 кг/м³'},{v:'oil',t:'масло, 900'},
+              {v:'sea',  t:'морская вода, 1025'},{v:'merc',t:'ртуть, 13546'},{v:'custom',t:'своя плотность'}]},
+    {key:'rhoC',label:'Плотность своей жидкости',unit:'кг/м³',min:100,max:20000,step:10,default:1200,showIf:p=>p.liq==='custom'},
+    {key:'dip', label:'Глубина нижней грани под поверхностью',unit:'м',min:0,max:4,step:0.01,default:0.2,showIf:p=>p.mode==='scale'},
+    {key:'depth',label:'Глубина сосуда',unit:'м',min:0.5,max:4,step:0.1,default:1.6},
+    {key:'g',   label:'Ускорение g',unit:'м/с²',min:0.5,max:30,step:0.1,default:9.8},
+    {type:'group',label:'Показывать'},
+    {key:'forces',label:'Силы',type:'check',default:true},
+    {key:'press', label:'Эпюра давления',type:'check',default:true}
+  ],
+  RHO:{water:1000, oil:900, sea:1025, merc:13546},
+  nameOf:{water:'вода', oil:'масло', sea:'морская вода', merc:'ртуть', custom:'liquid'},
+  rhoL(p){ return p.liq==='custom'?(p.rhoC||1000):this.RHO[p.liq]; },
+  vol(p){ return p.shape==='cube'? Math.pow(p.a,3) : (4/3)*Math.PI*Math.pow(p.a,3); },
+  mass(p){ return p.rho*this.vol(p); },
+  /* доля объёма под водой в равновесии (для плавающего тела) */
+  frac(p){ return clamp(p.rho/this.rhoL(p),0,1); },
+  floats(p){ return p.rho<this.rhoL(p); },
+  /* Погружённый объём при заданной осадке d (глубина погружения тела) */
+  subVol(p,d){
+    const h=p.shape==='cube'? p.a : 2*p.a;
+    const t=clamp(d,0,h);
+    if(p.shape==='cube') return p.a*p.a*t;
+    // шаровой сегмент: V = π·t²·(3R − t)/3
+    return Math.PI*t*t*(3*p.a-t)/3;
+  },
+  height(p){ return p.shape==='cube'? p.a : 2*p.a; },
+  FA(p,d){ return this.rhoL(p)*p.g*this.subVol(p,d); },
+  init(p){
+    // тело начинает у поверхности и приходит к равновесию
+    return {t:0, d:0.02, v:0, rest:false, event:null, __stop:null};
+  },
+  step(s,dt,p){
+    s.t+=dt;
+    const m=this.mass(p), W=m*p.g, H=this.height(p);
+    // на динамометре тело стоит там, куда его опустили
+    if(p.mode==='scale'){ s.d=clamp(p.dip||0,0,Math.min(H,p.depth)); s.v=0; return; }
+    /* Осадка d отсчитывается ВНИЗ, поэтому и силу берём вниз-положительной:
+       вес тянет топить, Архимед — выталкивать. (Со знаком «вверх» тело
+       всплывало из воды вместо того, чтобы садиться на свою ватерлинию.) */
+    const F=W-this.FA(p,s.d);
+    // вязкое сопротивление, чтобы тело не качалось вечно
+    const drag=-6*this.rhoL(p)*Math.pow(p.a,2)*s.v*0.5;
+    const acc=(F+drag)/m;
+    s.v+=acc*dt; s.d+=s.v*dt;
+    // дно сосуда: глубже погрузиться некуда
+    if(s.d>Math.min(H,p.depth)){ s.d=Math.min(H,p.depth); if(s.v>0) s.v=0; }
+    if(s.d<0){ s.d=0; if(s.v<0) s.v=0; }
+    if(!s.rest && Math.abs(s.v)<1e-3 && s.t>1.2){
+      s.rest=true; s.event={type:'rest',t:s.t};
+      s.__stop=this.floats(p)
+        ? `Тело всплыло и плавает: под водой ${(100*this.subVol(p,s.d)/this.vol(p)).toFixed(1)} % объёма`
+        : `Тело утонуло: сила Архимеда меньше веса`;
+    }
+  },
+  readouts(s,p){
+    const V=this.vol(p), m=this.mass(p), W=m*p.g;
+    const FA=this.FA(p,s.d), Vs=this.subVol(p,s.d);
+    const rl=this.rhoL(p);
+    return [['t',s.t,'с'],
+      ['объём тела V',V*1000,'л'],
+      ['масса тела',m,'кг'],
+      ['вес mg',W,'Н'],
+      ['плотность тела ρт',p.rho,'кг/м³'],
+      ['плотность жидкости ρж',rl,'кг/м³'],
+      ['осадка (глубина погружения)',s.d,'м'],
+      ['погружённый объём',Vs*1000,'л'],
+      ['доля под водой',100*Vs/V,'%'],
+      ['сила Архимеда F_A = ρж·g·V',FA,'Н'],
+      ['равнодействующая F_A − mg',FA-W,'Н'],
+      ['теоретическая доля ρт/ρж',this.floats(p)?100*this.frac(p):100,
+        this.floats(p)?'% — тело плавает':'% — тело тонет'],
+      ['давление на дне p = ρ·g·h',rl*p.g*p.depth,'Па'],
+      ...(p.mode==='scale'?[['показание динамометра mg − F_A',W-FA,W-FA>=0?'Н':'Н — тело придётся притапливать']]:[]),
+      ['состояние',0, this.floats(p)?'плавает':'тонет']];
+  },
+  graphs:[
+    {label:'Осадка',unit:'м',series:['d'],get(s,p){ return [s.d,null]; }},
+    {label:'Силы: Архимеда и вес',unit:'Н',series:['F_A','mg'],
+     get(s,p){ return [SIMS.buoyancy.FA(p,s.d), SIMS.buoyancy.mass(p)*p.g]; }}
+  ],
+  presets:[
+    {name:'Дерево в воде: плавает, погружено 60 %',values:{shape:'cube',a:0.4,rho:600,liq:'water'}},
+    {name:'Лёд в воде: над водой лишь десятая часть',values:{shape:'cube',a:0.4,rho:917,liq:'water'}},
+    {name:'Сталь в воде: тонет',values:{shape:'cube',a:0.3,rho:7800,liq:'water'}},
+    {name:'Сталь в ртути: всплывает!',values:{shape:'cube',a:0.3,rho:7800,liq:'merc'}},
+    {name:'Шар ровно нейтральный (ρт = ρж)',values:{shape:'ball',a:0.3,rho:1000,liq:'water'}},
+    {name:'Гиря на динамометре опущена в воду',values:{mode:'scale',shape:'cube',a:0.3,rho:7800,liq:'water',dip:0.2}},
+    {name:'Взвесить в неизвестной жидкости',values:{mode:'scale',shape:'cube',a:0.3,rho:2700,liq:'custom',rhoC:1260,dip:0.4}}
+  ],
+  anchors(s,p){ return [{x:0,y:-s.d+this.height(p)/2}]; },
+  dragPoints(p){ return [{x:0,y:0}]; },
+  dragMove(p,idx,x,y){ /* уровень жидкости фиксирован — тянуть нечего */ },
+  fit(p,vp){
+    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
+    const extra=p.mode==='scale'?0.8:0, spanY=p.depth+2.2+extra, spanX=4.4;
+    const scale=clamp(Math.min((W-70)/(spanX*PX_PER_M),(H-70)/(spanY*PX_PER_M)),1e-7,30);
+    return {x:0,y:-p.depth/2+0.5+extra/2,scale};
+  },
+  /* ручки — размер тела (угол), глубина сосуда, а на динамометре —
+     само тело: тяните вниз и вверх, динамометр показывает вес в жидкости.
+     Зонд — давление в любой точке жидкости. */
+  tools(p){ const S=this;
+    return [HANDLES({name:'Тело и сосуд',
+      gripsOf(p,s){ const H=S.height(p), yc=-(s?s.d:0)+H/2, h=[
+        {id:'a',x:p.shape==='cube'?p.a/2:p.a*0.707,y:p.shape==='cube'?yc+p.a/2:yc+p.a*0.707,name_:p=>`размер ${p.a} м`,drag_(t,wx){ t.set('a',p.shape==='cube'?2*Math.abs(wx):Math.abs(wx)/0.707); },keys_:{ArrowRight:['a',0.05],ArrowLeft:['a',-0.05]}},
+        {id:'depth',x:-1.9,y:-p.depth,name_:p=>`глубина ${p.depth} м`,drag_(t,wx,wy){ t.set('depth',-wy); },keys_:{ArrowUp:['depth',-0.1],ArrowDown:['depth',0.1]}}];
+        if(p.mode==='scale') h.push({id:'dip',x:0,y:yc,name_:p=>`погружение ${p.dip} м`,drag_(t,wx,wy){ t.set('dip',H/2-wy); },keys_:{ArrowUp:['dip',-0.01],ArrowDown:['dip',0.01]}});
+        return h; }}),
+      PROBE({hint:'щёлкните в жидкость — давление на этой глубине',
+        measurement(p,s,x,y){ if(Math.abs(x)>1.9||y>0||y<-p.depth) return null; const ρ=S.rhoL(p), h=-y;
+          return [`глубина ${h.toFixed(2)} м`,`избыточное ρgh = ${(ρ*p.g*h/1000).toFixed(2)} кПа`,`полное (с атмосферой) ${(101.3+ρ*p.g*h/1000).toFixed(1)} кПа`]; }})]; },
+  /* Строгий рисунок: сосуд — линия, жидкость — один тон, тело — плоская
+     фигура. Погружённая часть видна сквозь жидкость — подкрашена ею. */
+  draw(ctx,s,v,p){
+    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
+    const W=1.9, D=p.depth, rl=this.rhoL(p), px=1/ppm();
+    const tone={water:'вода',oil:'масло',sea:'вода',merc:'ртуть'}[p.liq]||'вода';
+    const H=this.height(p), yc=-s.d+H/2, am=p.mode==='scale'?0:Math.min(0.03,Math.abs(s.v)*0.05);
+    const topOf=x=>{ const r=Math.abs(x)-p.a*(p.shape==='cube'?0.5:1); return r>0?am*Math.sin(r*14-s.t*9)*Math.exp(-r*1.6):0; };
+    ART.liquid(ctx,-W,-D,W,0,{tone,topOf});
+    v.label(ctx,`${this.nameOf[p.liq]}, ρж = ${rl} кг/м³`,-W,0,4,-12,ink);
+    if(p.press){
+      const pmax=rl*p.g*D, sc=0.9/Math.max(pmax,1), x0=W+0.08;
+      ctx.fillStyle=ART.cc_(ART.term('--measure'),0.08); ctx.beginPath(); ctx.moveTo(x0,0); ctx.lineTo(x0+pmax*sc,-D); ctx.lineTo(x0,-D); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle=meas; ctx.globalAlpha=.65; ctx.lineWidth=v.lw(1.2);
+      ctx.beginPath(); ctx.moveTo(x0,0); ctx.lineTo(x0+pmax*sc,-D); ctx.lineTo(x0,-D); ctx.stroke();
+      for(let i=1;i<=5;i++){ const h=D*i/5; ctx.beginPath(); ctx.moveTo(x0,-h); ctx.lineTo(x0+rl*p.g*h*sc,-h); ctx.stroke(); }
+      ctx.globalAlpha=1;
+      v.label(ctx,`p = ρgh, на дне ${(pmax/1000).toFixed(1)} кПа`,x0,-D,6,-8,meas);
+    }
+    const mat=p.rho<300?'пенопласт':p.rho<880?'дерево':p.rho<960?'лёд':p.rho<1600?'пластик':p.rho<3500?'камень':p.rho<9500?'сталь':'свинец';
+    const body_=()=>{ ctx.beginPath(); if(p.shape==='cube') ctx.rect(-p.a/2,yc-p.a/2,p.a,p.a); else ctx.arc(0,yc,p.a,0,7); };
+    // тело непрозрачно: сначала фон, сверху тон акцента
+    body_(); ctx.fillStyle=v.c('--canvas'); ctx.fill(); ctx.fillStyle=ART.cc_(ART.term('--accent'),0.28); ctx.fill();
+    ctx.save(); body_(); ctx.clip(); ctx.fillStyle=ART.liquidFill(tone,1.4); ctx.fillRect(-p.a*1.2,-D,p.a*2.4,D+topOf(0)); ctx.restore();
+    body_(); ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.6); ctx.stroke();
+    ART.beaker(ctx,-W,W,-D,0.7);
+    v.label(ctx,`${mat}, ρт = ${p.rho} кг/м³`,0,yc+H/2,-40,-10,ink);
+    // динамометр: нить и шкала над сосудом
+    if(p.mode==='scale'){ const mg=this.mass(p)*p.g, F=mg-this.FA(p,s.d), yt=yc+H/2, ys=0.95, w=0.14, h=0.6;
+      ctx.strokeStyle=ink; ctx.lineWidth=1.2*px; ctx.beginPath(); ctx.moveTo(0,yt); ctx.lineTo(0,ys); ctx.stroke();
+      ctx.strokeRect(-w,ys,2*w,h);
+      ctx.fillStyle=ART.cc_(ART.term('--accent'),0.8); ctx.fillRect(-w*0.5,ys+h*(1-clamp(F/Math.max(mg,1e-9),0,1)),w,h*clamp(F/Math.max(mg,1e-9),0,1));
+      ctx.beginPath(); for(let k=0;k<=10;k++){ ctx.moveTo(w*0.55,ys+h*k/10); ctx.lineTo(w*(k%5?0.8:1),ys+h*k/10); } ctx.stroke();
+      v.label(ctx,`динамометр: ${F.toFixed(1)} Н (в воздухе ${mg.toFixed(1)} Н)`,w,ys+h,8,0,acc); }
+    if(p.forces){
+      const m=this.mass(p), Wt=m*p.g, FA=this.FA(p,s.d);
+      const F=[{fx:0, fy:-Wt, label:'mg', color:dang}];
+      if(FA>1e-6) F.push({fx:0, fy:FA, label:'F_A', color:sec});
+      if(p.mode==='scale'&&Math.abs(Wt-FA)>1e-6) F.push({fx:0, fy:Wt-FA, label:'T', color:acc});
+      else if(!this.floats(p) && s.d>=Math.min(H,D)-1e-6) F.push({fx:0, fy:Math.max(0,Wt-FA), label:'N', color:meas});
+      v.fbd(ctx,{x:0, y:yc, forces:F, len:1.0, resultant:false, units:'Н'});
+    }
+    if(s.d>0.001 && s.d<H){
+      ctx.strokeStyle=meas; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.lineWidth=v.lw(1.2);
+      ctx.beginPath(); ctx.moveTo(-p.a*0.9,0); ctx.lineTo(p.a*0.9,0); ctx.stroke(); ctx.setLineDash([]);
+      v.label(ctx,`под водой ${(100*this.subVol(p,s.d)/this.vol(p)).toFixed(0)} %`,p.a*0.9,0,6,14,meas);
+    }
+    const f=this.floats(p);
+    v.label(ctx, p.mode==='scale'?'динамометр показывает вес минус силу Архимеда':f? `ρт < ρж — плавает, погружено ρт/ρж = ${(100*this.frac(p)).toFixed(1)} % объёма`
+                  : `ρт > ρж — тонет: веса больше, чем может вытолкнуть жидкость`,
+      -W,-D,0,26,p.mode==='scale'?acc:f?sec:dang);
+    v.label(ctx,'сила Архимеда равна весу вытесненной жидкости, а не весу тела',-W,-D,0,42,ink3);
+  }
+}
+,
+/* ============ РЕАКТИВНОЕ ДВИЖЕНИЕ: УРАВНЕНИЕ ЦИОЛКОВСКОГО ============
+   Орир, т.1, глава об импульсе. Ракета — единственное тело, которое разгоняется,
+   ничего не отталкивая снаружи: она отбрасывает часть САМОЙ СЕБЯ.
+
+   За время dt ракета выбрасывает массу dm со скоростью u относительно себя.
+   Сохранение импульса замкнутой системы «ракета + выброшенный газ» даёт
+       m·dv = u·dm      ⇒      dv/dt = u·q/m(t),        q = dm/dt — расход,
+   где F = q·u — реактивная тяга. Она НЕ зависит от скорости ракеты.
+   Интегрируя от m₀ до m_к, получаем формулу Циолковского:
+       Δv = u·ln(m₀/m_к).
+   При старте с Земли к этому добавляется потеря на тяготение −g·t_раб:
+   чем дольше горит топливо, тем больше «съедает» сила тяжести.            */
+rocket:{
+  title:'Реактивное движение: формула Циолковского',
+  /* Высота сжата масштабом, иначе ракета мгновенно улетела бы за кадр.
+     Поэтому ни осей с числами, ни надписи «сетка N м». */
+  schema:true,
+  params:[
+    {key:'where',label:'Где летим',type:'select',default:'space',
+     options:[{v:'space',t:'В космосе — чистая формула Циолковского'},
+              {v:'earth',t:'Старт с Земли — с тяготением'}]},
+    {key:'mp', label:'Масса ракеты без топлива m_к',unit:'кг',min:100,max:20000,step:100,default:2000},
+    {key:'mf', label:'Масса топлива',unit:'кг',min:100,max:200000,step:100,default:18000},
+    {key:'u',  label:'Скорость истечения газов u',unit:'м/с',min:500,max:5000,step:50,default:3000},
+    {key:'q',  label:'Расход топлива q',unit:'кг/с',min:10,max:2000,step:10,default:200},
+    {key:'g',  label:'Ускорение свободного падения g',unit:'м/с²',min:0,max:20,step:0.1,default:9.8},
+
+    {type:'group',label:'Показывать'},
+    {key:'vec',   label:'Тяга и вес',type:'check',default:true},
+    {key:'jet',   label:'Струю газов',type:'check',default:true},
+    {key:'tank',  label:'Указатель топлива',type:'check',default:true},
+    {key:'ideal', label:'Идеальный Δv по Циолковскому',type:'check',default:true},
+
+    {type:'group',label:'Остановка таймера'},
+    {key:'stopBurn',label:'Когда топливо кончится',type:'check',default:true},
+    {key:'tStop',   label:'В момент t (0 — выкл)',unit:'с',min:0,max:600,step:0.1,default:0}
+  ],
+  m0(p){ return p.mp+p.mf; },                          // стартовая масса
+  tBurn(p){ return p.mf/Math.max(p.q,1e-9); },         // время работы двигателя
+  /* идеальный прирост скорости и потеря на тяготение */
+  dvIdeal(p){ return p.u*Math.log(this.m0(p)/Math.max(p.mp,1e-9)); },
+  gLoss(p){ return p.where==='earth' ? p.g*this.tBurn(p) : 0; },
+  init(p){
+    return {t:0,y:0,v:0,m:this.m0(p),burned:0,jet:0,vmax:0,event:null,__stop:null};
+  },
+  step(s,dt,p){
+    if(s.event) return;
+    const t=s.t+dt;
+    if(p.tStop>0&&t>=p.tStop){ s.t=p.tStop; s.event={t:p.tStop,type:'time'};
+      s.__stop=`Остановка по времени: t = ${p.tStop.toFixed(2)} с`; return; }
+    s.t=t; s.jet+=dt*6;
+    const g = p.where==='earth' ? p.g : 0;
+    const burning = s.burned < p.mf-1e-9;
+    // расход и тяга: пока есть топливо
+    let F=0;
+    if(burning){
+      const dm=Math.min(p.q*dt, p.mf-s.burned);
+      s.burned+=dm; s.m=this.m0(p)-s.burned;
+      F=p.q*p.u;                                        // реактивная тяга F = q·u
+    } else s.m=p.mp;
+    const a=F/Math.max(s.m,1e-9)-g;
+    s.v+=a*dt; s.y+=s.v*dt;
+    s.a=a;
+    if(s.v>s.vmax) s.vmax=s.v;
+    /* На Земле ракета может не оторваться: если тяга меньше веса, она просто
+       стоит на стартовом столе, а не проваливается сквозь него. */
+    if(p.where==='earth'&&s.y<0){ s.y=0; if(s.v<0) s.v=0; }
+    if(burning && s.burned>=p.mf-1e-9 && p.stopBurn && !s.event){
+      s.event={t:s.t,type:'burnout'};
+      s.__stop=`Топливо кончилось: t = ${s.t.toFixed(2)} с, v = ${s.v.toFixed(1)} м/с`;
+    }
+  },
+  // якорь — ЦЕНТР корпуса (корпус занимает Y−0.7 … Y+1.15), а не срез сопла
+  anchors(s,p){ return [{x:0,y:s.y/this.yScale(p)+0.2}]; },
+  /* Высоты бывают километровые, поэтому сцену меряем в «экранных метрах»:
+     весь подъём за время работы двигателя укладывается в 8 единиц. */
+  yScale(p){
+    const tb=this.tBurn(p), dv=this.dvIdeal(p)-this.gLoss(p);
+    return Math.max(1, Math.abs(dv)*tb/2/8);
+  },
+  readouts(s,p){
+    const tb=this.tBurn(p), burning=s.burned<p.mf-1e-9;
+    const F=burning?p.q*p.u:0;
+    return [['t',s.t,'с'],
+      ['стартовая масса m₀',this.m0(p),'кг'],
+      ['масса сейчас m(t)',s.m,'кг'],
+      ['осталось топлива',p.mf-s.burned,'кг'],
+      ['отношение масс m₀/m_к',this.m0(p)/Math.max(p.mp,1e-9),''],
+      ['реактивная тяга F = q·u',F,'Н'],
+      ['вес ракеты m·g',p.where==='earth'?s.m*p.g:0,'Н'],
+      ['ускорение a = F/m − g',s.a||0,'м/с²'],
+      ['скорость v',s.v,'м/с'],
+      ['высота h',s.y,'м'],
+      ['время работы двигателя',tb,'с'],
+      ['идеальный Δv = u·ln(m₀/m_к)',this.dvIdeal(p),'м/с'],
+      ['потеря на тяготение g·t_раб',this.gLoss(p),'м/с'],
+      ['ожидаемая скорость в конце',this.dvIdeal(p)-this.gLoss(p),'м/с'],
+      ['максимальная скорость',s.vmax,'м/с']];
+  },
+  graphs:[
+    {label:'Скорость ракеты',unit:'м/с',series:['v'],get(s,p){ return [s.v,null]; }},
+    {label:'Масса ракеты',unit:'кг',series:['m'],get(s,p){ return [s.m,null]; }},
+    {label:'Ускорение',unit:'м/с²',slope_:0,series:['a'],get(s,p){ return [s.a||0,null]; }}
+  ],
+  presets:[
+    {name:'В космосе: чистая формула Циолковского',
+     values:{where:'space',mp:2000,mf:18000,u:3000,q:200,tStop:0}},
+    {name:'Старт с Земли: видна потеря на тяготение',
+     values:{where:'earth',mp:2000,mf:18000,u:3000,q:400,g:9.8,tStop:0}},
+    {name:'Тяга меньше веса — ракета не взлетит',
+     values:{where:'earth',mp:8000,mf:12000,u:1500,q:40,g:9.8,tStop:0}},
+    {name:'Больше топлива — прирост растёт лишь как логарифм',
+     values:{where:'space',mp:2000,mf:120000,u:3000,q:600,tStop:0}},
+    {name:'Быстрое истечение важнее запаса топлива',
+     values:{where:'space',mp:2000,mf:18000,u:4500,q:200,tStop:0}}
+  ],
+  fit(p,vp){
+    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
+    const scale=clamp(Math.min((W-60)/(9*PX_PER_M),(H-60)/(12*PX_PER_M)),0.002,30);
+    return {x:0,y:3,scale};
+  },
+  draw(ctx,s,v,p){
+    const acc=v.c('--accent'), dang=v.c('--danger'), meas=v.c('--measure'),
+          sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), ok=v.c('--ok');
+    const Y=s.y/this.yScale(p);                       // экранная высота ракеты
+    const burning=s.burned<p.mf-1e-9;
+
+    // ---- земля и стартовый стол (только при старте с Земли)
+    if(p.where==='earth'){
+      ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
+      ctx.beginPath(); ctx.moveTo(-4.5,0); ctx.lineTo(4.5,0); ctx.stroke();
+      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.globalAlpha=.6;
+      for(let x=-4.4;x<4.5;x+=0.5){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x-0.3,-0.3); ctx.stroke(); }
+      ctx.globalAlpha=1;
+    }
+
+    // ---- струя газов: длина ∝ расходу, мерцает
+    if(p.jet&&burning){
+      const L=clamp(p.q/200,0.3,2.2);
+      for(let i=0;i<7;i++){
+        const f=i/7, w=0.34*(1-f)+0.06;
+        ctx.fillStyle=i<3?dang:meas; ctx.globalAlpha=(1-f)*0.75*(0.75+0.25*Math.sin(s.jet+i));
+        ctx.beginPath();
+        ctx.ellipse(0,Y-0.75-L*f,w,L*0.22,0,0,7); ctx.fill();
+      }
+      ctx.globalAlpha=1;
+    }
+
+    // ---- корпус ракеты
+    ctx.fillStyle=v.c('--panel'); ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
+    ctx.beginPath();
+    ctx.moveTo(0,Y+1.15);                 // нос
+    ctx.lineTo(0.3,Y+0.4); ctx.lineTo(0.3,Y-0.7);
+    ctx.lineTo(-0.3,Y-0.7); ctx.lineTo(-0.3,Y+0.4);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath();                       // стабилизаторы
+    ctx.moveTo(0.3,Y-0.35); ctx.lineTo(0.68,Y-0.75); ctx.lineTo(0.3,Y-0.75);
+    ctx.moveTo(-0.3,Y-0.35); ctx.lineTo(-0.68,Y-0.75); ctx.lineTo(-0.3,Y-0.75);
+    ctx.fillStyle=acc; ctx.fill(); ctx.stroke();
+
+    // ---- бак: сколько топлива осталось
+    if(p.tank){
+      const frac=clamp(1-s.burned/Math.max(p.mf,1e-9),0,1);
+      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
+      ctx.strokeRect(-0.22,Y-0.6,0.44,0.85);
+      ctx.fillStyle=meas; ctx.globalAlpha=.65;
+      ctx.fillRect(-0.22,Y-0.6,0.44,0.85*frac); ctx.globalAlpha=1;
+    }
+
+    /* ---- Силы приложены к ЦЕНТРУ ракеты: тяга вверх, вес вниз. Тяга не
+       зависит от скорости — это главное, что стоит увидеть. */
+    if(p.vec){
+      /* Тяга и вес — в килоньютонах: fbd сам дописывает значение к подписи,
+         и в ньютонах это было бы «600000.0 Н» поперёк всей сцены. */
+      const F=(burning?p.q*p.u:0)/1000, Wt=(p.where==='earth'?s.m*p.g:0)/1000;
+      const forces=[];
+      if(F>0)  forces.push({fx:0,fy:F, label:'тяга F = q·u',color:dang});
+      if(Wt>0) forces.push({fx:0,fy:-Wt,label:'вес m·g',color:acc});
+      if(forces.length) v.fbd(ctx,{x:0,y:Y+0.2,forces,len:1.9,units:'кН',resultant:false});
+    }
+
+    // ---- шкала высоты слева
+    ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
+    ctx.beginPath(); ctx.moveTo(-3.6,0); ctx.lineTo(-3.6,9); ctx.stroke(); ctx.globalAlpha=1;
+    for(let i=0;i<=8;i+=2){
+      ctx.strokeStyle=ink3; ctx.globalAlpha=.5;
+      ctx.beginPath(); ctx.moveTo(-3.75,i); ctx.lineTo(-3.45,i); ctx.stroke(); ctx.globalAlpha=1;
+      v.label(ctx,fmtKm(i*this.yScale(p)),-3.75,i,-46,0,ink3);
+    }
+    v.label(ctx,'высота',-3.75,9,-30,-14,ink3);
+
+    /* Сводка — справа и ВЫШЕ ракеты: под ней проходит стрелка веса со своей
+       подписью, и раньше строки накладывались друг на друга. */
+    const x0=2.4, ys=Y+1.55;
+    v.label(ctx,`v = ${s.v.toFixed(1)} м/с`,x0,ys,0,0,meas);
+    v.label(ctx,`m = ${s.m.toFixed(0)} кг`,x0,ys,0,14,ink3);
+    v.label(ctx,`a = ${(s.a||0).toFixed(2)} м/с²`,x0,ys,0,28,ink3);
+
+    // ---- итог главы внизу
+    const dv=this.dvIdeal(p), loss=this.gLoss(p);
+    v.label(ctx,`Δv = u·ln(m₀/m_к) = ${p.u} · ln(${(this.m0(p)/p.mp).toFixed(2)}) = ${dv.toFixed(0)} м/с`,
+      0,-1.5,-150,0,ink3);
+    if(p.where==='earth')
+      v.label(ctx,`потеря на тяготение g·t_раб = ${loss.toFixed(0)} м/с  →  ожидаемо ${(dv-loss).toFixed(0)} м/с`,
+        0,-1.5,-150,14,meas);
+    if(p.ideal)
+      v.label(ctx,'прирост скорости растёт лишь как ЛОГАРИФМ отношения масс — вот почему ракеты многоступенчатые',
+        0,-1.5,-150,28,ink3);
+    // не оторвались от стола — прямо об этом говорим
+    if(p.where==='earth'&&burning&&p.q*p.u<=s.m*p.g)
+      v.label(ctx,'тяга меньше веса — ракета не отрывается от стартового стола',0,-1.5,-150,42,dang);
+    else if(!burning)
+      v.label(ctx,`двигатель отработал: дальше — свободный полёт (v_max = ${s.vmax.toFixed(0)} м/с)`,
+        0,-1.5,-150,42,ok);
+  }
+}
+,
+
+
+/* ======================= ЛИФТ: ВЕС И НЕВЕСОМОСТЬ =======================
+   Орир, т.1: вес — это сила, с которой тело давит на опору, а не сила
+   тяжести. Груз стоит на весах в кабине; по второму закону для оси,
+   направленной вверх,
+       N − mg = m·a   ⇒   P = N = m(g + a).
+   Разгон вверх и торможение при спуске (a > 0) — весы показывают больше,
+   разгон вниз и торможение при подъёме (a < 0) — меньше, свободное падение
+   (a = −g) — ноль: невесомость.
+
+   Поездка задана так же, как у настоящего лифта: разгон с ускорением a до
+   скорости v_max, равномерный ход, торможение с тем же ускорением. Если
+   этаж близко и до v_max разогнаться не успеть, ход треугольный. Профиль
+   считается аналитически (профиль()), а не интегрированием — поэтому время
+   поездки и путь разгона в задачах совпадают с моделью до последней цифры.
+
+   Сцена — схема (schema): слева вся шахта в масштабе поездки, справа
+   кабина крупно. Метров на сетке нет, есть этажи по 3 м. */
+lift:{
+  title:'Лифт: вес, перегрузка и невесомость',
+  schema:true,
+  params:[
+    {key:'mode',label:'Опыт',type:'select',default:'trip',
+     options:[{v:'trip',t:'Поездка: разгон, ход, торможение'},{v:'break',t:'Обрыв троса: свободное падение'}]},
+    {key:'m',label:'Масса груза m',unit:'кг',min:1,max:500,step:1,default:70},
+    {key:'g',label:'Ускорение g',unit:'м/с²',min:1,max:25,step:0.1,default:9.8},
+
+    {type:'group',label:'Поездка',showIf:p=>p.mode==='trip'},
+    {key:'dir',label:'Направление',type:'select',default:'up',showIf:p=>p.mode==='trip',
+     options:[{v:'up',t:'Вверх'},{v:'down',t:'Вниз'}]},
+    {key:'H',label:'Путь кабины',unit:'м',min:3,max:300,step:1,default:30},
+    {key:'a',label:'Ускорение разгона и торможения',unit:'м/с²',min:0.2,max:8,step:0.1,default:1.5,showIf:p=>p.mode==='trip'},
+    {key:'vmax',label:'Скорость хода v_max',unit:'м/с',min:0.5,max:12,step:0.1,default:3,showIf:p=>p.mode==='trip'},
+
+    {type:'group',label:'Обрыв троса',showIf:p=>p.mode==='break'},
+    {key:'tBreak',label:'Трос обрывается в момент',unit:'с',min:0,max:10,step:0.1,default:1,showIf:p=>p.mode==='break'},
+
+    {type:'group',label:'Показывать'},
+    {key:'forces',label:'Силы на груз (в центре масс)',type:'check',default:true},
+    {key:'accel', label:'Ускорение кабины',type:'check',default:true},
+    {key:'stopEnd',label:'Остановить таймер, когда кабина встала',type:'check',default:true}
+  ],
+  /* Профиль поездки: путь s ≥ 0 вдоль направления, скорость и ускорение
+     вдоль него, фаза и полное время T. */
+  profileOf(p,t){
+    const d=Math.max(0,p.H), a=Math.max(1e-6,p.a), vm=Math.max(1e-6,p.vmax);
+    let vpk=vm, t1=vm/a, d1=vm*vm/(2*a), tc=(d-2*d1)/vm;
+    if(tc<0){ vpk=Math.sqrt(a*d); t1=vpk/a; d1=d/2; tc=0; }
+    const T=2*t1+tc;
+    if(t<=0) return {s:0,v:0,acc:a,phase:'разгон',T,t1,tc,d1,vpk};
+    if(t<t1) return {s:a*t*t/2,v:a*t,acc:a,phase:'разгон',T,t1,tc,d1,vpk};
+    if(t<t1+tc) return {s:d1+vpk*(t-t1),v:vpk,acc:0,phase:'равномерный ход',T,t1,tc,d1,vpk};
+    if(t<T){ const τ=t-t1-tc; return {s:d1+vpk*tc+vpk*τ-a*τ*τ/2,v:vpk-a*τ,acc:-a,phase:'торможение',T,t1,tc,d1,vpk}; }
+    return {s:d,v:0,acc:0,phase:'приехали',T,t1,tc,d1,vpk};
+  },
+  /* Кинематика кабины по оси «вверх»: высота, скорость, ускорение, фаза. */
+  cabin(p,t){
+    if(p.mode==='break'){
+      const H=Math.max(0,p.H), tb=Math.max(0,p.tBreak);
+      if(t<tb) return {y:H,v:0,a:0,phase:'трос держит',freedom:false};
+      const τ=t-tb, y=H-p.g*τ*τ/2;
+      if(y<=0) return {y:0,v:0,a:0,phase:'удар о дно шахты',freedom:false,bottomOf:true};
+      return {y,v:-p.g*τ,a:-p.g,phase:'свободное падение',freedom:true};
+    }
+    const σ=p.dir==='down'?-1:1, y0=p.dir==='down'?p.H:0, pr=this.profileOf(p,t);
+    return {y:y0+σ*pr.s,v:σ*pr.v,a:σ*pr.acc,phase:pr.phase,T:pr.T};
+  },
+  weight(p,k){ return Math.max(0,p.m*(p.g+k.a)); },
+  init(p){ const s={t:0,event:null,__stop:null}; Object.assign(s,this.cabin(p,0)); return s; },
+  step(s,dt,p){
+    if(s.event) return;
+    const t=s.t+dt, k=this.cabin(p,t);
+    Object.assign(s,k); s.t=t;
+    if(p.mode==='trip'&&k.phase==='приехали'){
+      s.event={t,type:'arrive'};
+      if(p.stopEnd) s.__stop=`Лифт приехал: ${p.H} м за ${k.T.toFixed(2)} с`;
+    }
+    if(p.mode==='break'&&k.bottomOf){
+      const vImpact=Math.sqrt(2*p.g*p.H);
+      s.event={t,type:'hit'};
+      if(p.stopEnd) s.__stop=`Кабина упала с ${p.H} м: скорость удара ${vImpact.toFixed(1)} м/с (${(vImpact*3.6).toFixed(0)} км/ч)`;
+    }
+  },
+  readouts(s,p){
+    const P=this.weight(p,s);
+    return [['t',s.t,'с'],
+      ['фаза',s.phase,''],
+      ['высота кабины h',s.y,'м'],
+      ['скорость v (ось вверх)',s.v,'м/с'],
+      ['ускорение a (ось вверх)',s.a,'м/с²'],
+      ['сила тяжести mg',p.m*p.g,'Н'],
+      ['вес P = m(g + a)',P,'Н'],
+      ['показания весов',P/p.g,'кг'],
+      ['перегрузка P / mg',P/(p.m*p.g),'']];
+  },
+  graphs:[
+    {label:'h(t) — высота кабины',unit:'м',series:['h'],get:s=>[s.y,null]},
+    {label:'v(t) — скорость (наклон h(t))',unit:'м/с',slope_:0,series:['v'],get:s=>[s.v,null]},
+    {label:'a(t) — ускорение (наклон v(t))',unit:'м/с²',slope_:1,series:['a'],get:s=>[s.a,null]},
+    {label:'Вес P и сила тяжести mg',unit:'Н',series:['P','mg'],get(s,p){ return [SIMS.lift.weight(p,s),p.m*p.g]; }}
+  ],
+  presets:[
+    {name:'Скоростной лифт небоскрёба',values:{mode:'trip',dir:'up',H:240,a:1.2,vmax:10,m:70}},
+    {name:'Один этаж вниз: разогнаться не успевает',values:{mode:'trip',dir:'down',H:3,a:1,vmax:3,m:70}},
+    {name:'Резкий разгон вверх — перегрузка',values:{mode:'trip',dir:'up',H:30,a:5,vmax:6,m:70}},
+    {name:'Обрыв троса: невесомость',values:{mode:'break',H:30,tBreak:1,m:70}},
+    {name:'Лифт на Луне',values:{mode:'trip',dir:'up',H:30,a:1.5,vmax:3,g:1.6}}
+  ],
+  fit(p,vp){
+    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
+    /* Рисунок занимает правые две трети: левый верхний угол по умолчанию
+       отдан панели показаний, и шахта под ней была не видна. */
+    const spanX=15, spanY=10.4;
+    const scale=clamp(Math.min((W-24)/(spanX*PX_PER_M),(H-24)/(spanY*PX_PER_M)),0.002,30);
+    return {x:1.6,y:4.3,scale};
+  },
+  draw(ctx,s,v,p){
+    const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'),
+          ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line'), ok=v.c('--ok'), panel=v.c('--panel');
+    const P=this.weight(p,s), mg=p.m*p.g, Hs=Math.max(3,p.H);
+    /* ---- шахта целиком: 8 единиц схемы на весь путь ---- */
+    const sx0=6.2, sx1=7.8, sy0=0, sy1=8.2, k=(sy1-sy0)/Hs;
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.4);
+    ctx.strokeRect(sx0,sy0,sx1-sx0,sy1-sy0);
+    const stepRef=Math.max(3,Math.ceil(Hs/24/3)*3);           // не больше ~24 отметок
+    ctx.strokeStyle=line; ctx.lineWidth=v.lw(1);
+    for(let h=stepRef;h<Hs;h+=stepRef){ const y=sy0+h*k; ctx.beginPath(); ctx.moveTo(sx0,y); ctx.lineTo(sx0+0.3,y); ctx.moveTo(sx1-0.3,y); ctx.lineTo(sx1,y); ctx.stroke(); }
+    v.label(ctx,`${fmtKm(Hs)}`,sx0,sy1,0,-10,ink3);
+    v.label(ctx,'0 м',sx0,sy0,0,12,ink3);
+    v.label(ctx,'шахта',sx0,sy0,0,26,ink3);
+    const cy=sy0+clamp(s.y,0,Hs)*k, ch=0.55;
+    // трос (в обрыве — оборванный конец висит сверху)
+    ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(1.2);
+    ctx.beginPath(); const mx=(sx0+sx1)/2;
+    if(p.mode==='break'&&s.t>=p.tBreak){ ctx.moveTo(mx,sy1); ctx.lineTo(mx,sy1-0.5); }
+    else { ctx.moveTo(mx,sy1); ctx.lineTo(mx,cy+ch); }
+    ctx.stroke();
+    ctx.fillStyle=acc; ctx.fillRect(sx0+0.18,cy,sx1-sx0-0.36,ch);
+    v.label(ctx,`h = ${s.y.toFixed(1)} м`,sx0,cy+ch/2,-70,0,acc);
+
+    /* ---- кабина крупно ---- */
+    const bx0=-1.6, bx1=4.6, by0=0.4, by1=8.2;
+    // стены шахты за кабиной: отметки этажей проплывают мимо — видно движение
+    ctx.save(); ctx.beginPath(); ctx.rect(bx0-1.1,by0-0.4,bx1-bx0+2.2,by1-by0+0.8); ctx.clip();
+    const floorLevel=3, px_=(by1-by0)/6;                         // 6 м шахты на высоту кабины
+    const offsetBy=((s.y%floorLevel)+floorLevel)%floorLevel;
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.4);
+    for(let i=-2;i<5;i++){
+      const y=by0+(i*floorLevel-offsetBy)*px_;
+      ctx.beginPath(); ctx.moveTo(bx0-1.1,y); ctx.lineTo(bx0-0.25,y); ctx.moveTo(bx1+0.25,y); ctx.lineTo(bx1+1.1,y); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle=panel; ctx.fillRect(bx0,by0,bx1-bx0,by1-by0);
+    ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2.2); ctx.strokeRect(bx0,by0,bx1-bx0,by1-by0);
+    // пол и весы
+    const fy=by0+0.35;
+    ctx.fillStyle=line; ctx.fillRect(bx0,by0,bx1-bx0,0.35);
+    const wx0=-0.9, wx1=1.1, wy=fy, wh=0.32;
+    ctx.fillStyle=ink3; ctx.fillRect(wx0,wy,wx1-wx0,wh);
+    // табло весов
+    const tx=2.0, ty=by0+1.2, tw=2.3, th=1.05;
+    ctx.fillStyle=v.c('--well'); ctx.strokeStyle=line; ctx.lineWidth=v.lw(1.2);
+    ctx.fillRect(tx,ty,tw,th); ctx.strokeRect(tx,ty,tw,th);
+    const kg=P/p.g, relOf=P/mg;
+    const color_=relOf>1.02?dang:relOf<0.98?(relOf<0.02?meas:acc):ok;
+    v.label(ctx,`${kg.toFixed(1)} кг`,tx+0.15,ty+th*0.62,0,0,color_);
+    v.label(ctx,'весы',tx+0.15,ty+th,0,9,ink3);
+    ctx.strokeStyle=line; ctx.setLineDash([v.lw(2),v.lw(3)]); ctx.beginPath(); ctx.moveTo(wx1,wy+wh/2); ctx.lineTo(tx,ty+th/2); ctx.stroke(); ctx.setLineDash([]);
+    /* Груз — брусок на весах. Для второго закона это материальная точка:
+       обе силы, mg и N, приложены к центру масс и лежат на одной прямой,
+       поэтому их можно складывать как числа со знаком. В невесомости
+       брусок чуть отходит от весов: опора его больше не держит. */
+    const poppedUp=s.freedom?clamp((s.t-p.tBreak)*0.5,0,0.6):0;
+    const bsh=Math.min(2.6,1.7+0.4*Math.cbrt(p.m/70)), bv=bsh*0.8;
+    const px=(wx0+wx1)/2, bottomPart=wy+wh+poppedUp, cm=bottomPart+bv/2;
+    ctx.fillStyle=v.c('--panel-2'); ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(1.6);
+    ctx.fillRect(px-bsh/2,bottomPart,bsh,bv); ctx.strokeRect(px-bsh/2,bottomPart,bsh,bv);
+    v.label(ctx,`m = ${p.m} кг`,px-bsh/2,bottomPart+bv*0.7,-66,0,ink3);
+    // центр масс: точка, к которой приложены силы
+    ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(px,cm,v.lw(3.2),0,Math.PI*2); ctx.fill();
+    if(p.forces){
+      // длина mg — от центра масс до пола: стрелки не протыкают кабину
+      const L=Math.max(0.6,cm-(by0+0.05));
+      const cg=v.c('--f-grav')||dang, cn=v.c('--f-norm')||acc;     // общие цвета сил
+      v.arrow(ctx,px,cm,px,cm-L,cg);
+      v.label(ctx,`mg = ${mg.toFixed(0)} Н`,px,cm-L,10,6,cg);
+      if(P>1e-6){
+        const LN=L*P/mg;
+        v.arrow(ctx,px,cm,px,cm+LN,cn);
+        v.label(ctx,`N = ${P.toFixed(0)} Н`,px,cm+LN,10,-4,cn);
+      } else v.label(ctx,'N = 0 — невесомость',px,cm,12,-14,meas);
+    }
+    // ускорение кабины
+    if(p.accel&&Math.abs(s.a)>1e-6){
+      const La=clamp(Math.abs(s.a)*0.35,0.4,3.2)*Math.sign(s.a), ax=bx1-0.5, ay=by0+4.8;
+      v.arrow(ctx,ax,ay,ax,ay+La,meas);
+      v.label(ctx,`a = ${Math.abs(s.a).toFixed(1)} м/с² ${s.a>0?'вверх':'вниз'}`,ax,ay+La,-118,s.a>0?-10:12,meas);
+    }
+    v.label(ctx,s.phase+(s.v?` · v = ${Math.abs(s.v).toFixed(1)} м/с ${s.v>0?'вверх':'вниз'}`:''),bx0,by1,0,-12,ink2);
+    // что значит вес здесь и сейчас
+    let meaning;
+    if(relOf<0.02) meaning='невесомость: весы ничего не показывают, хотя сила тяжести та же';
+    else if(relOf>1.02) meaning=`перегрузка ×${relOf.toFixed(2)}: пол давит сильнее, чем тянет Земля`;
+    else if(relOf<0.98) meaning=`легче на ${((1-relOf)*100).toFixed(0)} %: ускорение кабины направлено вниз`;
+    else meaning='вес равен силе тяжести: кабина стоит или едет равномерно';
+    v.label(ctx,meaning,bx0,by0,0,22,color_);
+  }
+},
+
+/* ============ МОМЕНТ ИМПУЛЬСА: ГИРОСКОП И ПРЕЦЕССИЯ ============
+   Орир, т.1. Момент силы тяжести перпендикулярен моменту импульса, поэтому
+   он не меняет |L|, а поворачивает его: dL/dt = M. Отсюда угловая скорость
+   прецессии
+       Ω = M / (L·sinθ) = m·g·d / (I·ω),
+   то есть чем быстрее раскручен волчок, тем МЕДЛЕННЕЕ он прецессирует.
+   Условие «быстрого волчка» (гироскопическое приближение): L ≫ I·Ω.       */
+
+});
+/* Короткая подпись высоты: метры до километра, дальше — километры. */
+function fmtKm(m){
+  if(Math.abs(m)>=1000) return (m/1000).toFixed(m>=10000?0:1)+' км';
+  return Math.round(m)+' м';
+}

@@ -1,0 +1,5 @@
+12.0.0 — the code rewrite is finished.
+• All names in the code are English; old saves (journal, themes, schedule, notes) still open.
+• Topics are split by section, mechanics scenes into four files, scene drawing helpers live in one place.
+• Hundreds of dead style declarations removed.
+• Fixed: the calculator understands tonnes again; the day/night theme schedule stores hours as numbers.

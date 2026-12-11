@@ -1,14 +1,11 @@
-/* ===================== РИСОВАНИЕ ВЕЩЕЙ (9.4.0, строгий вид — 9.5.0) =====================
-   Общие приёмы для сцен с предметами: сосуды, жидкость, струи, цилиндр с
-   поршнем, нагреватель и холодильник, приборы.
+/* ===================== НАБОР РИСОВАНИЯ СЦЕН (ART) =====================
+   Всё, чем сцены рисуют общие вещи: сосуды, жидкость, струи, цилиндр с
+   поршнем, нагреватель и холодильник, приборы; панели с заголовком, абзацы
+   с переносом, пунктир, дуги углов, цвет света по длине волны, растровые
+   поля и случайность с зерном. Подписи, стрелки и текст — VIEW (app/canvas.js).
 
-   тот же набор, но в языке остального пособия — плоские заливки
-   цветами темы, тонкие линии, штриховка опор, ни одного градиента, блика
-   или «настоящего» пламени. В 9.4 сосуды рисовались стеклом с бликами, а
-   под цилиндром горела горелка: выглядело как учебная анимация двадцатилетней
-   давности и спорило с чертёжной строгостью прочих сцен. Теперь предмет
-   узнаётся по форме, а не по фактуре: стенка — линия, жидкость — заливка
-   одного тона с линией зеркала, нагреватель — красная плита со стрелками Q.
+   Стиль: плоские заливки цветами темы, тонкие линии, штриховка опор; без
+   градиентов, бликов и «настоящего» пламени. Предмет узнаётся по форме.
 
    Все функции работают в мировых координатах сцены (y вверх). Цвета берутся
    из токенов темы (--accent, --second, --danger, --ink-2, --ink-3, --line),
@@ -187,6 +184,82 @@ globalThis.ART={
     const s=Math.sign(y1-y0)||1, h=counted*1.6;
     for(const [y,d] of [[y0,s],[y1,-s]]){ ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-counted*0.7,y+d*h); ctx.lineTo(x+counted*0.7,y+d*h); ctx.closePath(); ctx.fill(); }
     ctx.restore();
+  },
+
+  /* ---------- общие приёмы сцен: случайность с зерном, панели, абзацы, цвет света ---------- */
+  /* генератор с зерном в состоянии сцены: картина повторяется от запуска к запуску */
+  rnd(s){ let t=(s.seed=(s.seed+0x6D2B79F5)|0); t=Math.imul(t^(t>>>15),t|1);
+    t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; },
+  gaussOf(s){ const u=Math.max(1e-12,this.rnd(s)), w=this.rnd(s); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*w); },
+  /* фотон с центром в (x0,y0) — обёртка над VIEW.photon */
+  packet(ctx,v,x0,y0,dir,lam,amp,sig,phase,color,lw){
+    /* центр (x0,y0), длина 5σ: рисует общий фотон VIEW.photon */
+    const L=5*sig; v.photon(ctx,x0+Math.cos(dir)*L/2,y0+Math.sin(dir)*L/2,dir,{len:L,lam,amp,phase,color,lw});
+  },
+  /* рамка-панель с заголовком: скруглённый прямоугольник (arcTo — roundRect есть не везде) */
+  panel(ctx,v,x,y,w,h,title){
+    const r=Math.min(0.18,w/4,h/4);
+    ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+    ctx.fillStyle=v.c('--panel')||'#fff'; ctx.globalAlpha=.55; ctx.fill(); ctx.globalAlpha=1;
+    ctx.strokeStyle=v.c('--line')||'#ccc'; ctx.lineWidth=v.lw(1); ctx.stroke();
+    if(title) v.text(ctx,title,x+0.18,y+h-0.28,v.c('--ink-3'),11,'left',true);
+  },
+  dashed(ctx,v,x0,y0,x1,y1,color,alpha){
+    ctx.save(); ctx.strokeStyle=color; ctx.globalAlpha=alpha==null?.45:alpha; ctx.lineWidth=v.lw(1.1);
+    ctx.setLineDash([v.lw(4),v.lw(4)]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.restore();
+  },
+  /* дуга угла полилинией: у ctx.arc направление зеркалится из-за оси y сцены */
+  arcOf(ctx,v,cx,cy,a0,a1,r,color){
+    ctx.strokeStyle=color; ctx.lineWidth=v.lw(1.3); ctx.beginPath();
+    for(let i=0;i<=30;i++){ const a=a0+(a1-a0)*i/30, x=cx+r*Math.cos(a), y=cy+r*Math.sin(a); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.stroke();
+  },
+  /* цвет по длине волны (нм): видимая часть — радугой, за её краями — условные цвета */
+  colorLambda(l){
+    if(l<380) return '#7c5cc4'; if(l>750) return '#b3413a';
+    let r=0,g=0,b=0;
+    if(l<440){ r=(440-l)/60; b=1; } else if(l<490){ g=(l-440)/50; b=1; } else if(l<510){ g=1; b=(510-l)/20; }
+    else if(l<580){ r=(l-510)/70; g=1; } else if(l<645){ r=1; g=(645-l)/65; } else r=1;
+    const f=l<420?0.35+0.65*(l-380)/40:(l>700?0.35+0.65*(750-l)/50:1);
+    const c=x=>Math.round(255*Math.pow(clamp(x*f,0,1),0.8));
+    return `rgb(${c(r)},${c(g)},${c(b)})`;
+  },
+  /* абзац с переносом по ширине w (в единицах сцены): длинная строка сама
+     ломается по словам, а не вылезает за панель в узком окне.
+     Возвращает y под последней строкой. */
+  paragraph(ctx,v,text,x,y,w,color,px,align,bold){
+    px=px||10; const k=v.textK||1, step_=px*k*1.35/ppm(), widthOf=w*ppm();
+    ctx.save(); ctx.font=(bold?'600 ':'')+sceneFont(px*k);
+    const linesOf=[]; let cur='';
+    for(const word of String(text).split(' ')){
+      const t=cur?cur+' '+word:word;
+      if(cur && ctx.measureText(noVectors(t)).width>widthOf){ linesOf.push(cur); cur=word; } else cur=t;
+    }
+    if(cur) linesOf.push(cur); ctx.restore();
+    const ax=align==='center'?x+w/2:(align==='right'?x+w:x);
+    linesOf.forEach((l,i)=>v.text(ctx,l,ax,y-i*step_,color,px,align||'left',bold));
+    return y-linesOf.length*step_;
+  },
+  /* растровое поле в прямоугольнике сцены (x0, y0, w, h): f(x, y) → [r, g, b, a],
+     a в 0…1. Считается в маленьком холсте и растягивается со сглаживанием —
+     так интерференционная картина рисуется за один drawImage, а не тысячами
+     прямоугольников. */
+  fieldOf(ctx,x0,y0,w,h,W,H,f){
+    const c=this._floor||(this._floor=document.createElement('canvas'));
+    if(c.width!==W||c.height!==H){ c.width=W; c.height=H; this._img=null; }
+    const g=c.getContext('2d'), img=this._img||(this._img=g.createImageData(W,H)), d=img.data;
+    for(let j=0;j<H;j++){ const y=y0+(j+0.5)/H*h;
+      for(let i=0;i<W;i++){ const x=x0+(i+0.5)/W*w, q=f(x,y), o=(j*W+i)*4;
+        d[o]=q[0]; d[o+1]=q[1]; d[o+2]=q[2]; d[o+3]=Math.round(255*clamp(q[3],0,1)); } }
+    g.putImageData(img,0,0);
+    ctx.save(); ctx.imageSmoothingEnabled=true; ctx.drawImage(c,x0,y0,w,h); ctx.restore();   // строки идут снизу вверх: ось y сцены смотрит вверх
+  },
+  rgbλ(l){ const m=/rgb\((\d+),(\d+),(\d+)\)/.exec(this.colorLambda(l)); return m?[+m[1],+m[2],+m[3]]:[120,90,200]; },
+  point(ctx,v,x,y,rpx,color){ ctx.fillStyle=color; ctx.beginPath(); ctx.arc(x,y,v.lw(rpx),0,7); ctx.fill(); },
+  fitBox(vp,w,h,cx,cy){
+    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
+    return {x:cx||0,y:cy||0,scale:clamp(Math.min((W-16)/(w*PX_PER_M),(H-16)/(h*PX_PER_M)),0.002,30)};
   }
 };
 

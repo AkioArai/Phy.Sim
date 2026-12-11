@@ -21,7 +21,7 @@
      файлом (file://) браузер их просто не запросит — на однофайловую сборку,
      .apk и .exe это никак не влияет. -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="physim-build" content="11.1.0">
+<meta name="physim-build" content="12.0.0">
 <script>
   /* СТОРОЖ ЗАГРУЗКИ. Написан на ES5 нарочно: он обязан дожить до конца на
      любом движке, иначе на старом планшете некому объяснить, что случилось.
@@ -4551,17 +4551,14 @@ function migrateKeys(v){
 }
 
 ;
-/* ===================== РИСОВАНИЕ ВЕЩЕЙ (9.4.0, строгий вид — 9.5.0) =====================
-   Общие приёмы для сцен с предметами: сосуды, жидкость, струи, цилиндр с
-   поршнем, нагреватель и холодильник, приборы.
+/* ===================== НАБОР РИСОВАНИЯ СЦЕН (ART) =====================
+   Всё, чем сцены рисуют общие вещи: сосуды, жидкость, струи, цилиндр с
+   поршнем, нагреватель и холодильник, приборы; панели с заголовком, абзацы
+   с переносом, пунктир, дуги углов, цвет света по длине волны, растровые
+   поля и случайность с зерном. Подписи, стрелки и текст — VIEW (app/canvas.js).
 
-   тот же набор, но в языке остального пособия — плоские заливки
-   цветами темы, тонкие линии, штриховка опор, ни одного градиента, блика
-   или «настоящего» пламени. В 9.4 сосуды рисовались стеклом с бликами, а
-   под цилиндром горела горелка: выглядело как учебная анимация двадцатилетней
-   давности и спорило с чертёжной строгостью прочих сцен. Теперь предмет
-   узнаётся по форме, а не по фактуре: стенка — линия, жидкость — заливка
-   одного тона с линией зеркала, нагреватель — красная плита со стрелками Q.
+   Стиль: плоские заливки цветами темы, тонкие линии, штриховка опор; без
+   градиентов, бликов и «настоящего» пламени. Предмет узнаётся по форме.
 
    Все функции работают в мировых координатах сцены (y вверх). Цвета берутся
    из токенов темы (--accent, --second, --danger, --ink-2, --ink-3, --line),
@@ -4740,6 +4737,82 @@ globalThis.ART={
     const s=Math.sign(y1-y0)||1, h=counted*1.6;
     for(const [y,d] of [[y0,s],[y1,-s]]){ ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-counted*0.7,y+d*h); ctx.lineTo(x+counted*0.7,y+d*h); ctx.closePath(); ctx.fill(); }
     ctx.restore();
+  },
+
+  /* ---------- общие приёмы сцен: случайность с зерном, панели, абзацы, цвет света ---------- */
+  /* генератор с зерном в состоянии сцены: картина повторяется от запуска к запуску */
+  rnd(s){ let t=(s.seed=(s.seed+0x6D2B79F5)|0); t=Math.imul(t^(t>>>15),t|1);
+    t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; },
+  gaussOf(s){ const u=Math.max(1e-12,this.rnd(s)), w=this.rnd(s); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*w); },
+  /* фотон с центром в (x0,y0) — обёртка над VIEW.photon */
+  packet(ctx,v,x0,y0,dir,lam,amp,sig,phase,color,lw){
+    /* центр (x0,y0), длина 5σ: рисует общий фотон VIEW.photon */
+    const L=5*sig; v.photon(ctx,x0+Math.cos(dir)*L/2,y0+Math.sin(dir)*L/2,dir,{len:L,lam,amp,phase,color,lw});
+  },
+  /* рамка-панель с заголовком: скруглённый прямоугольник (arcTo — roundRect есть не везде) */
+  panel(ctx,v,x,y,w,h,title){
+    const r=Math.min(0.18,w/4,h/4);
+    ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+    ctx.fillStyle=v.c('--panel')||'#fff'; ctx.globalAlpha=.55; ctx.fill(); ctx.globalAlpha=1;
+    ctx.strokeStyle=v.c('--line')||'#ccc'; ctx.lineWidth=v.lw(1); ctx.stroke();
+    if(title) v.text(ctx,title,x+0.18,y+h-0.28,v.c('--ink-3'),11,'left',true);
+  },
+  dashed(ctx,v,x0,y0,x1,y1,color,alpha){
+    ctx.save(); ctx.strokeStyle=color; ctx.globalAlpha=alpha==null?.45:alpha; ctx.lineWidth=v.lw(1.1);
+    ctx.setLineDash([v.lw(4),v.lw(4)]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.restore();
+  },
+  /* дуга угла полилинией: у ctx.arc направление зеркалится из-за оси y сцены */
+  arcOf(ctx,v,cx,cy,a0,a1,r,color){
+    ctx.strokeStyle=color; ctx.lineWidth=v.lw(1.3); ctx.beginPath();
+    for(let i=0;i<=30;i++){ const a=a0+(a1-a0)*i/30, x=cx+r*Math.cos(a), y=cy+r*Math.sin(a); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.stroke();
+  },
+  /* цвет по длине волны (нм): видимая часть — радугой, за её краями — условные цвета */
+  colorLambda(l){
+    if(l<380) return '#7c5cc4'; if(l>750) return '#b3413a';
+    let r=0,g=0,b=0;
+    if(l<440){ r=(440-l)/60; b=1; } else if(l<490){ g=(l-440)/50; b=1; } else if(l<510){ g=1; b=(510-l)/20; }
+    else if(l<580){ r=(l-510)/70; g=1; } else if(l<645){ r=1; g=(645-l)/65; } else r=1;
+    const f=l<420?0.35+0.65*(l-380)/40:(l>700?0.35+0.65*(750-l)/50:1);
+    const c=x=>Math.round(255*Math.pow(clamp(x*f,0,1),0.8));
+    return `rgb(${c(r)},${c(g)},${c(b)})`;
+  },
+  /* абзац с переносом по ширине w (в единицах сцены): длинная строка сама
+     ломается по словам, а не вылезает за панель в узком окне.
+     Возвращает y под последней строкой. */
+  paragraph(ctx,v,text,x,y,w,color,px,align,bold){
+    px=px||10; const k=v.textK||1, step_=px*k*1.35/ppm(), widthOf=w*ppm();
+    ctx.save(); ctx.font=(bold?'600 ':'')+sceneFont(px*k);
+    const linesOf=[]; let cur='';
+    for(const word of String(text).split(' ')){
+      const t=cur?cur+' '+word:word;
+      if(cur && ctx.measureText(noVectors(t)).width>widthOf){ linesOf.push(cur); cur=word; } else cur=t;
+    }
+    if(cur) linesOf.push(cur); ctx.restore();
+    const ax=align==='center'?x+w/2:(align==='right'?x+w:x);
+    linesOf.forEach((l,i)=>v.text(ctx,l,ax,y-i*step_,color,px,align||'left',bold));
+    return y-linesOf.length*step_;
+  },
+  /* растровое поле в прямоугольнике сцены (x0, y0, w, h): f(x, y) → [r, g, b, a],
+     a в 0…1. Считается в маленьком холсте и растягивается со сглаживанием —
+     так интерференционная картина рисуется за один drawImage, а не тысячами
+     прямоугольников. */
+  fieldOf(ctx,x0,y0,w,h,W,H,f){
+    const c=this._floor||(this._floor=document.createElement('canvas'));
+    if(c.width!==W||c.height!==H){ c.width=W; c.height=H; this._img=null; }
+    const g=c.getContext('2d'), img=this._img||(this._img=g.createImageData(W,H)), d=img.data;
+    for(let j=0;j<H;j++){ const y=y0+(j+0.5)/H*h;
+      for(let i=0;i<W;i++){ const x=x0+(i+0.5)/W*w, q=f(x,y), o=(j*W+i)*4;
+        d[o]=q[0]; d[o+1]=q[1]; d[o+2]=q[2]; d[o+3]=Math.round(255*clamp(q[3],0,1)); } }
+    g.putImageData(img,0,0);
+    ctx.save(); ctx.imageSmoothingEnabled=true; ctx.drawImage(c,x0,y0,w,h); ctx.restore();   // строки идут снизу вверх: ось y сцены смотрит вверх
+  },
+  rgbλ(l){ const m=/rgb\((\d+),(\d+),(\d+)\)/.exec(this.colorLambda(l)); return m?[+m[1],+m[2],+m[3]]:[120,90,200]; },
+  point(ctx,v,x,y,rpx,color){ ctx.fillStyle=color; ctx.beginPath(); ctx.arc(x,y,v.lw(rpx),0,7); ctx.fill(); },
+  fitBox(vp,w,h,cx,cy){
+    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
+    return {x:cx||0,y:cy||0,scale:clamp(Math.min((W-16)/(w*PX_PER_M),(H-16)/(h*PX_PER_M)),0.002,30)};
   }
 };
 
@@ -4810,6 +4883,7 @@ globalThis.PARAM_HANDLES=function(opts){
 
 ;
 'use strict';
+/* Сцены механики: кинематика: одномерное и двумерное движение. */
 /* ====================== СИМУЛЯЦИЯ: ОДНОМЕРНОЕ ДВИЖЕНИЕ ================== */
 /* ТЕЛО ОДНОМЕРНОГО ДВИЖЕНИЯ. Закон движения — один из трёх:
      'a'      — равноускоренное: x = x₀ + v₀τ + aτ²/2;
@@ -6108,8 +6182,12 @@ circular:{
     else v.label(ctx,`aτ = ${K.at.toFixed(2)} м/с²   aₙ = ${K.ac.toFixed(2)} м/с²`,-p.R,-p.R*1.22,0,0,v.c('--ink-3'));
   }
 }
-,
+});
 
+;
+'use strict';
+/* Сцены механики: динамика: второй закон, наклонная плоскость, петля, конический маятник, орбиты. */
+Object.assign(SIMS,{
 /* ================== ДИНАМИКА: ВТОРОЙ ЗАКОН, ТРЕНИЕ, УДАРЫ И ИМПУЛЬС ========= */
 newton2:{
   title:'Второй закон, трение и удары',
@@ -7081,8 +7159,12 @@ orbit:{
     ctx.fillStyle=v.c('--measure'); ctx.beginPath(); ctx.arc(px,py,v.lw(6),0,7); ctx.fill();
   }
 }
-,
+});
 
+;
+'use strict';
+/* Сцены механики: работа и энергия, импульс, вращение блока, статика. */
+Object.assign(SIMS,{
 /* ================== РАБОТА И ЭНЕРГИЯ ================= */
 energy:{
   title:'Работа и энергия: превращения',
@@ -8575,8 +8657,12 @@ statics:{
     }
   }
 }
+});
 
-,
+;
+'use strict';
+/* Сцены механики: скатывание, Архимед, ракета, лифт, гироскоп. */
+Object.assign(SIMS,{
 /* ============ ВРАЩЕНИЕ: СКАТЫВАНИЕ ТЕЛ И МОМЕНТ ИНЕРЦИИ ============
    Орир, т.1: тело катится без проскальзывания по наклонной плоскости.
    Из mg·sinα − Fтр = m·a и Fтр·R = I·ε, при a = ε·R получаем
@@ -10498,8 +10584,8 @@ micro:{
     // ---- вывод главы: одна строка, ради которой всё и затевалось
     const tr=this.tReturn(p), yr=tr/3.156e7;
     const when = yr>1e6 ? `${numberOnScene(yr)} лет` : (tr>90? `${(tr/60).toFixed(1)} мин` : `${tr.toFixed(1)} с`);
-    const y=QS.paragraph(ctx,v,`вероятность «все слева» = 2^−${N}; среднее время возврата ≈ ${when}`,-0.4,(p.bars?-st*5.8-2.6:-st*2.5),Lx+0.8,ink3,10,'center');
-    QS.paragraph(ctx,v, N<=12 ? 'микросистема: возвраты случаются — необратимости нет'
+    const y=ART.paragraph(ctx,v,`вероятность «все слева» = 2^−${N}; среднее время возврата ≈ ${when}`,-0.4,(p.bars?-st*5.8-2.6:-st*2.5),Lx+0.8,ink3,10,'center');
+    ART.paragraph(ctx,v, N<=12 ? 'микросистема: возвраты случаются — необратимости нет'
                        : 'макросистема: возврат не запрещён, но не наступит никогда — это и есть II начало',-0.4,y,Lx+0.8,N<=12?ok:meas,10,'center',true);
   }
 }
@@ -10999,12 +11085,12 @@ calorimetry:{
       ctx.fillStyle=dang; ctx.globalAlpha=.55;
       ctx.fillRect(x0,by,cx-x0,bh); ctx.globalAlpha=1;
       const k=1/ppm();
-      bottomPart=QS.paragraph(ctx,v,`подведено Q = ${(s.Q/1000).toFixed(1)} из ${(Qt/1000).toFixed(1)} кДж; ширина участка — сколько теплоты он «съедает»`,x0,by-11*k,x1-x0,ink3,9.5);
+      bottomPart=ART.paragraph(ctx,v,`подведено Q = ${(s.Q/1000).toFixed(1)} из ${(Qt/1000).toFixed(1)} кДж; ширина участка — сколько теплоты он «съедает»`,x0,by-11*k,x1-x0,ink3,9.5);
     }
     // вывод — строками в пикселях под полосой: при любом масштабе не наезжают
     { const k=1/ppm(), yb=bottomPart-6*k;
       v.text(ctx,`${S.name}, ${p.m} кг: сейчас — ${cur.kind}`,x0,yb,acc,10,'left',true);
-      QS.paragraph(ctx,v,'на полке вся теплота идёт на разрыв связей, а не на нагрев — термометр стоит',x0,yb-15*k,x1-x0,ink3,10); }
+      ART.paragraph(ctx,v,'на полке вся теплота идёт на разрыв связей, а не на нагрев — термометр стоит',x0,yb-15*k,x1-x0,ink3,10); }
   }
 }
 ,
@@ -16051,12 +16137,12 @@ refraction:{
     v.text(ctx,`${nm[p.mat1]}, n₁ = ${n1.toFixed(3)}`,-4.85,3.72,ink3,10,'left',true);
     v.text(ctx,`${nm[p.mat2]}, n₂ = ${n2.toFixed(3)}`,-4.85,-3.72,ink3,10,'left',true);
     if(p.norm){
-      QS.dashed(ctx,v,0,-3.9,0,3.9,ink3,.6);
+      ART.dashed(ctx,v,0,-3.9,0,3.9,ink3,.6);
       v.text(ctx,'нормаль',0.1,3.75,ink3,9.5,'left');
     }
     // волновые фронты: цвет — цвет самой волны; в плотной среде они теснее (λ/n)
     if(p.fronts){
-      const col=QS.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.3;
+      const col=ART.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.3;
       const front=(dx,dy,d)=>{ const x=dx*d, y=dy*d; ctx.beginPath(); ctx.moveTo(x-dy*hw,y+dx*hw); ctx.lineTo(x+dy*hw,y-dx*hw); ctx.stroke(); };
       ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.8); ctx.globalAlpha=.6;
       for(let d=Λ/n1*(1-u)+1e-6; d<L; d+=Λ/n1) front(-S1,C1,d);                 // к точке падения
@@ -16089,7 +16175,7 @@ refraction:{
       if(t2!==null){ const r2=t2*Math.PI/180; arc(0,-1,Math.sin(r2),-Math.cos(r2),1.0,acc,`θ₂ = ${t2.toFixed(1)}°`); }
       if(cr!==null){
         const cx2=-L*Math.sin(cr*Math.PI/180), cy2=L*Math.cos(cr*Math.PI/180);
-        QS.dashed(ctx,v,0,0,cx2,cy2,dang,.45);
+        ART.dashed(ctx,v,0,0,cx2,cy2,dang,.45);
         v.label(ctx,`предельный ${cr.toFixed(1)}°`,cx2,cy2,-30,-6,dang);
       }
     }
@@ -16289,7 +16375,7 @@ interf2:{
   fit(p,vp){ return fitWithCaption(vp,11.4,7.2,1.1,0,this.explanations(p)); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const S1={x:-3.4,y:0.55}, S2={x:-3.4,y:-0.55}, SCR=4.2, linesOf=this.explanations(p), RGB=QS.rgbλ(p.lam), col=`rgb(${RGB})`;
+    const S1={x:-3.4,y:0.55}, S2={x:-3.4,y:-0.55}, SCR=4.2, linesOf=this.explanations(p), RGB=ART.rgbλ(p.lam), col=`rgb(${RGB})`;
     v.takeBottom(linesOf);
     /* Волновое поле двух источников: мгновенная сумма двух круговых
        волн. Где гребень встречает гребень — ярко, где гребень впадину —
@@ -16298,7 +16384,7 @@ interf2:{
        фазы пляшут независимо, и узловые линии не стоят на месте. */
     if(p.field){
       const λs=0.55*p.lam/550, k=2*Math.PI/λs, w=s.ph*2.2, w2=p.coh?w:w*1.37+Math.sin(s.ph*3.1)*4;
-      QS.fieldOf(ctx,S1.x,-3,SCR-S1.x,6,150,118,(x,y)=>{
+      ART.fieldOf(ctx,S1.x,-3,SCR-S1.x,6,150,118,(x,y)=>{
         const r1=Math.hypot(x-S1.x,y-S1.y), r2=Math.hypot(x-S2.x,y-S2.y);
         const e=Math.cos(k*r1-w)+Math.cos(k*r2-w2), I=e*e/4;
         return [RGB[0],RGB[1],RGB[2],0.72*I];
@@ -16443,7 +16529,7 @@ grating:{
   fit(p,vp){ return fitWithCaption(vp,12.4,7.4,0.1,0.1,this.explanations(p)); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const X0=-5.6, XS=-2.6, XSCR=4.2, HH=3.2, linesOf=this.explanations(p), RGB=QS.rgbλ(p.lam), col=`rgb(${RGB})`;
+    const X0=-5.6, XS=-2.6, XSCR=4.2, HH=3.2, linesOf=this.explanations(p), RGB=ART.rgbλ(p.lam), col=`rgb(${RGB})`;
     v.takeBottom(linesOf);
     // источники вторичных волн: щели решётки или точки внутри одной щели
     let src=[];
@@ -16453,10 +16539,10 @@ grating:{
     // волновое поле за преградой (схема: λ увеличена) и плоская волна перед ней
     if(p.scheme){
       const λs=0.5*p.lam/550, k=2*Math.PI/λs, w=s.ph*4.4, n=src.length;
-      QS.fieldOf(ctx,XS,-HH,XSCR-XS,2*HH,140,130,(x,y)=>{
+      ART.fieldOf(ctx,XS,-HH,XSCR-XS,2*HH,140,130,(x,y)=>{
         let re=0, im=0; for(const ys of src){ const r=Math.hypot(x-XS,y-ys), f=k*r-w; re+=Math.cos(f); im+=Math.sin(f); }
         const e=re/n; return [RGB[0],RGB[1],RGB[2],0.8*e*e]; });
-      QS.fieldOf(ctx,X0,-HH,XS-X0,2*HH,40,8,(x,y)=>{ const e=Math.cos(2*Math.PI/λs*(x-XS)-w); return [RGB[0],RGB[1],RGB[2],0.7*e*e]; });
+      ART.fieldOf(ctx,X0,-HH,XS-X0,2*HH,40,8,(x,y)=>{ const e=Math.cos(2*Math.PI/λs*(x-XS)-w); return [RGB[0],RGB[1],RGB[2],0.7*e*e]; });
       v.arrow(ctx,X0+0.2,HH+0.25,X0+1.2,HH+0.25,dang);
       v.text(ctx,'плоская волна',X0+1.35,HH+0.25,dang,10,'left');
     }
@@ -16492,7 +16578,7 @@ grating:{
       let lastItem=-1e9;
       for(const q of qs.slice().sort((a,b)=>yOf(a.th)-yOf(b.th))){
         const y=yOf(q.th); if(Math.abs(y)>HH) continue;
-        if(p.mode==='grating'){ QS.dashed(ctx,v,XS,0,XSCR,y,sec,.45); }
+        if(p.mode==='grating'){ ART.dashed(ctx,v,XS,0,XSCR,y,sec,.45); }
         ctx.fillStyle=p.mode==='grating'?sec:ink3; ctx.beginPath(); ctx.arc(XSCR,y,v.lw(2.6),0,7); ctx.fill();
         if((y-lastItem)*px>13 && Math.abs(q.m)<=6){ v.text(ctx,p.mode==='grating'?`m=${q.m}`:`мин ${q.m}`,XSCR-0.15,y,p.mode==='grating'?sec:ink3,9.5,'right'); lastItem=y; }
       }
@@ -17886,83 +17972,6 @@ slits1:{
 
    Показания и имена параметров прежние — на них опираются задачи и проверки.
    ============================================================================= */
-const QS={
-  /* генератор с зерном в состоянии сцены: картина повторяется от запуска к запуску */
-  rnd(s){ let t=(s.seed=(s.seed+0x6D2B79F5)|0); t=Math.imul(t^(t>>>15),t|1);
-    t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; },
-  gaussOf(s){ const u=Math.max(1e-12,this.rnd(s)), w=this.rnd(s); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*w); },
-  /* фотон с центром в (x0,y0) — обёртка над VIEW.photon */
-  packet(ctx,v,x0,y0,dir,lam,amp,sig,phase,color,lw){
-    /* центр (x0,y0), длина 5σ: рисует общий фотон VIEW.photon */
-    const L=5*sig; v.photon(ctx,x0+Math.cos(dir)*L/2,y0+Math.sin(dir)*L/2,dir,{len:L,lam,amp,phase,color,lw});
-  },
-  /* рамка-панель с заголовком: скруглённый прямоугольник (arcTo — roundRect есть не везде) */
-  frame_(ctx,v,x,y,w,h,title){
-    const r=Math.min(0.18,w/4,h/4);
-    ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
-    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
-    ctx.fillStyle=v.c('--panel')||'#fff'; ctx.globalAlpha=.55; ctx.fill(); ctx.globalAlpha=1;
-    ctx.strokeStyle=v.c('--line')||'#ccc'; ctx.lineWidth=v.lw(1); ctx.stroke();
-    if(title) v.text(ctx,title,x+0.18,y+h-0.28,v.c('--ink-3'),11,'left',true);
-  },
-  dashed(ctx,v,x0,y0,x1,y1,color,alpha){
-    ctx.save(); ctx.strokeStyle=color; ctx.globalAlpha=alpha==null?.45:alpha; ctx.lineWidth=v.lw(1.1);
-    ctx.setLineDash([v.lw(4),v.lw(4)]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.restore();
-  },
-  /* дуга угла полилинией: у ctx.arc направление зеркалится из-за оси y сцены */
-  arcOf(ctx,v,cx,cy,a0,a1,r,color){
-    ctx.strokeStyle=color; ctx.lineWidth=v.lw(1.3); ctx.beginPath();
-    for(let i=0;i<=30;i++){ const a=a0+(a1-a0)*i/30, x=cx+r*Math.cos(a), y=cy+r*Math.sin(a); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-    ctx.stroke();
-  },
-  /* цвет по длине волны (нм): видимая часть — радугой, за её краями — условные цвета */
-  colorLambda(l){
-    if(l<380) return '#7c5cc4'; if(l>750) return '#b3413a';
-    let r=0,g=0,b=0;
-    if(l<440){ r=(440-l)/60; b=1; } else if(l<490){ g=(l-440)/50; b=1; } else if(l<510){ g=1; b=(510-l)/20; }
-    else if(l<580){ r=(l-510)/70; g=1; } else if(l<645){ r=1; g=(645-l)/65; } else r=1;
-    const f=l<420?0.35+0.65*(l-380)/40:(l>700?0.35+0.65*(750-l)/50:1);
-    const c=x=>Math.round(255*Math.pow(clamp(x*f,0,1),0.8));
-    return `rgb(${c(r)},${c(g)},${c(b)})`;
-  },
-  /* абзац с переносом по ширине w (в единицах сцены): длинная строка сама
-     ломается по словам, а не вылезает за панель в узком окне.
-     Возвращает y под последней строкой. */
-  paragraph(ctx,v,text,x,y,w,color,px,align,bold){
-    px=px||10; const k=v.textK||1, step_=px*k*1.35/ppm(), widthOf=w*ppm();
-    ctx.save(); ctx.font=(bold?'600 ':'')+sceneFont(px*k);
-    const linesOf=[]; let cur='';
-    for(const word of String(text).split(' ')){
-      const t=cur?cur+' '+word:word;
-      if(cur && ctx.measureText(noVectors(t)).width>widthOf){ linesOf.push(cur); cur=word; } else cur=t;
-    }
-    if(cur) linesOf.push(cur); ctx.restore();
-    const ax=align==='center'?x+w/2:(align==='right'?x+w:x);
-    linesOf.forEach((l,i)=>v.text(ctx,l,ax,y-i*step_,color,px,align||'left',bold));
-    return y-linesOf.length*step_;
-  },
-  /* растровое поле в прямоугольнике сцены (x0, y0, w, h): f(x, y) → [r, g, b, a],
-     a в 0…1. Считается в маленьком холсте и растягивается со сглаживанием —
-     так интерференционная картина рисуется за один drawImage, а не тысячами
-     прямоугольников. */
-  fieldOf(ctx,x0,y0,w,h,W,H,f){
-    const c=this._floor||(this._floor=document.createElement('canvas'));
-    if(c.width!==W||c.height!==H){ c.width=W; c.height=H; this._img=null; }
-    const g=c.getContext('2d'), img=this._img||(this._img=g.createImageData(W,H)), d=img.data;
-    for(let j=0;j<H;j++){ const y=y0+(j+0.5)/H*h;
-      for(let i=0;i<W;i++){ const x=x0+(i+0.5)/W*w, q=f(x,y), o=(j*W+i)*4;
-        d[o]=q[0]; d[o+1]=q[1]; d[o+2]=q[2]; d[o+3]=Math.round(255*clamp(q[3],0,1)); } }
-    g.putImageData(img,0,0);
-    ctx.save(); ctx.imageSmoothingEnabled=true; ctx.drawImage(c,x0,y0,w,h); ctx.restore();   // строки идут снизу вверх: ось y сцены смотрит вверх
-  },
-  rgbλ(l){ const m=/rgb\((\d+),(\d+),(\d+)\)/.exec(this.colorLambda(l)); return m?[+m[1],+m[2],+m[3]]:[120,90,200]; },
-  point(ctx,v,x,y,rpx,color){ ctx.fillStyle=color; ctx.beginPath(); ctx.arc(x,y,v.lw(rpx),0,7); ctx.fill(); },
-  fitBox(vp,w,h,cx,cy){
-    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    return {x:cx||0,y:cy||0,scale:clamp(Math.min((W-16)/(w*PX_PER_M),(H-16)/(h*PX_PER_M)),0.002,30)};
-  }
-};
-
 Object.assign(SIMS,{
 
 /* ================= ГЛ.24: ЭФФЕКТ КОМПТОНА ================= */
@@ -18028,7 +18037,7 @@ compton:{
     {name:'Жёсткий рентген — электрону достаётся много',values:{lam:3,ang:120}},
     {name:'Длинная волна — сдвиг почти незаметен',values:{lam:100,ang:90}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0.05); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0.05); },
   lamS(l){ return clamp(0.03*l,0.2,1.3); },
   draw(ctx,s,v,p){
     const meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), acc=v.c('--accent');
@@ -18037,18 +18046,18 @@ compton:{
     const LE=clamp(0.7+1.3*pe,0.7,2.4);           // путь электрона на картинке — по его импульсу
     const T=4.2, u=(s.t%T)/T, ph=s.t*9;
     // направляющие: откуда пришёл фотон, куда ушёл он и куда электрон
-    QS.dashed(ctx,v,-6.2,ey,ex,ey,ink3,.3);
-    QS.dashed(ctx,v,ex,ey,ex+LS+0.4,ey,ink3,.18);
-    QS.dashed(ctx,v,ex,ey,ex+LS*Math.cos(th),ey+LS*Math.sin(th),sec,.45);
-    if(Ke>1e-6) QS.dashed(ctx,v,ex,ey,ex+LE*Math.cos(phi),ey+LE*Math.sin(phi),meas,.45);
-    if(p.ang>0.5){ QS.arcOf(ctx,v,ex,ey,0,th,0.75,sec); v.label(ctx,`θ = ${p.ang}°`,ex+0.95*Math.cos(th/2),ey+0.95*Math.sin(th/2),2,-2,sec); }
-    if(Ke>1e-6 && Math.abs(phi)>0.01){ QS.arcOf(ctx,v,ex,ey,phi,0,1.05,meas);
+    ART.dashed(ctx,v,-6.2,ey,ex,ey,ink3,.3);
+    ART.dashed(ctx,v,ex,ey,ex+LS+0.4,ey,ink3,.18);
+    ART.dashed(ctx,v,ex,ey,ex+LS*Math.cos(th),ey+LS*Math.sin(th),sec,.45);
+    if(Ke>1e-6) ART.dashed(ctx,v,ex,ey,ex+LE*Math.cos(phi),ey+LE*Math.sin(phi),meas,.45);
+    if(p.ang>0.5){ ART.arcOf(ctx,v,ex,ey,0,th,0.75,sec); v.label(ctx,`θ = ${p.ang}°`,ex+0.95*Math.cos(th/2),ey+0.95*Math.sin(th/2),2,-2,sec); }
+    if(Ke>1e-6 && Math.abs(phi)>0.01){ ART.arcOf(ctx,v,ex,ey,phi,0,1.05,meas);
       v.label(ctx,`φ = ${Math.abs(phi*180/Math.PI).toFixed(0)}°`,ex+1.25*Math.cos(phi/2),ey+1.25*Math.sin(phi/2),2,6,meas); }
     // 1) фотон летит к покоящемуся электрону; 2) вспышка удара; 3) разлёт
     let elOf=[ex,ey];
     if(u<0.45){
       const w=u/0.45, xc=-5.4+(ex-0.55+5.4)*w;
-      QS.packet(ctx,v,xc,ey,0,this.lamS(p.lam),0.26,0.5,ph,dang,2.2);
+      ART.packet(ctx,v,xc,ey,0,this.lamS(p.lam),0.26,0.5,ph,dang,2.2);
     } else if(u<0.55){
       const w=(u-0.45)/0.1;
       ctx.fillStyle=v.c('--warn')||'#e0a020'; ctx.globalAlpha=0.55*(1-w);
@@ -18056,10 +18065,10 @@ compton:{
     }
     if(u>=0.5){
       const w=(u-0.5)/0.5, d=0.6+(LS-0.6)*w;
-      QS.packet(ctx,v,ex+d*Math.cos(th),ey+d*Math.sin(th),th,this.lamS(this.lamOut(p)),0.26,0.5,ph,sec,2.2);
+      ART.packet(ctx,v,ex+d*Math.cos(th),ey+d*Math.sin(th),th,this.lamS(this.lamOut(p)),0.26,0.5,ph,sec,2.2);
       if(Ke>1e-6) elOf=[ex+LE*w*Math.cos(phi),ey+LE*w*Math.sin(phi)];
     }
-    QS.point(ctx,v,elOf[0],elOf[1],7,meas);
+    ART.point(ctx,v,elOf[0],elOf[1],7,meas);
     v.text(ctx,'e⁻',elOf[0],elOf[1],'#fff',9,'center',true);
     // подписи на концах путей
     v.label(ctx,`фотон: λ = ${p.lam} пм, E = ${this.Ein(p).toFixed(1)} кэВ`,-6.1,ey,0,-18,dang);
@@ -18072,20 +18081,20 @@ compton:{
     // график Δλ(θ)
     if(p.graph){
       const gx=-6.25, gy=2.75, gw=3.3, gh=2.2, mx=2*this.lamC();
-      QS.frame_(ctx,v,gx,gy,gw,gh,'Δλ = λC(1 − cos θ)');
+      ART.panel(ctx,v,gx,gy,gw,gh,'Δλ = λC(1 − cos θ)');
       v.text(ctx,`сейчас ${this.dLam(p).toFixed(3)} пм`,gx+0.18,gy+gh-0.66,sec,10,'left');
       const X=a=>gx+0.3+(gw-0.5)*a/Math.PI, Y=d=>gy+0.35+(gh-1.25)*d/mx;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(0),Y(0)); ctx.lineTo(X(Math.PI),Y(0)); ctx.stroke();
       ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
       for(let i=0;i<=60;i++){ const a=i/60*Math.PI, yy=Y(this.lamC()*(1-Math.cos(a))); i?ctx.lineTo(X(a),yy):ctx.moveTo(X(a),yy); }
       ctx.stroke();
-      QS.point(ctx,v,X(th),Y(this.dLam(p)),3.5,sec);
+      ART.point(ctx,v,X(th),Y(this.dLam(p)),3.5,sec);
       v.text(ctx,'0°',X(0),gy+0.14,ink3,9); v.text(ctx,'180°',X(Math.PI),gy+0.14,ink3,9);
     }
     // баланс энергии
     if(p.bars){
       const bx=-6.25, by=-4.95, bw=6.1, bh=3.5, x0=bx+1.45, W=bw-1.7, Ein=this.Ein(p);
-      QS.frame_(ctx,v,bx,by,bw,bh,'Энергия сохраняется');
+      ART.panel(ctx,v,bx,by,bw,bh,'Энергия сохраняется');
       const strip=(x,y,w,col,txt,txtCol)=>{ ctx.fillStyle=col; ctx.globalAlpha=.85; ctx.fillRect(x,y-0.22,Math.max(w,0.04),0.44); ctx.globalAlpha=1;
         if(txt) v.text(ctx,txt,x+0.08,y,txtCol||'#fff',10,'left',true); };
       v.text(ctx,'до',bx+0.2,by+2.35,ink,11,'left',true);
@@ -18100,7 +18109,7 @@ compton:{
     // треугольник импульсов
     if(p.vec){
       const bx=0.15, by=-4.95, bw=6.1, bh=3.5, Lp=2.5, O=[bx+2.9,by+0.35];
-      QS.frame_(ctx,v,bx,by,bw,bh,'Импульс: p⃗ = p⃗′ + p⃗ₑ');
+      ART.panel(ctx,v,bx,by,bw,bh,'Импульс: p⃗ = p⃗′ + p⃗ₑ');
       const q=this.pOut(p)/this.pIn(p), A=[O[0]+Lp,O[1]], B=[O[0]+Lp*q*Math.cos(th),O[1]+Lp*q*Math.sin(th)];
       v.arrow(ctx,O[0],O[1],A[0],A[1],dang); v.arrow(ctx,O[0],O[1],B[0],B[1],sec);
       if(Ke>1e-6) v.arrow(ctx,B[0],B[1],A[0],A[1],meas);
@@ -18159,19 +18168,19 @@ debroglie:{
      максимумов спадают с номером; у шарика — одно пятно */
   simulate(s,p){
     const r=this.lam(p)/(p.d*1e-9);
-    if(!this.visible(p)) return clamp(QS.gaussOf(s)*0.012,-1,1);
+    if(!this.visible(p)) return clamp(ART.gaussOf(s)*0.012,-1,1);
     const ms=[{m:0,w:1}];
     for(let m=1;m<=4;m++) if(m*r<=0.97){ const w=[0,0.6,0.28,0.12,0.06][m]; ms.push({m,w},{m:-m,w}); }
-    let tot=ms.reduce((a,x)=>a+x.w,0), q=QS.rnd(s)*tot, pick=ms[0];
+    let tot=ms.reduce((a,x)=>a+x.w,0), q=ART.rnd(s)*tot, pick=ms[0];
     for(const x of ms){ q-=x.w; if(q<=0){ pick=x; break; } }
-    return clamp(pick.m*r+QS.gaussOf(s)*0.028,-0.999,0.999);
+    return clamp(pick.m*r+ART.gaussOf(s)*0.028,-0.999,0.999);
   },
   step(s,dt,p){
     s.t+=dt;
     if(!p.diff){ s.flying.length=0; return; }
     s.piggy+=dt*14;                                   // электронов в секунду
     while(s.piggy>=1){ s.piggy-=1;
-      s.flying.push({x:-5.0,y:(QS.rnd(s)-0.5)*0.22,sn:this.simulate(s,p)}); }
+      s.flying.push({x:-5.0,y:(ART.rnd(s)-0.5)*0.22,sn:this.simulate(s,p)}); }
     const V=5.2;
     for(const e of s.flying){
       if(e.x<this.XC){ e.x=Math.min(this.XC,e.x+V*dt); if(e.x>=this.XC){ e.y0=e.y; } }
@@ -18180,7 +18189,7 @@ debroglie:{
     }
     for(const e of s.flying) if(e.done){
       const b=Math.floor((e.sn+1)/2*this.BINS); if(b>=0&&b<this.BINS) s.bins[b]++;
-      s.N++; s.hits.push([e.sn,QS.rnd(s)]); if(s.hits.length>700) s.hits.shift();
+      s.N++; s.hits.push([e.sn,ART.rnd(s)]); if(s.hits.length>700) s.hits.shift();
     }
     s.flying=s.flying.filter(e=>!e.done);
   },
@@ -18211,7 +18220,7 @@ debroglie:{
     {name:'Протон при том же напряжении',values:{obj:'p',U:100,d:0.2}},
     {name:'Шарик: волна невообразимо мала',values:{obj:'ball',vball:5,d:0.2}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10,0,0.1); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10,0,0.1); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const lam=this.lamNm(p), vis=this.visible(p), r=this.lam(p)/(p.d*1e-9), XC=this.XC, XS=this.XS, YS=this.YS;
@@ -18222,7 +18231,7 @@ debroglie:{
     v.text(ctx,{e:'электроны',p:'протоны',ball:'шарики'}[p.obj],-5.6,1.2,ink3,10);
     // кристалл: тонкая плёнка, атомы с шагом d
     const n=9, dy=0.5;
-    for(let i=0;i<n;i++) for(let j=0;j<2;j++) QS.point(ctx,v,XC+j*0.22,(i-(n-1)/2)*dy,3.2,ink3);
+    for(let i=0;i<n;i++) for(let j=0;j<2;j++) ART.point(ctx,v,XC+j*0.22,(i-(n-1)/2)*dy,3.2,ink3);
     { const ya=0, yb=dy, mx=XC+0.55;
       v.arrow(ctx,mx,ya,mx,yb,meas); v.arrow(ctx,mx,yb,mx,ya,meas);
       v.text(ctx,`d = ${p.d} нм`,mx+0.12,yb/2,meas,10,'left'); }
@@ -18230,11 +18239,11 @@ debroglie:{
     // экран, отметки ожидаемых максимумов
     ctx.strokeStyle=ink; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(XS,-YS-0.15); ctx.lineTo(XS,YS+0.15); ctx.stroke();
     if(vis) for(let m=-4;m<=4;m++){ const sn=m*r; if(Math.abs(sn)>0.97) continue;
-      QS.dashed(ctx,v,XC,0,XS,YS*sn,sec,.18);
+      ART.dashed(ctx,v,XC,0,XS,YS*sn,sec,.18);
       v.text(ctx,m===0?'0':(m>0?'+':'−')+Math.abs(m),XS-0.22,YS*sn,sec,9,'right'); }
     v.text(ctx,'экран (по высоте — sin θ)',XS,YS+0.45,ink3,10);
     // летящие частицы
-    for(const e of s.flying) QS.point(ctx,v,e.x,e.y,2.6,dang);
+    for(const e of s.flying) ART.point(ctx,v,e.x,e.y,2.6,dang);
     // попадания и гистограмма
     for(const [sn,q] of s.hits){ ctx.fillStyle=dang; ctx.globalAlpha=.55; ctx.fillRect(XS+0.08+q*0.35,YS*sn-0.02,0.05,0.04); }
     ctx.globalAlpha=1;
@@ -18246,9 +18255,9 @@ debroglie:{
     // волна и решётка в одном масштабе
     if(p.wave){
       const gx=-6.25, gy=2.55, gw=4.9, gh=1.95;
-      QS.frame_(ctx,v,gx,gy,gw,gh,'шаг решётки d и волна λ');
+      ART.panel(ctx,v,gx,gy,gw,gh,'шаг решётки d и волна λ');
       const D=0.95, y0=gy+0.72;                        // D — шаг решётки на картинке
-      for(let i=0;i<=4;i++) QS.point(ctx,v,gx+0.35+i*D,y0-0.3,3,ink3);
+      for(let i=0;i<=4;i++) ART.point(ctx,v,gx+0.35+i*D,y0-0.3,3,ink3);
       const L=D*r;                                       // длина волны на картинке
       ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
       if(L>0.03){ for(let i=0;i<=200;i++){ const x=gx+0.35+4.1*i/200, y=y0+0.3+0.18*Math.sin(2*Math.PI*(x-gx)/L-s.t*6); i?ctx.lineTo(x,y):ctx.moveTo(x,y); } }
@@ -18336,12 +18345,12 @@ uncertainty:{
     {name:'Промежуточный случай',values:{dx:0.5,p0:8}},
     {name:'Стоящий пакет (k₀ = 0) просто расплывается',values:{dx:0.3,p0:0}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const t=s.t, SX=0.95, X=x=>x*SX, yb=1.9, c=this.center(p,t), σ=this.sig(p,t);
     // ---- координата
-    QS.frame_(ctx,v,-6.25,0.1,12.5,4.75,'координата: где частицу можно найти');
+    ART.panel(ctx,v,-6.25,0.1,12.5,4.75,'координата: где частицу можно найти');
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-5.9,yb); ctx.lineTo(5.9,yb); ctx.stroke();
     for(let k=-6;k<=6;k+=2){ ctx.beginPath(); ctx.moveTo(X(k),yb-0.06); ctx.lineTo(X(k),yb+0.06); ctx.stroke(); v.text(ctx,`${k}`,X(k),yb-0.22,ink3,9); }
     v.text(ctx,'x, нм',5.95,yb+0.2,ink3,9,'right');
@@ -18378,7 +18387,7 @@ uncertainty:{
     // ---- импульс
     if(p.spec){
       const gy=-4.95, gh=3.95, yb2=gy+0.75, dk=1/(2*p.dx), K=k=>(k-p.p0)*0.46;
-      QS.frame_(ctx,v,-6.25,gy,12.5,gh,'импульс: какие p = ħk входят в пакет (со временем не меняется)');
+      ART.panel(ctx,v,-6.25,gy,12.5,gh,'импульс: какие p = ħk входят в пакет (со временем не меняется)');
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-5.9,yb2); ctx.lineTo(5.9,yb2); ctx.stroke();
       for(let j=-12;j<=12;j+=4){ const k=p.p0+j; v.text(ctx,`${k}`,K(k),yb2-0.22,ink3,9); }
       v.text(ctx,'k, нм⁻¹',5.95,yb2+0.2,ink3,9,'right');
@@ -18474,10 +18483,10 @@ box:{
     {name:'Узкий ящик — уровни разъезжаются',values:{L:0.3,n:1,part:'e',mix:false}},
     {name:'Протон: та же формула, энергии меньше',values:{L:1,n:1,part:'p',mix:false}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const t=s.t, n=p.n, LX=6.0, X0=-5.6, water='#3b82c4';
+    const t=s.t, n=p.n, LX=6.0, X0=-5.6, waterTone=ART.tone('вода'), water=ART.cc_(waterTone,1);
     const Xs=u=>X0+LX*u;                                        // u ∈ [0,1] → сцена
     // ---- лоток с водой
     if(p.d3){
@@ -18504,13 +18513,13 @@ box:{
         strips.push({q,d:(q[0][2]+q[2][2])/2,slope_:(z1-z0)*NX/LX}); }
       strips.sort((a,b)=>a.d-b.d);
       for(const f of strips){ const light=clamp(0.55-0.35*f.slope_,0.15,0.95);
-        ctx.fillStyle=`rgba(${Math.round(40+120*light)},${Math.round(110+100*light)},${Math.round(190+60*light)},0.9)`;
+        ctx.fillStyle=ART.cc_(ART.mixOf(waterTone,ART.term('--canvas'),0.75*(1-light)),0.9);
         ctx.beginPath(); f.q.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.closePath(); ctx.fill(); }
       side(prevY,.28);
       // торцевые стенки — те самые «бесконечно высокие стенки»
       for(const x of [xL,xR]) face([pr(x,-W,-D),pr(x,W,-D),pr(x,W,1.0),pr(x,-W,1.0)],ink,.22,ink);
       // уровень покоя и узлы на ближней грани
-      if(!p.mix){ for(let m=0;m<=n;m++){ const q=pr(xL+LX*m/n,prevY,0); QS.point(ctx,v,q[0],q[1],3.4,ink); } }
+      if(!p.mix){ for(let m=0;m<=n;m++){ const q=pr(xL+LX*m/n,prevY,0); ART.point(ctx,v,q[0],q[1],3.4,ink); } }
       // подпись — под самым нижним углом лотка, при любом повороте
       const trayBottom=Math.min(...[xL,xR].map(x=>Math.min(pr(x,-W,-D)[1],pr(x,W,-D)[1])));
       v.text(ctx,`L = ${p.L} нм: в длину помещается ${n} ${n===1?'полуволна':(n<5?'полуволны':'полуволн')}`,pr(0,0,-D)[0],trayBottom-0.35,ink,10,'center',true);
@@ -18519,21 +18528,16 @@ box:{
     } else {
       // вид сбоку: лоток в разрезе
       const yb=1.5, A=1.0, D=1.1;
-      ctx.fillStyle=water; ctx.globalAlpha=.35; ctx.beginPath(); ctx.moveTo(Xs(0),yb-D);
-      for(let i=0;i<=200;i++){ const u=i/200; ctx.lineTo(Xs(u),yb+A*this.profileOf(p,u,t)); }
-      ctx.lineTo(Xs(1),yb-D); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-      ctx.strokeStyle=water; ctx.lineWidth=v.lw(2.2); ctx.beginPath();
-      for(let i=0;i<=200;i++){ const u=i/200, y=yb+A*this.profileOf(p,u,t); i?ctx.lineTo(Xs(u),y):ctx.moveTo(Xs(u),y); }
-      ctx.stroke();
+      ART.liquid(ctx,Xs(0),yb-D,Xs(1),null,{tone:'вода',dens:2,topOf:x=>yb+A*this.profileOf(p,(x-X0)/LX,t)});
       ctx.strokeStyle=ink; ctx.lineWidth=v.lw(3.4); ctx.beginPath();
       ctx.moveTo(Xs(0),yb+1.6); ctx.lineTo(Xs(0),yb-D); ctx.lineTo(Xs(1),yb-D); ctx.lineTo(Xs(1),yb+1.6); ctx.stroke();
-      if(!p.mix) for(let m=0;m<=n;m++) QS.point(ctx,v,Xs(m/n),yb,3.4,ink);
+      if(!p.mix) for(let m=0;m<=n;m++) ART.point(ctx,v,Xs(m/n),yb,3.4,ink);
       v.text(ctx,`лоток длиной L = ${p.L} нм: помещается ${n} ${n===1?'полуволна':(n<5?'полуволны':'полуволн')}`,Xs(0.5),yb-D-0.3,ink,10,'center',true);
       v.label(ctx,'стенки: волна отражается без потерь',Xs(0.5),yb+1.6,-100,-8,ink3);
     }
     // ---- график: ψ, |ψ|², бегущая + отражённая
     { const gy=-4.95, gh=3.55, yb=gy+1.6, H=1.1, NX=240;
-      QS.frame_(ctx,v,-6.25,gy,X0+LX+2.95+6.25,gh,p.form?'бегущая → и отражённая ← дают стоячую':'ψ и |ψ|² внутри ящика');
+      ART.panel(ctx,v,-6.25,gy,X0+LX+2.95+6.25,gh,p.form?'бегущая → и отражённая ← дают стоячую':'ψ и |ψ|² внутри ящика');
       ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.6); ctx.beginPath();
       ctx.moveTo(Xs(0),yb-1.25); ctx.lineTo(Xs(0),yb+1.35); ctx.moveTo(Xs(1),yb-1.25); ctx.lineTo(Xs(1),yb+1.35); ctx.stroke();
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(Xs(0),yb); ctx.lineTo(Xs(1),yb); ctx.stroke();
@@ -18554,14 +18558,14 @@ box:{
       if(p.psi){ ctx.strokeStyle=p.form?water:dang; ctx.lineWidth=v.lw(2.2); ctx.beginPath();
         for(let i=0;i<=NX;i++){ const u=i/NX, y=yb+H*this.profileOf(p,u,t); i?ctx.lineTo(Xs(u),y):ctx.moveTo(Xs(u),y); }
         ctx.stroke(); }
-      if(!p.mix) for(let m=1;m<n;m++) QS.point(ctx,v,Xs(m/n),yb,3,ink);
+      if(!p.mix) for(let m=1;m<n;m++) ART.point(ctx,v,Xs(m/n),yb,3,ink);
       v.text(ctx,p.mix?'смесь уровней: горб |ψ|² ходит от стенки к стенке':
         `узлы стоят на месте; |ψ|² от времени не зависит`,(X0+LX+2.95-6.25)/2,gy+0.22,ink3,10,'center');
     }
     // ---- лестница уровней
     if(p.levels){
       const top=Math.max(n+(p.mix?2:1),4), gx=4.45, gy=-4.95, gw=1.8, gh=3.55, Em=this.E(p,top), Y=E=>gy+0.5+(gh-1.25)*E/Em;
-      QS.frame_(ctx,v,gx,gy,gw,gh,'E');
+      ART.panel(ctx,v,gx,gy,gw,gh,'E');
       for(let k=1;k<=top;k++){ const y=Y(this.E(p,k)), on=(k===n)||(p.mix&&k===n+1);
         ctx.strokeStyle=on?dang:ink3; ctx.globalAlpha=on?1:.55; ctx.lineWidth=v.lw(on?2.6:1.2);
         ctx.beginPath(); ctx.moveTo(gx+0.2,y); ctx.lineTo(gx+(on?1.2:0.9),y); ctx.stroke(); ctx.globalAlpha=1;
@@ -18644,16 +18648,16 @@ hspectrum:{
     {name:'Поглощение 2→3: тёмная линия на радуге',values:{proc:'absorb',ni:3,nf:2}},
     {name:'Вынужденное испускание: два фотона',values:{proc:'stim',ni:3,nf:2}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
   /* цвет по длине волны (для совместимости со старым кодом) */
-  colorOf(lam){ return QS.colorLambda(lam); },
+  colorOf(lam){ return ART.colorLambda(lam); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const hi=this.hi(p), lo=this.lo(p), lam=this.lamNm(p), col=QS.colorLambda(lam);
+    const hi=this.hi(p), lo=this.lo(p), lam=this.lamNm(p), col=ART.colorLambda(lam);
     const T=3.2, u=(s.t%T)/T;
     // ---- уровни
     const lx=-6.25, lw=5.5, y1=-4.1, y0=3.95, Y=E=>y1+(y0-y1)*(1-E/this.E1);
-    QS.frame_(ctx,v,lx,-4.95,lw,9.9,'уровни атома водорода, эВ');
+    ART.panel(ctx,v,lx,-4.95,lw,9.9,'уровни атома водорода, эВ');
     const xs=lx+2.1, xe=lx+lw-0.2;
     ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1);
     ctx.beginPath(); ctx.moveTo(xs,Y(0)); ctx.lineTo(xe,Y(0)); ctx.stroke(); ctx.restore();
@@ -18668,7 +18672,7 @@ hspectrum:{
     if(p.series){
       for(const nf of [1,2,3]){ let i=0;
         for(let ni=nf+1;ni<=6;ni++,i++){ const x=column[nf]+i*0.13, l=this.lamOf(ni,nf);
-          ctx.globalAlpha=.35; v.arrow(ctx,x,Y(this.E(ni)),x,Y(this.E(nf))+0.04,QS.colorLambda(l)); ctx.globalAlpha=1; }
+          ctx.globalAlpha=.35; v.arrow(ctx,x,Y(this.E(ni)),x,Y(this.E(nf))+0.04,ART.colorLambda(l)); ctx.globalAlpha=1; }
         v.text(ctx,['','Лайман','Бальмер','Пашен'][nf],column[nf]+0.3,Y(this.E(nf))-0.25,ink3,9); }
     }
     // текущий переход
@@ -18681,17 +18685,17 @@ hspectrum:{
     let ey;
     if(p.proc==='absorb') ey=u<0.45?yL:(u<0.65?yL+(yH-yL)*(u-0.45)/0.2:yH);
     else ey=u<0.35?yH:(u<0.5?yH+(yL-yH)*(u-0.35)/0.15:yL);
-    QS.point(ctx,v,ax,ey,5,meas);
+    ART.point(ctx,v,ax,ey,5,meas);
     // ---- спектроскоп
     const sx=-0.55, sw=6.8;
     const LX=l=>sx+0.25+(sw-0.5)*Math.log(l/80)/Math.log(2000/80);
     let target=null;                                      // куда летит фотон
     if(p.scale){
       const gy=2.2, gh=2.75, by=gy+1.0;
-      QS.frame_(ctx,v,sx,gy,sw,gh,'весь спектр водорода, λ в нм');
+      ART.panel(ctx,v,sx,gy,sw,gh,'весь спектр водорода, λ в нм');
       const band=(a,b,c)=>{ ctx.fillStyle=c; ctx.globalAlpha=.18; ctx.fillRect(LX(a),by-0.2,LX(b)-LX(a),1.05); ctx.globalAlpha=1; };
       band(80,380,'#7c5cc4'); band(750,2000,'#b3413a');
-      for(let l=380;l<750;l+=5){ ctx.fillStyle=QS.colorLambda(l); ctx.globalAlpha=.55; ctx.fillRect(LX(l),by-0.2,LX(l+5)-LX(l)+0.01,1.05); }
+      for(let l=380;l<750;l+=5){ ctx.fillStyle=ART.colorLambda(l); ctx.globalAlpha=.55; ctx.fillRect(LX(l),by-0.2,LX(l+5)-LX(l)+0.01,1.05); }
       ctx.globalAlpha=1;
       v.text(ctx,'УФ',LX(170),by+1.05,ink3,9); v.text(ctx,'видимый',LX(530),by+1.05,ink3,9); v.text(ctx,'ИК',LX(1300),by+1.05,ink3,9);
       for(const nf of [1,2,3]) for(let ni=nf+1;ni<=12;ni++){ const l=this.lamOf(ni,nf); if(l<80||l>2000) continue;
@@ -18705,16 +18709,16 @@ hspectrum:{
     }
     // что видно глазом
     { const gy=-1.0, gh=3.0, by=gy+0.45, bh=1.65, VX=l=>sx+0.3+(sw-0.6)*(l-380)/370;
-      QS.frame_(ctx,v,sx,gy,sw,gh,p.proc==='absorb'?'в спектроскопе: свет прошёл через газ':'в спектроскопе: свечение газа');
+      ART.panel(ctx,v,sx,gy,sw,gh,p.proc==='absorb'?'в спектроскопе: свет прошёл через газ':'в спектроскопе: свечение газа');
       if(p.proc==='absorb'){
-        for(let l=380;l<750;l+=2){ ctx.fillStyle=QS.colorLambda(l); ctx.fillRect(VX(l),by,VX(l+2)-VX(l)+0.01,bh); }
+        for(let l=380;l<750;l+=2){ ctx.fillStyle=ART.colorLambda(l); ctx.fillRect(VX(l),by,VX(l+2)-VX(l)+0.01,bh); }
         for(let k=3;k<=7;k++){ const l=this.lamOf(k,2); if(l<380) continue; ctx.fillStyle='#111'; ctx.globalAlpha=(k===hi&&lo===2)?1:.75;
           ctx.fillRect(VX(l)-0.035,by,0.07,bh); }
         ctx.globalAlpha=1;
       } else {
         ctx.fillStyle='#0d0f14'; ctx.fillRect(VX(380),by,VX(750)-VX(380),bh);
         for(let k=3;k<=7;k++){ const l=this.lamOf(k,2); if(l<380) continue; const on=(k===hi&&lo===2);
-          ctx.fillStyle=QS.colorLambda(l); ctx.globalAlpha=on?1:.35; ctx.fillRect(VX(l)-(on?0.05:0.03),by,on?0.1:0.06,bh); }
+          ctx.fillStyle=ART.colorLambda(l); ctx.globalAlpha=on?1:.35; ctx.fillRect(VX(l)-(on?0.05:0.03),by,on?0.1:0.06,bh); }
         ctx.globalAlpha=1;
       }
       v.text(ctx,'380',VX(380),by-0.2,ink3,9); v.text(ctx,'750 нм',VX(750),by-0.2,ink3,9);
@@ -18726,7 +18730,7 @@ hspectrum:{
     // ---- фотоны
     const play=[ax+0.15,(yH+yL)/2];
     const years=(a,b,w,dy)=>{ const x=a[0]+(b[0]-a[0])*w, y=a[1]+(b[1]-a[1])*w+(dy||0), dir=Math.atan2(b[1]-a[1],b[0]-a[0]);
-      QS.packet(ctx,v,x,y,dir,0.28,0.16,0.32,s.t*14,col,2); };
+      ART.packet(ctx,v,x,y,dir,0.28,0.16,0.32,s.t*14,col,2); };
     if(p.proc==='emit'){ if(u>0.45) years(play,target,(u-0.45)/0.55); }
     else if(p.proc==='absorb'){ const src=[sx-0.1,-3.6]; if(u<0.5) years(src,play,u/0.5);
       v.text(ctx,'фотон ровно с ΔE поглощается,',sx+sw/2,-3.55,ink,10,'center',true); v.text(ctx,'электрон поднимается',sx+sw/2,-3.95,ink,10,'center',true); }
@@ -18791,10 +18795,10 @@ xray:{
   /* один удар электрона об анод: какой фотон родится (λ в пм) */
   hit_(s,p){
     const lm=this.lamMin(p), LM=this.LMAX(p);
-    if(p.lines && this.linesVisible(p) && QS.rnd(s)<0.12) return QS.rnd(s)<0.83?{l:this.lamKa(p),viewKind:'Kα'}:{l:this.lamKb(p),viewKind:'Kβ'};
+    if(p.lines && this.linesVisible(p) && ART.rnd(s)<0.12) return ART.rnd(s)<0.83?{l:this.lamKa(p),viewKind:'Kα'}:{l:this.lamKb(p),viewKind:'Kβ'};
     if(!p.brems) return null;
     let bm=0; for(let l=lm;l<=LM;l+=LM/200) bm=Math.max(bm,this.brem(p,l));
-    for(let k=0;k<60;k++){ const l=lm+QS.rnd(s)*(LM-lm); if(QS.rnd(s)*bm<=this.brem(p,l)) return {l,viewKind:'торм'}; }
+    for(let k=0;k<60;k++){ const l=lm+ART.rnd(s)*(LM-lm); if(ART.rnd(s)*bm<=this.brem(p,l)) return {l,viewKind:'торм'}; }
     return {l:lm*1.5,viewKind:'торм'};
   },
   scaleBar(p){ const gx=-6.0, gw=11.9; return l=>gx+gw*clamp(l/this.LMAX(p),0,1); },
@@ -18805,7 +18809,7 @@ xray:{
     while(s.piggy>=1){ s.piggy-=1; const f=this.hit_(s,p); if(!f) continue;
       const b=Math.floor(f.l/this.LMAX(p)*this.BINS); if(b>=0&&b<this.BINS) s.bins[b]++; s.N++; }
     // видимые электроны: катод → анод
-    if(QS.rnd(s)<dt*5) s.flying.push({x:-5.3,y:2.6+(QS.rnd(s)-0.5)*0.3});
+    if(ART.rnd(s)<dt*5) s.flying.push({x:-5.3,y:2.6+(ART.rnd(s)-0.5)*0.3});
     for(const e of s.flying){ e.x+=dt*(1.5+(e.x+5.3)*2.2); if(e.x>=-1.95){ e.done=true;
       const f=this.hit_(s,p); if(f){ const X=this.scaleBar(p)(f.l); s.photons.push({x:-1.9,y:e.y,tx:X,ty:-2.8,w:0,f});
         const b=Math.floor(f.l/this.LMAX(p)*this.BINS); if(b>=0&&b<this.BINS) s.bins[b]++; s.N++;
@@ -18836,12 +18840,12 @@ xray:{
     {name:'Молибденовый анод',values:{U:35,Z:42}},
     {name:'Вольфрам: линии далеко влево',values:{U:60,Z:74}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const X=this.scaleBar(p), LM=this.LMAX(p), lm=this.lamMin(p);
     // ---- трубка
-    QS.frame_(ctx,v,-6.25,0.75,6.1,4.2,'рентгеновская трубка');
+    ART.panel(ctx,v,-6.25,0.75,6.1,4.2,'рентгеновская трубка');
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.4); ctx.beginPath(); ctx.ellipse(-3.3,2.55,2.75,1.12,0,0,7); ctx.stroke();
     // катод-спираль
     ctx.strokeStyle='#e0782a'; ctx.lineWidth=v.lw(2); ctx.beginPath();
@@ -18851,18 +18855,18 @@ xray:{
     ctx.fillStyle='#b87333'; ctx.beginPath(); ctx.moveTo(-1.95,1.9); ctx.lineTo(-1.6,1.9); ctx.lineTo(-1.2,3.3); ctx.lineTo(-1.95,3.3); ctx.closePath(); ctx.fill();
     v.text(ctx,`анод (+)`,-0.3,4.05,ink3,9,'right');
     v.text(ctx,`U = ${p.U} кВ`,-3.3,4.05,ink,10,'center',true);
-    for(const e of s.flying) QS.point(ctx,v,e.x,e.y,2.6,sec);
+    for(const e of s.flying) ART.point(ctx,v,e.x,e.y,2.6,sec);
     v.text(ctx,'электроны разгоняются до энергии eU',-3.2,1.02,sec,9);
     // ---- атом анода: что случилось при последнем ударе
     { const cx=3.35, cy=2.65, gx=0.15;
-      QS.frame_(ctx,v,gx,0.75,6.1,4.2,'в атоме анода');
+      ART.panel(ctx,v,gx,0.75,6.1,4.2,'в атоме анода');
       const r=[0.45,0.95,1.45];
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
       for(const R of r){ ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.stroke(); }
-      QS.point(ctx,v,cx,cy,6,dang); v.text(ctx,'+',cx,cy,'#fff',9,'center',true);
+      ART.point(ctx,v,cx,cy,6,dang); v.text(ctx,'+',cx,cy,'#fff',9,'center',true);
       v.text(ctx,'K',cx+r[0]+0.08,cy+0.1,ink3,9,'left'); v.text(ctx,'L',cx+r[1]+0.08,cy+0.1,ink3,9,'left'); v.text(ctx,'M',cx+r[2]+0.08,cy+0.1,ink3,9,'left');
       const h=s.history_, w=h?clamp((s.t-h.t0)/2.2,0,1):1, viewKind=h?h.viewKind:'торм';
-      const elOf=(R,a,col)=>QS.point(ctx,v,cx+R*Math.cos(a),cy+R*Math.sin(a),3.2,col||sec);
+      const elOf=(R,a,col)=>ART.point(ctx,v,cx+R*Math.cos(a),cy+R*Math.sin(a),3.2,col||sec);
       const xar=viewKind!=='торм';
       // K: два электрона, один выбит при характеристическом ударе
       elOf(r[0],0.4); if(!(xar&&w>0.25&&w<0.6)) elOf(r[0],0.4+Math.PI);
@@ -18870,20 +18874,20 @@ xray:{
       for(let i=0;i<6;i++) elOf(r[2],i*Math.PI/3);
       if(xar){
         // налетающий электрон, выбитый K-электрон, переход L→K (или M→K) и фотон
-        if(w<0.25){ const q=w/0.25; QS.point(ctx,v,gx+0.3+(cx-r[0]-gx-0.3)*q,cy-0.9*(1-q)+Math.sin(0.4+Math.PI)*r[0]*q,3,meas); }
-        else if(w<0.6){ const q=(w-0.25)/0.35; QS.point(ctx,v,cx-r[0]-q*2.2,cy-r[0]*0.4-q*1.5,3,meas);
+        if(w<0.25){ const q=w/0.25; ART.point(ctx,v,gx+0.3+(cx-r[0]-gx-0.3)*q,cy-0.9*(1-q)+Math.sin(0.4+Math.PI)*r[0]*q,3,meas); }
+        else if(w<0.6){ const q=(w-0.25)/0.35; ART.point(ctx,v,cx-r[0]-q*2.2,cy-r[0]*0.4-q*1.5,3,meas);
           ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.arc(cx+r[0]*Math.cos(0.4+Math.PI),cy+r[0]*Math.sin(0.4+Math.PI),v.lw(5),0,7); ctx.stroke();
           v.text(ctx,'дырка в K',cx-1.2,cy-1.75,dang,9); }
         else { const q=(w-0.6)/0.4, R0=viewKind==='Kα'?r[1]:r[2], a=0.2+q*(0.4+Math.PI-0.2), R=R0+(r[0]-R0)*Math.min(1,q*2);
           if(q<0.5) elOf(R,a,sec);
-          const d=0.4+q*1.4; QS.packet(ctx,v,cx+0.4+d*0.7,cy+0.3+d*0.55,0.66,0.22,0.16,0.3,s.t*14,meas,2);
+          const d=0.4+q*1.4; ART.packet(ctx,v,cx+0.4+d*0.7,cy+0.3+d*0.55,0.66,0.22,0.16,0.3,s.t*14,meas,2);
           v.text(ctx,`${viewKind==='Kα'?'L → K: линия Kα':'M → K: линия Kβ'}`,cx,0.95+0.25,meas,10,'center',true); }
         if(w<0.6) v.text(ctx,'электрон выбивает электрон с K-оболочки',cx,0.95+0.25,ink,9,'center',true);
       } else {
         // тормозное: электрон проносится мимо ядра, изгибается и излучает
         const q=w, x=gx+0.3+q*5.5, y=cy-1.1+0.9*Math.exp(-Math.pow((x-cx)/0.9,2))-Math.max(0,x-cx)*0.2;
-        QS.point(ctx,v,x,y,3,meas);
-        if(q>0.5){ const d=(q-0.5)*3; QS.packet(ctx,v,cx+0.3+d*0.6,cy-0.2+d*0.8,0.93,0.3,0.15,0.3,s.t*14,sec,2); }
+        ART.point(ctx,v,x,y,3,meas);
+        if(q>0.5){ const d=(q-0.5)*3; ART.packet(ctx,v,cx+0.3+d*0.6,cy-0.2+d*0.8,0.93,0.3,0.15,0.3,s.t*14,sec,2); }
         v.text(ctx,'электрон тормозит у ядра → фотон',cx,0.95+0.25,ink,9,'center',true);
       }
     }
@@ -18891,7 +18895,7 @@ xray:{
     { const gy=-4.95, gh=5.45, yb=gy+0.7, H=gh-1.55, bw=(X(LM)-X(0))/this.BINS;
       const exists=p.lines&&this.linesVisible(p), peakOf=l=>exists&&(Math.abs(l-this.lamKa(p))<LM/this.BINS||Math.abs(l-this.lamKb(p))<LM/this.BINS);
       let mx=8; for(let b=0;b<this.BINS;b++) if(!peakOf((b+0.5)*LM/this.BINS)) mx=Math.max(mx,s.bins[b]*1.3);
-      QS.frame_(ctx,v,-6.25,gy,12.5,gh,`спектр: собрано ${s.N} фотонов`);
+      ART.panel(ctx,v,-6.25,gy,12.5,gh,`спектр: собрано ${s.N} фотонов`);
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(0),yb); ctx.lineTo(X(LM),yb); ctx.stroke();
       const step_=LM>250?100:(LM>120?40:20);
       for(let l=0;l<=LM;l+=step_){ ctx.beginPath(); ctx.moveTo(X(l),yb); ctx.lineTo(X(l),yb-0.08); ctx.stroke(); v.text(ctx,`${l}`,X(l),yb-0.25,ink3,9); }
@@ -18904,7 +18908,7 @@ xray:{
          летят только внутри рамки спектра, а не через всю сцену */
       for(const f of s.photons){ const b=clamp(Math.floor(f.f.l/LM*this.BINS),0,this.BINS-1), topOf=yb+H*Math.min(1,s.bins[b]/mx)+0.08;
         const q=f.w*f.w*(3-2*f.w), x=-1.7+(f.tx+1.7)*q, y=gy+gh+0.12+(topOf-gy-gh-0.12)*q;
-        ctx.globalAlpha=Math.min(1,f.w*6); QS.point(ctx,v,x,y,2.6,f.f.viewKind==='торм'?sec:meas); }
+        ctx.globalAlpha=Math.min(1,f.w*6); ART.point(ctx,v,x,y,2.6,f.f.viewKind==='торм'?sec:meas); }
       ctx.globalAlpha=1;
       // теоретическая кривая тормозного спектра под ту же высоту
       if(p.brems && s.N>30){ let sm=0; for(let b=0;b<this.BINS;b++) if(!peakOf((b+0.5)*LM/this.BINS)) sm+=s.bins[b];
@@ -19011,14 +19015,14 @@ bands:{
     {name:'Металл: зоны перекрыты',values:{mat:'metal',dope:'none',T:300}}
   ],
   /* две панели — зоны и проводимость от температуры */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const Eg=this.Eg(p), metal=(p.mat==='metal');
     // ---- 1. зонная схема
     {
       const px=-6.3, py=-4.9, pw=6.3, ph=9.8;
-      QS.frame_(ctx,v,px,py,pw,ph,'энергетические зоны');
+      ART.panel(ctx,v,px,py,pw,ph,'энергетические зоны');
       const bx=px+0.35, bw=4.1, cy=py+4.9, BH=1.9;
       const gapH=metal? 0 : clamp(Eg*0.55,0.3,2.6);
       const vTop=cy-gapH/2, cBot=cy+gapH/2+(metal?-0.5:0);
@@ -19064,7 +19068,7 @@ bands:{
     // ---- 2. проводимость от температуры
     if(p.curve){
       const px=0.2, py=-4.9, pw=6.1, ph=9.8;
-      QS.frame_(ctx,v,px,py,pw,ph,'проводимость от температуры');
+      ART.panel(ctx,v,px,py,pw,ph,'проводимость от температуры');
       const gx=px+0.5, gy=py+3.2, gw2=pw-0.9, gh=ph-4.2;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw2,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -19078,10 +19082,10 @@ bands:{
       vals.forEach((val,i)=>{ const x=gx+gw2*i/100, y=gy+gh*0.9*(val/mx); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
       ctx.stroke();
       const idx=clamp(Math.round((p.T-50)/7.5),0,100);
-      QS.point(ctx,v,gx+gw2*idx/100, gy+gh*0.9*(vals[idx]/mx),3.6,meas);
-      let y=QS.paragraph(ctx,v,metal?'У металла проводимость ПАДАЕТ с нагревом: электроны рассеиваются на колебаниях решётки.'
+      ART.point(ctx,v,gx+gw2*idx/100, gy+gh*0.9*(vals[idx]/mx),3.6,meas);
+      let y=ART.paragraph(ctx,v,metal?'У металла проводимость ПАДАЕТ с нагревом: электроны рассеиваются на колебаниях решётки.'
         :'У полупроводника проводимость РАСТЁТ с нагревом: тепло забрасывает электроны через щель.',px+0.3,py+2.35,pw-0.6,metal?dang:acc,9.5);
-      QS.paragraph(ctx,v,this.kind(p),px+0.3,y-0.1,pw-0.6,ink3,9.5);
+      ART.paragraph(ctx,v,this.kind(p),px+0.3,y-0.1,pw-0.6,ink3,9.5);
     }
   }
 }
@@ -19142,14 +19146,14 @@ nucleus:{
     {name:'Нестабильное ядро: слишком мало нейтронов',values:{A:238,Z:60}}
   ],
   /* две панели — ядро и карта N–Z; подписи внутри панелей */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const Z=Math.min(p.Z,p.A), N=this.N(p), steady=this.stable(p);
     // ---- 1. ядро
     {
       const bx=-6.3, by=-4.2, bw=6.1, bh=9.1, CX=bx+bw/2, CY=by+4.9;
-      QS.frame_(ctx,v,bx,by,bw,bh,`ядро: A = ${p.A}`);
+      ART.panel(ctx,v,bx,by,bw,bh,`ядро: A = ${p.A}`);
       const Rvis=0.52*Math.pow(p.A,1/3)*Math.min(1,2.75/(0.52*Math.pow(238,1/3)));
       ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1.4);
       ctx.beginPath(); ctx.arc(CX,CY,Rvis,0,7); ctx.stroke(); ctx.globalAlpha=1;
@@ -19169,12 +19173,12 @@ nucleus:{
       v.text(ctx,`● протонов Z = ${Z}`,bx+0.3,by+2.05,dang,10,'left',true);
       v.text(ctx,`● нейтронов N = ${N}`,bx+0.3,by+1.7,meas,10,'left',true);
       v.text(ctx,`R = R₀·∛A = ${this.R(p).toFixed(2)} фм`,bx+0.3,by+1.3,ink,10,'left');
-      QS.paragraph(ctx,v,`плотность ${numberOnScene(this.density(p),3)} кг/м³ — одна у всех ядер: нуклоны уложены плотно, как в капле`,bx+0.3,by+0.85,bw-0.6,ink3,9.5);
+      ART.paragraph(ctx,v,`плотность ${numberOnScene(this.density(p),3)} кг/м³ — одна у всех ядер: нуклоны уложены плотно, как в капле`,bx+0.3,by+0.85,bw-0.6,ink3,9.5);
     }
     // ---- 2. карта стабильности N–Z
     if(p.map){
       const bx=0.1, by=-4.2, bw=6.2, bh=9.1;
-      QS.frame_(ctx,v,bx,by,bw,bh,'где ядра устойчивы');
+      ART.panel(ctx,v,bx,by,bw,bh,'где ядра устойчивы');
       const gx=bx+0.75, gy=by+1.9, gw=bw-1.1, gh=bh-2.75;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -19183,7 +19187,7 @@ nucleus:{
       for(const n of [50,100,150]) v.text(ctx,String(n),X(n),gy-0.25,ink3,9,'center');
       for(const z of [50]) v.text(ctx,String(z),gx-0.1,Y(z),ink3,9,'right');
       // линия N = Z
-      QS.dashed(ctx,v,X(0),Y(0),X(100),Y(100),ink3,.45);
+      ART.dashed(ctx,v,X(0),Y(0),X(100),Y(100),ink3,.45);
       v.text(ctx,'N = Z',X(88),Y(96),ink3,9.5,'left');
       // долина стабильности — полоса, а не нить
       ctx.fillStyle=acc; ctx.globalAlpha=.14; ctx.beginPath();
@@ -19195,11 +19199,11 @@ nucleus:{
       ctx.stroke();
       // знакомые ядра — ориентиры
       for(const [nm,A,z] of [['⁴He',4,2],['⁵⁶Fe',56,26],['²⁰⁸Pb',208,82],['²³⁸U',238,92]]){
-        QS.point(ctx,v,X(A-z),Y(z),2.4,ink3); v.text(ctx,nm,X(A-z)+0.1,Y(z)-0.2,ink3,9,'left'); }
+        ART.point(ctx,v,X(A-z),Y(z),2.4,ink3); v.text(ctx,nm,X(A-z)+0.1,Y(z)-0.2,ink3,9,'left'); }
       // текущее ядро
-      QS.point(ctx,v,X(N),Y(Z),5,steady?meas:dang);
+      ART.point(ctx,v,X(N),Y(Z),5,steady?meas:dang);
       v.text(ctx,steady?'устойчиво':'распадётся',X(N)-0.15,Y(Z)+0.25,steady?meas:dang,10,'right',true);
-      QS.paragraph(ctx,v,'полоса вдоль кривой — устойчивые ядра; у тяжёлых нейтронов больше, чем протонов',bx+0.3,by+1.05,bw-0.6,ink3,9.5);
+      ART.paragraph(ctx,v,'полоса вдоль кривой — устойчивые ядра; у тяжёлых нейтронов больше, чем протонов',bx+0.3,by+1.05,bw-0.6,ink3,9.5);
     }
   }
 },
@@ -19272,7 +19276,7 @@ decay:{
      сдвигами (в узком окне они наезжали на кривую и на образец). Сверху —
      живое превращение ядра, слева — кривая, справа — образец, где
      только что распавшиеся ядра вспыхивают. */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.4,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.4,0,0); },
   /* ядро — шарик из нуклонов (протоны — красные, нейтроны — серые) */
   kernel(ctx,v,x,y,A,Z,R){
     const n=clamp(Math.round(Math.sqrt(A)*2.2),4,36), rn=R/Math.sqrt(n)*0.95;
@@ -19286,7 +19290,7 @@ decay:{
     // ---- 1. превращение ядра
     {
       const bx=-6.3, by=1.55, bw=12.6, bh=3.55, CY=by+1.85, x1=-4.6, x2=-1.2, R=0.62;
-      QS.frame_(ctx,v,bx,by,bw,bh,'что происходит с ядром');
+      ART.panel(ctx,v,bx,by,bw,bh,'что происходит с ядром');
       this.kernel(ctx,v,x1,CY,p.A,p.Z,R);
       v.text(ctx,`A = ${p.A}, Z = ${p.Z}`,x1,CY-R-0.3,ink,10,'center',true);
       v.arrow(ctx,x1+R+0.2,CY,x2-R-0.2,CY,ink3);
@@ -19298,9 +19302,9 @@ decay:{
         [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([i,j],k)=>{ ctx.fillStyle=k%3?ink3:dang; ctx.beginPath(); ctx.arc(px+i*0.1,py+j*0.1,0.1,0,7); ctx.fill(); });
         v.text(ctx,'α',px+0.25,py+0.3,meas,11,'left',true);
       } else if(p.type==='beta'){
-        QS.point(ctx,v,px,py,4,meas); v.text(ctx,'e⁻',px+0.18,py+0.22,meas,10,'left',true);
+        ART.point(ctx,v,px,py,4,meas); v.text(ctx,'e⁻',px+0.18,py+0.22,meas,10,'left',true);
         const nx=x2+d*Math.cos(-0.35)*0.9, ny=CY+d*Math.sin(-0.35)*0.6;
-        ctx.globalAlpha=.55; QS.point(ctx,v,nx,ny,3,ink3); ctx.globalAlpha=1; v.text(ctx,'ν̄',nx+0.18,ny-0.2,ink3,10,'left');
+        ctx.globalAlpha=.55; ART.point(ctx,v,nx,ny,3,ink3); ctx.globalAlpha=1; v.text(ctx,'ν̄',nx+0.18,ny-0.2,ink3,10,'left');
       } else {
         v.photon(ctx,px,py,dir*0.6,{len:1.3,lam:0.22,amp:0.1,phase:s.t*12,color:sec,lw:1.8});
         v.text(ctx,'γ',px+0.2,py+0.25,sec,11,'left',true);
@@ -19308,15 +19312,15 @@ decay:{
       const belt={alpha:['α-распад: A уменьшается на 4, Z — на 2','ядро выбрасывает ядро гелия'],
         beta:['β⁻-распад: A тот же, Z больше на 1','нейтрон в ядре стал протоном и выпустил e⁻ и ν̄'],
         gamma:['γ-излучение: A и Z не меняются','ядро сбрасывает лишнюю энергию квантом']}[p.type];
-      let y=QS.paragraph(ctx,v,belt[0],1.0,by+bh-0.75,5.1,ink,10,'left',true);
-      QS.paragraph(ctx,v,belt[1],1.0,y-0.05,5.1,ink3,10);
+      let y=ART.paragraph(ctx,v,belt[0],1.0,by+bh-0.75,5.1,ink,10,'left',true);
+      ART.paragraph(ctx,v,belt[1],1.0,y-0.05,5.1,ink3,10);
       v.text(ctx,'N = N₀·e^(−λt)',1.0,by+0.75,acc,10,'left',true);
       v.text(ctx,`λ = ln2/T½ = ${this.lam(p).toFixed(4)} 1/с`,1.0,by+0.4,acc,10,'left',true);
     }
     // ---- 2. кривая распада
     if(p.curve){
       const bx=-6.3, by=-5.1, bw=6.2, bh=6.45;
-      QS.frame_(ctx,v,bx,by,bw,bh,'сколько ядер осталось');
+      ART.panel(ctx,v,bx,by,bw,bh,'сколько ядер осталось');
       const gx=bx+0.95, gy=by+0.85, gw=bw-1.3, gh=bh-1.85, Tmax=p.half*5;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -19326,7 +19330,7 @@ decay:{
       v.text(ctx,'100%',gx-0.1,Y(1),ink3,9,'right');
       for(let k=1;k<=4;k++){
         const t=k*p.half, fr=Math.pow(0.5,k);
-        QS.dashed(ctx,v,X(t),gy,X(t),Y(fr),ink3); QS.dashed(ctx,v,gx,Y(fr),X(t),Y(fr),ink3);
+        ART.dashed(ctx,v,X(t),gy,X(t),Y(fr),ink3); ART.dashed(ctx,v,gx,Y(fr),X(t),Y(fr),ink3);
         v.text(ctx,`${k}T½`,X(t),gy-0.25,ink3,9,'center');
         if(k<=3) v.text(ctx,`${fr*100}%`,gx-0.1,Y(fr),ink3,9,'right');
       }
@@ -19334,14 +19338,14 @@ decay:{
       for(let i=0;i<=200;i++){ const t=Tmax*i/200; i?ctx.lineTo(X(t),Y(this.frac(p,t))):ctx.moveTo(X(t),Y(this.frac(p,t))); }
       ctx.stroke();
       const tx=X(Math.min(s.t,Tmax));
-      QS.point(ctx,v,tx,Y(f),4.5,dang);
+      ART.point(ctx,v,tx,Y(f),4.5,dang);
       v.text(ctx,`${(f*100).toFixed(1)} %`,tx+0.15,Y(f)+0.25,dang,10,'left',true);
       v.text(ctx,'каждый T½ — вдвое меньше',bx+bw-0.2,by+bh-0.75,ink3,9.5,'right');
     }
     // ---- 3. образец: 81 ядро, только что распавшиеся вспыхивают
     if(p.atoms){
       const bx=0.1, by=-5.1, bw=6.2, bh=6.45, cols=9, rows=9, stp=0.46, x0=bx+1.2, y0=by+1.55;
-      QS.frame_(ctx,v,bx,by,bw,bh,'образец: 81 ядро');
+      ART.panel(ctx,v,bx,by,bw,bh,'образец: 81 ядро');
       const fPrev=this.frac(p,Math.max(0,s.t-0.35));
       let liveCount=0;
       for(let i=0;i<cols;i++) for(let j=0;j<rows;j++){
@@ -19574,7 +19578,7 @@ forces:{
     {name:'Силы в быту (r = 1 м)',values:{mode:'compare',logr:0}}
   ],
   /* обе картинки — панели в единицах сцены, вписанные целиком */
-  fit(p,vp){ return p.mode==='compare'?QS.fitBox(vp,12.8,11.4,0,0):QS.fitBox(vp,12.8,11,0,0); },
+  fit(p,vp){ return p.mode==='compare'?ART.fitBox(vp,12.8,11.4,0,0):ART.fitBox(vp,12.8,11,0,0); },
 
   draw(ctx,s,v,p){
     if(p.mode==='compare') return this.drawCompare(ctx,s,v,p);
@@ -19592,7 +19596,7 @@ forces:{
     // ---------- ансамбль: нейтроны гаснут, протоны остаются ----------
     {
       const px=-6.4, py=0.55, pw=6.3, ph=4.95;
-      QS.frame_(ctx,v,px,py,pw,ph,'n → p + e⁻ + ν̄: ансамбль');
+      ART.panel(ctx,v,px,py,pw,ph,'n → p + e⁻ + ν̄: ансамбль');
       const bx=px+0.2, by=py+0.95, bw=pw-0.4, bh=ph-1.75;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.strokeRect(bx,by,bw,bh);
       const r=clamp(1.5/Math.sqrt(p.N),0.035,0.12);
@@ -19614,7 +19618,7 @@ forces:{
     // ---------- кривая N(t): опыт против теории ----------
     if(p.curve){
       const px=0.1, py=2.75, pw=6.3, ph=2.75;
-      QS.frame_(ctx,v,px,py,pw,ph,'N(t): опыт — и теория - -');
+      ART.panel(ctx,v,px,py,pw,ph,'N(t): опыт — и теория - -');
       const gx=px+0.55, gy=py+0.4, gw=pw-0.8, gh=ph-1.05;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -19628,10 +19632,10 @@ forces:{
       ctx.strokeStyle=meas; ctx.lineWidth=v.lw(2); ctx.beginPath();
       s.trace.forEach((q,i)=>{ const x=X(q[0]),y=Y(q[1]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
       ctx.stroke();
-      QS.point(ctx,v,X(s.t),Y(s.left),3.2,meas);
+      ART.point(ctx,v,X(s.t),Y(s.left),3.2,meas);
       const th=this.halfLife/p.boost;
       if(th<=Tmax){
-        QS.dashed(ctx,v,X(th),gy,X(th),Y(p.N/2),ok,.7); QS.dashed(ctx,v,gx,Y(p.N/2),X(th),Y(p.N/2),ok,.7);
+        ART.dashed(ctx,v,X(th),gy,X(th),Y(p.N/2),ok,.7); ART.dashed(ctx,v,gx,Y(p.N/2),X(th),Y(p.N/2),ok,.7);
         v.text(ctx,'T½',X(th),gy-0.2,ok,9.5,'center',true);
         v.text(ctx,'½',gx-0.12,Y(p.N/2),ok,9.5,'right',true);
       }
@@ -19640,7 +19644,7 @@ forces:{
     // ---------- последний распад: сумма импульсов равна нулю ----------
     if(p.vec){
       const px=0.1, py=0.55, pw=6.3, ph=2.0;
-      QS.frame_(ctx,v,px,py,pw,ph,'последний распад: Σp⃗ = 0');
+      ART.panel(ctx,v,px,py,pw,ph,'последний распад: Σp⃗ = 0');
       if(s.last){
         const cx=px+2.0, cy=py+0.85, K=0.7/Math.max(Q,1e-6);
         const a1=s.last.ang, a2=s.last.ang+s.last.rel;
@@ -19650,7 +19654,7 @@ forces:{
         ctx.globalAlpha=.45+0.55*s.flash;
         v.arrow(ctx,cx,cy,cx+ex,cy+ey,acc); v.arrow(ctx,cx,cy,cx+vx,cy+vy,ink3); v.arrow(ctx,cx,cy,cx+qx,cy+qy,dang);
         ctx.globalAlpha=1;
-        QS.point(ctx,v,cx,cy,2.6,ink);
+        ART.point(ctx,v,cx,cy,2.6,ink);
         v.text(ctx,`e⁻: ${s.last.T.toFixed(3)} МэВ`,px+3.35,py+1.2,acc,9.5,'left',true);
         v.text(ctx,`ν̄: ${(Q-s.last.T).toFixed(3)} МэВ`,px+3.35,py+0.85,ink3,9.5,'left',true);
         v.text(ctx,'p: отдача ≈ 0',px+3.35,py+0.5,dang,9.5,'left',true);
@@ -19660,7 +19664,7 @@ forces:{
     // ---------- спектр: главное доказательство существования нейтрино ----------
     if(p.spec){
       const px=-6.4, py=-5.5, pw=12.8, ph=5.85;
-      QS.frame_(ctx,v,px,py,pw,ph,'спектр энергий электрона: сплошной, а не одна линия');
+      ART.panel(ctx,v,px,py,pw,ph,'спектр энергий электрона: сплошной, а не одна линия');
       const gx=px+0.4, gy=py+1.85, gw=pw-0.8, gh=ph-2.75, nb=s.hist.length;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -19684,8 +19688,8 @@ forces:{
         ctx.beginPath(); ctx.moveTo(ax,gy); ctx.lineTo(ax,gy+gh*0.7); ctx.stroke();
         v.text(ctx,`среднее ⟨T⟩ = ${av.toFixed(3)}`,ax+0.12,gy+gh*0.7+0.18,meas,9.5,'left',true);
       }
-      const yy=QS.paragraph(ctx,v,`красная черта: будь продуктов распада только два (p и e⁻), электрон всегда уносил бы ровно ${Q.toFixed(3)} МэВ.`,px+0.25,py+1.2,pw-0.5,dang,9.5);
-      QS.paragraph(ctx,v,'Сплошной спектр — след третьей, невидимой частицы. Так Паули в 1930 году предсказал нейтрино.',px+0.25,yy,pw-0.5,ink3,9.5);
+      const yy=ART.paragraph(ctx,v,`красная черта: будь продуктов распада только два (p и e⁻), электрон всегда уносил бы ровно ${Q.toFixed(3)} МэВ.`,px+0.25,py+1.2,pw-0.5,dang,9.5);
+      ART.paragraph(ctx,v,'Сплошной спектр — след третьей, невидимой частицы. Так Паули в 1930 году предсказал нейтрино.',px+0.25,yy,pw-0.5,ink3,9.5);
     }
   },
 
@@ -19758,9 +19762,9 @@ forces:{
 
     // ---- вывод: абзацы с переносом — в узком окне строки не вылезают
     let y=gy-1.05; const W=12.6, x0=-6.3;
-    y=QS.paragraph(ctx,v,'У сильного и слабого радиус конечный: за ним сила гаснет как e^(−r/r₀) — на графике это обрыв.',x0,y,W,ink3,9.5);
-    y=QS.paragraph(ctx,v,'Привычный порядок «сильное > ЭМ > слабое > тяготение» верен на 10⁻¹⁸ м; на 1 фм слабое уже вымерло.',x0,y-0.08,W,ink3,9.5);
-    QS.paragraph(ctx,v,'ЭМ в 10³⁶ раз сильнее тяготения, но заряды двух знаков гасят друг друга, а масса — одного знака: поэтому звёздами и галактиками правит самая слабая из четырёх сил.',x0,y-0.08,W,ink,9.5);
+    y=ART.paragraph(ctx,v,'У сильного и слабого радиус конечный: за ним сила гаснет как e^(−r/r₀) — на графике это обрыв.',x0,y,W,ink3,9.5);
+    y=ART.paragraph(ctx,v,'Привычный порядок «сильное > ЭМ > слабое > тяготение» верен на 10⁻¹⁸ м; на 1 фм слабое уже вымерло.',x0,y-0.08,W,ink3,9.5);
+    ART.paragraph(ctx,v,'ЭМ в 10³⁶ раз сильнее тяготения, но заряды двух знаков гасят друг друга, а масса — одного знака: поэтому звёздами и галактиками правит самая слабая из четырёх сил.',x0,y-0.08,W,ink,9.5);
   },
   sup(e){
     const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
@@ -19845,7 +19849,7 @@ quarks:{
      подписи стояли пиксельными сдвигами от одной точки и в узком окне
      наезжали друг на друга. Теперь: частица, сложение зарядов на числовой
      оси, таблица «кирпичиков» и живая картинка конфайнмента. */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.4,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.4,0,0); },
   /* заряд дробью: 2/3 → «+2/3» */
   fraction(q){ const t=Math.round(Math.abs(q)*3); return (q<-1e-9?'−':'+')+(t%3===0?String(t/3):t+'/3'); },
   /* глюон — пружинка между кварками */
@@ -19868,7 +19872,7 @@ quarks:{
     // ---- 1. частица
     {
       const bx=-6.3, by=0.2, bw=6.1, bh=4.9, CX=bx+bw/2, CY=by+2.35, RC=1.45;
-      QS.frame_(ctx,v,bx,by,bw,bh,c.quarks?`${c.name}: из чего состоит`:`${c.name}: не делится`);
+      ART.panel(ctx,v,bx,by,bw,bh,c.quarks?`${c.name}: из чего состоит`:`${c.name}: не делится`);
       if(c.quarks){
         ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(1.4);
         ctx.beginPath(); ctx.arc(CX,CY,RC,0,7); ctx.stroke(); ctx.globalAlpha=1;
@@ -19892,7 +19896,7 @@ quarks:{
     // ---- 2. заряд — сумма зарядов кварков: стрелки на числовой оси
     if(p.sum){
       const bx=0.1, by=0.2, bw=6.2, bh=4.9, X=q=>bx+3.1+q*1.9, yA=by+1.35;
-      QS.frame_(ctx,v,bx,by,bw,bh,'заряд = сумма зарядов кварков');
+      ART.panel(ctx,v,bx,by,bw,bh,'заряд = сумма зарядов кварков');
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(-1.4),yA); ctx.lineTo(X(1.4),yA); ctx.stroke();
       for(let k=-4;k<=4;k++){ const q=k/3, big=k%3===0;
         ctx.beginPath(); ctx.moveTo(X(q),yA-(big?0.12:0.06)); ctx.lineTo(X(q),yA+(big?0.12:0.06)); ctx.stroke();
@@ -19910,12 +19914,12 @@ quarks:{
           sum2+=q; });
         const ch=Math.round(sum2);
         v.arrow(ctx,X(0),yA+0.02,X(ch),yA+0.02,meas);
-        QS.point(ctx,v,X(ch),yA,4,meas);
+        ART.point(ctx,v,X(ch),yA,4,meas);
         v.text(ctx,`итог: ${ch>0?'+':ch<0?'−':''}${Math.abs(ch)} — заряд целый`,bx+bw/2,by+0.62,meas,10,'center',true);
         const B=this.baryon(p);
         v.text(ctx,`барионное число ${c.quarks.map(k=>k.length>1?'−⅓':'⅓').join(' + ').replace('+ −','− ')} = ${Math.round(B)}`,bx+bw/2,by+0.28,ink3,9.5,'center');
       } else {
-        v.arrow(ctx,X(0),yA+0.02,X(-1),yA+0.02,meas); QS.point(ctx,v,X(-1),yA,4,meas);
+        v.arrow(ctx,X(0),yA+0.02,X(-1),yA+0.02,meas); ART.point(ctx,v,X(-1),yA,4,meas);
         v.text(ctx,'у электрона заряд −1 — он свой,',bx+bw/2,by+3.3,ink,10,'center');
         v.text(ctx,'а не сумма долей: кварков нет',bx+bw/2,by+2.95,ink,10,'center');
         v.text(ctx,'барионное число 0',bx+bw/2,by+0.4,ink3,10,'center');
@@ -19924,7 +19928,7 @@ quarks:{
     // ---- 3. кирпичики: кварки и лептоны
     if(p.table){
       const bx=-6.3, by=-5.1, bw=6.1, bh=5.0, exists=new Set((c.quarks||[]).map(k=>k[0]));
-      QS.frame_(ctx,v,bx,by,bw,bh,'кирпичики вещества');
+      ART.panel(ctx,v,bx,by,bw,bh,'кирпичики вещества');
       v.text(ctx,'кварки',bx+1.45,by+bh-0.8,dang,10,'center',true);
       v.text(ctx,'лептоны',bx+4.5,by+bh-0.8,acc,10,'center',true);
       const qs=[['u','верхний','+2/3'],['d','нижний','−1/3'],['s','странный','−1/3']];
@@ -19946,7 +19950,7 @@ quarks:{
     // ---- 4. конфайнмент: кварк тянут — трубка рвётся — рождается пара
     {
       const bx=0.1, by=-5.1, bw=6.2, bh=5.0, T=6, f=((t%T)+T)%T/T, y0=by+2.55, xL=bx+0.8;
-      QS.frame_(ctx,v,bx,by,bw,bh,'почему кварк не выбить');
+      ART.panel(ctx,v,bx,by,bw,bh,'почему кварк не выбить');
       const d=f<0.55?0.7+f/0.55*3.6:4.3, xR=xL+d;
       if(f<0.55){
         // трубка глюонного поля: ширина постоянна, энергия растёт с длиной
@@ -20621,15 +20625,15 @@ crystal:{
     {name:'Металлическая: медь',values:{kind:'metal'}},
     {name:'Молекулярная: лёд',values:{kind:'molecular'}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
   /* атом-облако: полупрозрачный круг и ядро */
   cloudOf(ctx,v,x,y,r,col,alpha){ ctx.fillStyle=col; ctx.globalAlpha=alpha==null?.16:alpha; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
     ctx.globalAlpha=.5; ctx.strokeStyle=col; ctx.lineWidth=v.lw(1); ctx.stroke(); ctx.globalAlpha=1; },
-  ionOf(ctx,v,x,y,r,col,signOf){ QS.point(ctx,v,x,y,1,col); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
+  ionOf(ctx,v,x,y,r,col,signOf){ ART.point(ctx,v,x,y,1,col); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
     if(signOf) v.text(ctx,signOf,x,y,'#fff',Math.max(9,Math.round(r*26)),'center',true); },
   large(ctx,s,v,p,col){
     const {acc,meas,dang,sec,ink,ink3}=col, t=s.t, u=(t%6)/6, cy=2.45;
-    const A=[-4.55,cy], B=[-1.25,cy], e=(x,y,c)=>QS.point(ctx,v,x,y,3.4,c||meas);
+    const A=[-4.55,cy], B=[-1.25,cy], e=(x,y,c)=>ART.point(ctx,v,x,y,3.4,c||meas);
     if(p.kind==='ionic'){
       // натрий отдаёт единственный внешний электрон хлору
       const re=clamp((u-0.25)/0.25,0,1), approach=clamp((u-0.55)/0.3,0,1), d=approach*0.45;
@@ -20672,7 +20676,7 @@ crystal:{
       v.text(ctx,f>0?'δ−':'δ+',c[0]+0.75,c[1]+0.75,f>0?acc:dang,10,'center',true);
       v.text(ctx,f>0?'δ+':'δ−',c[0]-0.75,c[1]+0.75,f>0?dang:acc,10,'center',true);
     }
-    QS.dashed(ctx,v,a[0]+1.0,cy,b[0]-1.0,cy,ink3,.5);
+    ART.dashed(ctx,v,a[0]+1.0,cy,b[0]-1.0,cy,ink3,.5);
     return 'облака смещаются: слабое притяжение';
   },
   lattice(ctx,s,v,p,col,x0,y0){
@@ -20681,14 +20685,14 @@ crystal:{
       const x=x0+i*st+jitter(i,j), y=y0-j*st+jitter(j,i);
       if(p.kind==='covalent'){
         ctx.strokeStyle=acc; ctx.lineWidth=v.lw(2);
-        if(i<4){ ctx.beginPath(); ctx.moveTo(x+0.2,y); ctx.lineTo(x+st-0.2,y); ctx.stroke(); QS.point(ctx,v,x+st/2,y+0.06,2,meas); QS.point(ctx,v,x+st/2,y-0.06,2,meas); }
-        if(j<3){ ctx.beginPath(); ctx.moveTo(x,y-0.2); ctx.lineTo(x,y-st+0.2); ctx.stroke(); QS.point(ctx,v,x+0.06,y-st/2,2,meas); QS.point(ctx,v,x-0.06,y-st/2,2,meas); }
+        if(i<4){ ctx.beginPath(); ctx.moveTo(x+0.2,y); ctx.lineTo(x+st-0.2,y); ctx.stroke(); ART.point(ctx,v,x+st/2,y+0.06,2,meas); ART.point(ctx,v,x+st/2,y-0.06,2,meas); }
+        if(j<3){ ctx.beginPath(); ctx.moveTo(x,y-0.2); ctx.lineTo(x,y-st+0.2); ctx.stroke(); ART.point(ctx,v,x+0.06,y-st/2,2,meas); ART.point(ctx,v,x-0.06,y-st/2,2,meas); }
         this.ionOf(ctx,v,x,y,0.17,ink,'');
       } else if(p.kind==='ionic'){ const plus=(i+j)%2===0; this.ionOf(ctx,v,x,y,plus?0.17:0.24,plus?dang:acc,plus?'+':'−'); }
       else if(p.kind==='metal') this.ionOf(ctx,v,x,y,0.2,dang,'+');
       else { ctx.fillStyle=sec; ctx.globalAlpha=.7; ctx.beginPath(); ctx.ellipse(x,y,0.3,0.18,0.5*Math.sin(t+i+j),0,7); ctx.fill(); ctx.globalAlpha=1; }
     }
-    if(p.kind==='metal') for(let k=0;k<22;k++){ const x=x0-0.3+((k*0.77+t*(0.6+0.05*k))%4.4+4.4)%4.4, y=y0-3*st/2+1.55*Math.sin(k*1.9+t*(0.7+0.03*k)); QS.point(ctx,v,x,y,2.3,meas); }
+    if(p.kind==='metal') for(let k=0;k<22;k++){ const x=x0-0.3+((k*0.77+t*(0.6+0.05*k))%4.4+4.4)%4.4, y=y0-3*st/2+1.55*Math.sin(k*1.9+t*(0.7+0.03*k)); ART.point(ctx,v,x,y,2.3,meas); }
   },
   /* объёмная решётка: атомы сортируются по глубине, связи рисуются до атомов */
   lattice3(ctx,s,v,p,col,cx,cy,sc){
@@ -20721,26 +20725,26 @@ crystal:{
     at.map(a=>({a,e:P(a.x,a.y,a.z)})).sort((u,w)=>u.e[2]-w.e[2]).forEach(({a,e})=>{
       const depth=clamp(0.55+0.25*e[2],0.35,1);
       if(a.viewKind==='M'){ const ang=(a.x*1.7+a.y*2.3+a.z*0.9)+0.4*Math.sin(t+a.x), dx=0.16*Math.cos(ang), dy=0.16*Math.sin(ang);
-        ctx.globalAlpha=depth; QS.point(ctx,v,e[0]-dx,e[1]-dy,5,sec); QS.point(ctx,v,e[0]+dx,e[1]+dy,5,sec); ctx.globalAlpha=1; return; }
+        ctx.globalAlpha=depth; ART.point(ctx,v,e[0]-dx,e[1]-dy,5,sec); ART.point(ctx,v,e[0]+dx,e[1]+dy,5,sec); ctx.globalAlpha=1; return; }
       const r=(a.viewKind==='Cl'?0.2:(a.viewKind==='Na'?0.13:0.15))*(0.85+0.3*depth);
       const c=a.viewKind==='Cl'?acc:(a.viewKind==='Na'?dang:(a.viewKind==='+'?dang:ink));
       ctx.globalAlpha=depth; this.ionOf(ctx,v,e[0],e[1],r,c,a.viewKind==='Cl'?'−':(a.viewKind==='Na'||a.viewKind==='+'?'+':'')); ctx.globalAlpha=1; });
-    if(p.kind==='metal') for(let k=0;k<18;k++){ const q=P(Math.sin(k*1.3+t*(0.7+0.04*k))*1.1,Math.cos(k*2.1+t*(0.5+0.03*k))*1.1,Math.sin(k*0.7+t*(0.6+0.05*k))*1.1); QS.point(ctx,v,q[0],q[1],2.3,meas); }
+    if(p.kind==='metal') for(let k=0;k<18;k++){ const q=P(Math.sin(k*1.3+t*(0.7+0.04*k))*1.1,Math.cos(k*2.1+t*(0.5+0.03*k))*1.1,Math.sin(k*0.7+t*(0.6+0.05*k))*1.1); ART.point(ctx,v,q[0],q[1],2.3,meas); }
   },
   draw(ctx,s,v,p){
     const col={acc:v.c('--accent'),meas:v.c('--measure'),dang:v.c('--danger'),sec:v.c('--second'),ink:v.c('--ink-2'),ink3:v.c('--ink-3')};
     const d=this.data[p.kind];
     if(p.ebonds){
-      QS.frame_(ctx,v,-6.25,0.1,6.4,4.85,'как возникает связь');
+      ART.panel(ctx,v,-6.25,0.1,6.4,4.85,'как возникает связь');
       const txt=this.large(ctx,s,v,p,col);
       v.text(ctx,txt,-3.05,0.42,col.ink,10,'center',true);
     }
-    QS.frame_(ctx,v,0.35,0.1,5.9,4.85,`решётка: ${d.ex}`);
+    ART.panel(ctx,v,0.35,0.1,5.9,4.85,`решётка: ${d.ex}`);
     if(p.d3) this.lattice3(ctx,s,v,p,col,3.3,2.55,1.05); else this.lattice(ctx,s,v,p,col,1.4,3.8);
     v.text(ctx,p.d3?{ionic:'у иона 6 соседей другого знака',covalent:'у атома 4 соседа — тетраэдр',metal:'ионы в вершинах и центрах граней',molecular:'в узлах — целые молекулы'}[p.kind]
       :{ionic:'ионы чередуются: + − + −',covalent:'каждая чёрточка — общая пара',metal:'ионы в «море» электронов',molecular:'целые молекулы, связи слабые'}[p.kind],3.3,0.42,col.ink3,p.d3?9:10);
     if(p.props){
-      QS.frame_(ctx,v,-6.25,-4.95,12.5,4.85,'сравнение: энергия связи на атом и свойства');
+      ART.panel(ctx,v,-6.25,-4.95,12.5,4.85,'сравнение: энергия связи на атом и свойства');
       const order=['covalent','metal','ionic','molecular'], x0=-3.6, W=4.6;
       order.forEach((k,i)=>{ const dd=this.data[k], y=-1.35-i*0.85, on=k===p.kind;
         if(on){ ctx.fillStyle=col.acc; ctx.globalAlpha=.1; ctx.fillRect(-6.1,y-0.38,12.2,0.76); ctx.globalAlpha=1; }
@@ -20793,15 +20797,15 @@ fermi:{
   kT(p){ return this.kB*p.T/this.e; },
   BX:[-6.0,-0.3], BY:[0.25,4.3],
   /* скорость на картинке: электроны заполняют шар Ферми — |v| = vF·∛u */
-  newItem(s,p){ const vs=1.6*this.vF(p)/1.57e6, a=QS.rnd(s)*2*Math.PI, m=vs*Math.cbrt(QS.rnd(s)); return [m*Math.cos(a),m*Math.sin(a),m/vs]; },
+  newItem(s,p){ const vs=1.6*this.vF(p)/1.57e6, a=ART.rnd(s)*2*Math.PI, m=vs*Math.cbrt(ART.rnd(s)); return [m*Math.cos(a),m*Math.sin(a),m/vs]; },
   init(p){ const s={t:0,seed:19261926,elOf:[],__stop:null};
-    for(let i=0;i<46;i++){ const [vx,vy,q]=this.newItem(s,p); s.elOf.push({x:this.BX[0]+QS.rnd(s)*(this.BX[1]-this.BX[0]),y:this.BY[0]+QS.rnd(s)*(this.BY[1]-this.BY[0]),vx,vy,q}); }
+    for(let i=0;i<46;i++){ const [vx,vy,q]=this.newItem(s,p); s.elOf.push({x:this.BX[0]+ART.rnd(s)*(this.BX[1]-this.BX[0]),y:this.BY[0]+ART.rnd(s)*(this.BY[1]-this.BY[0]),vx,vy,q}); }
     return s; },
   step(s,dt,p){
     s.t+=dt;
     for(const e of s.elOf){
       if(p.field){ e.vx+=dt*1.2;                         // поле разгоняет, столкновения сбрасывают
-        if(QS.rnd(s)<dt/0.5){ const [vx,vy,q]=this.newItem(s,p); e.vx=vx; e.vy=vy; e.q=q; } }
+        if(ART.rnd(s)<dt/0.5){ const [vx,vy,q]=this.newItem(s,p); e.vx=vx; e.vy=vy; e.q=q; } }
       e.x+=e.vx*dt; e.y+=e.vy*dt;
       if(e.x<this.BX[0]){ if(p.field){ e.x=this.BX[1]-0.01; } else { e.x=this.BX[0]; e.vx=Math.abs(e.vx); } }
       if(e.x>this.BX[1]){ if(p.field){ e.x=this.BX[0]+0.01; } else { e.x=this.BX[1]; e.vx=-Math.abs(e.vx); } }
@@ -20830,25 +20834,25 @@ fermi:{
     {name:'Натрий: низкая плотность электронов',values:{metal:'na',T:300}},
     {name:'Медь под напряжением: дрейф',values:{metal:'cu',T:300,field:true}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const EF=this.EF(p), kT=this.kT(p);
     // ---- кусок металла
-    QS.frame_(ctx,v,-6.25,-0.05,6.2,5.0,`${this.ruName[p.metal]}: ионы и электронный газ`);
+    ART.panel(ctx,v,-6.25,-0.05,6.2,5.0,`${this.ruName[p.metal]}: ионы и электронный газ`);
     const amp=0.012+0.05*Math.sqrt(p.T/3000);
     for(let i=0;i<6;i++) for(let j=0;j<4;j++){ const x=-5.55+i*1.0+amp*Math.sin(s.t*9+i*2.1+j), y=0.75+j*1.0+amp*Math.cos(s.t*8+j*1.7+i);
       ctx.fillStyle=dang; ctx.globalAlpha=.75; ctx.beginPath(); ctx.arc(x,y,0.17,0,7); ctx.fill(); ctx.globalAlpha=1; }
-    for(const e of s.elOf){ const topOf=e.q>0.93; QS.point(ctx,v,e.x,e.y,topOf?3.4:2.6,topOf?meas:acc); }
+    for(const e of s.elOf){ const topOf=e.q>0.93; ART.point(ctx,v,e.x,e.y,topOf?3.4:2.6,topOf?meas:acc); }
     if(p.field){ v.arrow(ctx,-5.8,4.55,-4.2,4.55,ink); v.text(ctx,'поле: общий медленный дрейф — ток',-4.05,4.55,ink,9,'left',true); }
     v.text(ctx,`скорости до vF = ${(this.vF(p)/1e6).toFixed(2)}·10⁶ м/с`,-3.15,0.2,ink,9,'center',true);
     // ---- море Ферми: уровни в яме
     { const gx=0.15, gw=6.1, gy=-0.05, gh=5.0, E2=1.35*EF, y0=gy+0.35, H=gh-0.95, Y=E=>y0+H*E/E2, NL=16;
-      QS.frame_(ctx,v,gx,gy,gw,gh,'«море Ферми»: уровни заняты снизу');
+      ART.panel(ctx,v,gx,gy,gw,gh,'«море Ферми»: уровни заняты снизу');
       ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.2); ctx.beginPath(); ctx.moveTo(gx+0.3,Y(E2)); ctx.lineTo(gx+0.3,y0); ctx.lineTo(gx+2.5,y0); ctx.lineTo(gx+2.5,Y(E2)); ctx.stroke();
       for(let i=0;i<NL;i++){ const E=E2*(i+0.5)/NL, y=Y(E), occ=this.f(p,E);
         ctx.strokeStyle=ink3; ctx.globalAlpha=.4; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(gx+0.4,y); ctx.lineTo(gx+2.4,y); ctx.stroke(); ctx.globalAlpha=1;
-        for(const [dx,st] of [[-0.18,'↑'],[0.18,'↓']]){ ctx.globalAlpha=occ; QS.point(ctx,v,gx+1.4+dx,y,3.2,E<EF?acc:meas); ctx.globalAlpha=1; } }
+        for(const [dx,st] of [[-0.18,'↑'],[0.18,'↓']]){ ctx.globalAlpha=occ; ART.point(ctx,v,gx+1.4+dx,y,3.2,E<EF?acc:meas); ctx.globalAlpha=1; } }
       ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.5);
       ctx.beginPath(); ctx.moveTo(gx+0.3,Y(EF)); ctx.lineTo(gx+2.7,Y(EF)); ctx.stroke(); ctx.restore();
       v.text(ctx,`EF = ${EF.toFixed(2)} эВ`,gx+2.8,Y(EF),dang,10,'left',true);
@@ -20859,7 +20863,7 @@ fermi:{
     // ---- лупа у уровня Ферми
     if(p.dist){
       const gx=-6.25, gw=12.5, gy=-4.95, gh=4.7, W=0.6, X=E=>gx+0.7+(gw-1.4)*(E-EF+W)/(2*W), y0=gy+0.75, H=gh-1.7;
-      QS.frame_(ctx,v,gx,gy,gw,gh,'лупа: заселённость f(E) около EF (±0,6 эВ)');
+      ART.panel(ctx,v,gx,gy,gw,gh,'лупа: заселённость f(E) около EF (±0,6 эВ)');
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(EF-W),y0); ctx.lineTo(X(EF+W),y0); ctx.moveTo(X(EF-W),y0); ctx.lineTo(X(EF-W),y0+H); ctx.stroke();
       for(let dE=-0.6;dE<=0.61;dE+=0.3) v.text(ctx,dE===0?'EF':`${dE>0?'+':'−'}${Math.abs(dE).toFixed(1)}`,X(EF+dE),y0-0.25,ink3,9);
       v.text(ctx,'1',X(EF-W)-0.15,y0+H,ink3,9,'right'); v.text(ctx,'0',X(EF-W)-0.15,y0,ink3,9,'right');
@@ -20956,7 +20960,7 @@ binding:{
     {name:'Свинец-208',values:{A:208}},
     {name:'Кислород-16: слияние двух ядер углерода… почти',values:{A:16}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
   /* ядро из нуклонов: плотная упаковка в круге, протоны и нейтроны вперемешку */
   kernel(ctx,v,x,y,A,col,newOne){
     const n=Math.min(A,90), R=0.075*Math.sqrt(Math.min(A,240))*1.05;
@@ -20971,7 +20975,7 @@ binding:{
     // ---- кривая
     const gx=-5.6, gy=0.55, gw=11.6, gh=3.75, Amax=250, Bmax=9.5;
     const X=A=>gx+gw*clamp(A/Amax,0,1), Y=b=>gy+gh*clamp(b/Bmax,0,1);
-    QS.frame_(ctx,v,-6.25,-0.05,12.5,5.0,'энергия связи на нуклон B/A, МэВ');
+    ART.panel(ctx,v,-6.25,-0.05,12.5,5.0,'энергия связи на нуклон B/A, МэВ');
     const pk=this.peak();
     if(p.zones){
       ctx.fillStyle=acc; ctx.globalAlpha=.08; ctx.fillRect(gx,gy,X(pk.A)-gx,gh); ctx.globalAlpha=1;
@@ -20986,14 +20990,14 @@ binding:{
     ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.2); ctx.beginPath();
     for(let A=20;A<=Amax;A++){ const x=X(A), y=Y(this.BperA(A)); A===20?ctx.moveTo(x,y):ctx.lineTo(x,y); }
     ctx.stroke();
-    if(p.data) for(const [A,b] of this.measured) QS.point(ctx,v,X(A),Y(b),3,meas);
+    if(p.data) for(const [A,b] of this.measured) ART.point(ctx,v,X(A),Y(b),3,meas);
     v.text(ctx,`вершина: A ≈ ${pk.A} (железо, никель)`,X(pk.A)+0.2,Y(pk.B)-0.5,acc,10,'left',true);
     const bA=p.A<=20?this.Bm(p.A)/p.A:this.BperA(p.A);
-    QS.point(ctx,v,X(p.A),Y(bA),5,dang);
+    ART.point(ctx,v,X(p.A),Y(bA),5,dang);
     v.text(ctx,`A = ${p.A}: ${bA.toFixed(2)}`,X(p.A)+(p.A>180?-0.15:0.15),Y(bA)-0.3,dang,10,p.A>180?'right':'left',true);
     // ---- реакция
     if(p.react){
-      QS.frame_(ctx,v,-6.25,-4.95,12.5,4.7,p.A>=100?'деление: откуда берётся энергия':(p.A<=20?'синтез: откуда берётся энергия':'ядро у вершины'));
+      ART.panel(ctx,v,-6.25,-4.95,12.5,4.7,p.A>=100?'деление: откуда берётся энергия':(p.A<=20?'синтез: откуда берётся энергия':'ядро у вершины'));
       const T=4, u=(s.t%T)/T, cy=-2.4;
       if(p.A>=100 || p.A<=20){
         const division=p.A>=100, a=Math.floor(p.A/2), b=p.A-a;
@@ -21064,7 +21068,7 @@ antimatter:{
   init(p){ return {t:0,ph:0,seed:1932,hitsList:[],cycleOf:-1,axis:0.6,__stop:null}; },
   step(s,dt,p){ s.t+=dt; if(!p.anim) return; s.ph+=dt;
     const T=3.6, k=Math.floor(s.ph/T);
-    if(k!==s.cycleOf){ s.cycleOf=k; s.axis=QS.rnd(s)*Math.PI; }
+    if(k!==s.cycleOf){ s.cycleOf=k; s.axis=ART.rnd(s)*Math.PI; }
     const u=(s.ph%T)/T;
     if(p.proc==='annih' && u>0.93 && !s.mark_){ s.mark_=true; s.hitsList.push({a:s.axis,t:s.ph}); if(s.hitsList.length>14) s.hitsList.shift(); }
     if(u<0.5) s.mark_=false;
@@ -21099,7 +21103,7 @@ antimatter:{
     {name:'Ровно на пороге',values:{proc:'pair',Eg:1.03}},
     {name:'Энергии не хватает — пары нет',values:{proc:'pair',Eg:0.8}}
   ],
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
   particle(ctx,v,x,y,col,txt){
     ctx.fillStyle=col; ctx.globalAlpha=.18; ctx.beginPath(); ctx.arc(x,y,0.42,0,7); ctx.fill(); ctx.globalAlpha=1;
     ctx.beginPath(); ctx.arc(x,y,0.24,0,7); ctx.fill(); v.text(ctx,txt,x,y,'#fff',10,'center',true);
@@ -21155,7 +21159,7 @@ antimatter:{
       }
       if(p.bal){
         const y=-3.75, x0=-4.5, k=2.2/this.me;
-        QS.frame_(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
+        ART.panel(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
         v.text(ctx,'до',x0-0.3,y+0.45,ink,10,'right',true); v.text(ctx,'после',x0-0.3,y-0.45,ink,10,'right',true);
         const bar=(x,yy,w,c,t)=>{ ctx.fillStyle=c; ctx.globalAlpha=.85; ctx.fillRect(x,yy-0.2,w,0.4); ctx.globalAlpha=1; v.text(ctx,t,x+w/2,yy,'#fff',9,'center',true); };
         bar(x0,y+0.45,this.me*k,acc,'e⁻ 0,511'); bar(x0+this.me*k+0.05,y+0.45,this.me*k,dang,'e⁺ 0,511');
@@ -21168,7 +21172,7 @@ antimatter:{
       const w1=clamp(u/0.4,0,1);
       ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(N[0],N[1]-0.55,0.3,0,7); ctx.fill();
       v.text(ctx,'ядро',N[0],N[1]-1.1,ink3,9);
-      if(u<0.4) QS.packet(ctx,v,-5.6+(N[0]+5.3)*w1,N[1],0,0.3,0.22,0.4,s.ph*16,sec,2.2);
+      if(u<0.4) ART.packet(ctx,v,-5.6+(N[0]+5.3)*w1,N[1],0,0.3,0.22,0.4,s.ph*16,sec,2.2);
       v.text(ctx,`γ ${p.Eg} МэВ →`,-5.6,N[1]+0.6,sec,10,'left',true);
       if(u>=0.4){
         if(ok){
@@ -21184,13 +21188,13 @@ antimatter:{
           v.text(ctx,'в магнитном поле e⁻ и e⁺ закручиваются в разные стороны',0,-2.0,ink,10,'center',true);
           v.text(ctx,'заряды противоположные, массы одинаковые — спирали зеркальные',0,-2.4,ink3,9,'center');
         } else {
-          const w=clamp((u-0.4)/0.6,0,1); QS.packet(ctx,v,N[0]+0.3+5.2*w,N[1],0,0.3,0.22,0.4,s.ph*16,sec,2.2);
+          const w=clamp((u-0.4)/0.6,0,1); ART.packet(ctx,v,N[0]+0.3+5.2*w,N[1],0,0.3,0.22,0.4,s.ph*16,sec,2.2);
           v.text(ctx,`энергии ${p.Eg} МэВ меньше 2mc² = 1,022 МэВ — пара не рождается, фотон летит дальше`,0,-2.0,dang,10,'center',true);
         }
       }
       if(p.bal){
         const y=-3.75, x0=-4.2, k=6.0/Math.max(p.Eg,1.1);
-        QS.frame_(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
+        ART.panel(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
         const bar=(x,yy,w,c,t)=>{ if(w<=0) return; ctx.fillStyle=c; ctx.globalAlpha=.85; ctx.fillRect(x,yy-0.2,w,0.4); ctx.globalAlpha=1; if(w>0.9) v.text(ctx,t,x+w/2,yy,'#fff',9,'center',true); };
         v.text(ctx,'фотон',x0-0.2,y+0.45,ink,10,'right',true); bar(x0,y+0.45,p.Eg*k,sec,`${p.Eg} МэВ`);
         v.text(ctx,'пара',x0-0.2,y-0.45,ink,10,'right',true);
@@ -23169,9 +23173,8 @@ rutherford:{
    ============================================================================= */
 const LAB={
   /* ---------------- случайность ---------------- */
-  rnd(s){ let t=(s.seed=(s.seed+0x6D2B79F5)|0); t=Math.imul(t^(t>>>15),t|1);
-    t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; },
-  gaussOf(s){ const u=Math.max(1e-12,this.rnd(s)), w=this.rnd(s); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*w); },
+  rnd(s){ return ART.rnd(s); },
+  gaussOf(s){ return ART.gaussOf(s); },
   /* число событий за интервал при среднем μ: точно при малых μ, нормально при больших */
   poisson(s,μ){
     if(!(μ>0)) return 0;
@@ -23407,9 +23410,6 @@ const LAB={
     this.curveOf(ctx,v,M,x0,x1,t=>R.a*t+R.b,color_,false,400);
   },
   /* строка пояснения внизу стенда (переносится по ширине) */
-  paragraph(ctx,v,text,x,y,w,color,px,align,bold){
-    return QS.paragraph(ctx,v,text,x,y,w,color,px,align,bold);
-  },
   /* число ± погрешность с разумным числом знаков: 6.63 ± 0.12 */
   withErr(x,σ){
     if(!isFinite(x)) return '—';
@@ -23453,7 +23453,7 @@ const LAB={
   layout_(){ return this.narrowly()?{ax:0,ay:4.0,px:-3.8,py:-4.1}:{ax:-4.6,ay:0,px:0.5,py:0}; },
   fitBench(vp){ return this.narrowly(vp)?this.fitted(vp,8.9,15.8,0,0):this.fitted(vp,17.6,7.9,-0.4,0); },
   narrowly(vp){ const W=(vp&&vp.W)||(typeof CW!=='undefined'?CW:460), H=(vp&&vp.H)||(typeof CH!=='undefined'?CH:320); return W<1.05*H; },
-  fitted(vp,w,h,cx,cy){ return QS.fitBox(vp,w,h,cx,cy); }
+  fitted(vp,w,h,cx,cy){ return ART.fitBox(vp,w,h,cx,cy); }
 };
 globalThis.LAB=LAB;
 
@@ -23726,14 +23726,14 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
     layout_(narrowly){ return narrowly?{ax:0,ay:3.9,px:-3.9,py:-4.3}:{ax:-4.5,ay:0,px:0.6,py:0}; },
     fit(p,vp){
       const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-      if(this.narrowly(W,H)) return QS.fitBox(vp,9.0,16.4,0,-0.25-1);
-      return QS.fitBox(vp,17.8,8.2,-0.3,0);
+      if(this.narrowly(W,H)) return ART.fitBox(vp,9.0,16.4,0,-0.25-1);
+      return ART.fitBox(vp,17.8,8.2,-0.3,0);
     },
     logName(p){ return 'photoeffect:'+p.plot+(p.plot==='IU'?':'+[p.metal,p.lam,p.inten].join('|'):':'+p.metal); },
     draw(ctx,s,v,p){
       LAB.frame();
       const c=LAB.colOf(v), nd=typeof CW!=='undefined'&&this.narrowly(CW,CH), Lr=this.layout_(nd), ax=Lr.ax, ay=Lr.ay;
-      const E=this.Ephot(p), W0=this.W0(p), Em=this.Emax(p), light=QS.colorLambda(p.lam);
+      const E=this.Ephot(p), W0=this.W0(p), Em=this.Emax(p), light=ART.colorLambda(p.lam);
       /* ---- установка: лампа → монохроматор → фотоэлемент ---- */
       LAB.sourceOf(ctx,v,ax-2.9,ay+2.2,1.1,0.9,'ртутная лампа');
       LAB.meter(ctx,v,ax-1.6,ay+1.65,1.6,1.1,'');
@@ -24010,7 +24010,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       LAB.ray(ctx,v,[[ex,ey],[ex+Ld*ca,ey+Ld*sa]],c.acc,0.6);
       ctx.save(); ctx.translate(ex+Lc*ca,ey+Lc*sa); ctx.rotate(th+0.5); ctx.fillStyle=c.acc; ctx.fillRect(-0.28,-0.06,0.56,0.12); ctx.restore();
       LAB.detector(ctx,v,ex+Ld*ca,ey+Ld*sa,th,{L:0.7,W:0.42,lit:s.sch.length&&s.t-s.sch[s.sch.length-1].t<0.05});
-      if(p.ang>0.5){ QS.arcOf(ctx,v,ex,ey,0,th,0.9,c.sec); v.text(ctx,`θ = ${p.ang}°`,ex+1.2*Math.cos(th/2),ey+1.2*Math.sin(th/2),c.sec,10,'center',true); }
+      if(p.ang>0.5){ ART.arcOf(ctx,v,ex,ey,0,th,0.9,c.sec); v.text(ctx,`θ = ${p.ang}°`,ex+1.2*Math.cos(th/2),ey+1.2*Math.sin(th/2),c.sec,10,'center',true); }
       v.text(ctx,'плечо: кристалл и счётчик — тяните',ex-0.3,ey+3.55,c.ink3,8.5,'center');
       if(p.vec){
         const O=[L.ax-3.9,L.ay+2.2], Lp=1.6, q=this.pOut(p)/this.pIn(p), A=[O[0]+Lp,O[1]], B=[O[0]+Lp*q*ca,O[1]+Lp*q*sa];
@@ -24128,7 +24128,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       LAB.ray(ctx,v,[[cx,cy],[cx+Ld*Math.cos(a2),cy+Ld*Math.sin(a2)]],c.acc,0.6);
       LAB.geiger(ctx,v,cx+Ld*Math.cos(a2),cy+Ld*Math.sin(a2)-0.0,0.01,{});
       LAB.detector(ctx,v,cx+Ld*Math.cos(a2),cy+Ld*Math.sin(a2),a2,{L:0.8,W:0.42,lit:s.sch.length&&s.t-s.sch[s.sch.length-1].t<0.05});
-      QS.arcOf(ctx,v,cx,cy,0,a2,1.0,c.sec);
+      ART.arcOf(ctx,v,cx,cy,0,a2,1.0,c.sec);
       v.text(ctx,`2φ = ${(a2*180/Math.PI).toFixed(1)}°,  λ = 2d·sin φ = ${lambdaCur.toFixed(0)} пм`,ax,ay+3.0,c.ink2,9,'center',true);
       v.text(ctx,'счётчик Гейгера ходит за кристаллом',ax,ay+2.6,c.ink3,8.5,'center');
       LAB.displayOf(ctx,v,ax-4.0,ay-3.0,3.6,0.7,String(s.N),{name_:'отсчётов всего'});
@@ -24249,7 +24249,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
         LAB.meter(ctx,v,ax-2.8,gy-0.35,1.1,0.7,''); v.text(ctx,'H₂',ax-2.25,gy,c.ink2,10,'center',true);
         v.text(ctx,'кювета с водородом',ax-2.25,gy-0.6,c.ink3,8.5,'center');
       } else {
-        LAB.rectOf(ctx,ax-4.1,gy-0.22,2.2,0.44,0.22); ctx.fillStyle=QS.colorLambda(p.proc==='stim'?this.lamNm(p):656); ctx.globalAlpha=.55; ctx.fill(); ctx.globalAlpha=1;
+        LAB.rectOf(ctx,ax-4.1,gy-0.22,2.2,0.44,0.22); ctx.fillStyle=ART.colorLambda(p.proc==='stim'?this.lamNm(p):656); ctx.globalAlpha=.55; ctx.fill(); ctx.globalAlpha=1;
         ctx.strokeStyle=c.ink2; ctx.lineWidth=v.lw(1.3); ctx.stroke();
         v.text(ctx,p.proc==='stim'?'резонатор с водородом':'разрядная трубка H₂',ax-3.0,gy-0.55,c.ink3,8.5,'center');
       }
@@ -24258,9 +24258,9 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       ctx.fillStyle=c.ink2; ctx.fillRect(gx-0.05,gy-0.55,0.1,1.1);
       v.text(ctx,'решётка 300/мм',gx,gy-0.8,c.ink3,8.5,'center');
       const Ld=3.0;
-      LAB.ray(ctx,v,[[gx,gy],[gx+Ld*Math.cos(φ),gy+Ld*Math.sin(φ)]],QS.colorLambda(lambdaCur),0.8);
+      LAB.ray(ctx,v,[[gx,gy],[gx+Ld*Math.cos(φ),gy+Ld*Math.sin(φ)]],ART.colorLambda(lambdaCur),0.8);
       LAB.detector(ctx,v,gx+Ld*Math.cos(φ),gy+Ld*Math.sin(φ),φ,{L:0.75,W:0.42,lit:s.sch.length&&s.t-s.sch[s.sch.length-1].t<0.05});
-      QS.arcOf(ctx,v,gx,gy,0,φ,1.1,c.sec);
+      ART.arcOf(ctx,v,gx,gy,0,φ,1.1,c.sec);
       v.text(ctx,`φ = ${(φ*180/Math.PI).toFixed(2)}°,  λ = d·sin φ = ${lambdaCur.toFixed(1)} нм`,ax,ay+3.0,c.ink2,9,'center',true);
       v.text(ctx,`выбрано: ${this.hi(p)} → ${this.lo(p)}, теория λ = ${this.lamNm(p).toFixed(1)} нм`,ax,ay+2.6,c.acc,9,'center');
       LAB.displayOf(ctx,v,ax-4.0,ay-3.0,3.6,0.7,String(s.N),{name_:'отсчётов'});
@@ -24269,7 +24269,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       const px=L.px, py=L.py, pts=LAB.sweepPoints(s.rr_,a,b), ymax=Math.max(10,...pts.map(q=>q.y+q.σ));
       const M=LAB.graphOf(ctx,v,{x:px,y:py-0.15,w:7.6,h:3.75,x0:a,x1:b,y0:0,y1:ymax*1.1,xl:'λ, нм',yl:'имп/с',name_:`спектр · проходов ${s.rr_.passCount}`});
       // цветная полоска видимого диапазона под осью
-      for(let l=Math.max(a,380);l<Math.min(b,750);l+=(b-a)/300){ ctx.fillStyle=QS.colorLambda(l); ctx.fillRect(M.X(l),M.y-LAB.px(3),Math.abs(M.X(l+(b-a)/300)-M.X(l))+LAB.px(0.5),LAB.px(3)); }
+      for(let l=Math.max(a,380);l<Math.min(b,750);l+=(b-a)/300){ ctx.fillStyle=ART.colorLambda(l); ctx.fillRect(M.X(l),M.y-LAB.px(3),Math.abs(M.X(l+(b-a)/300)-M.X(l))+LAB.px(0.5),LAB.px(3)); }
       LAB.pointsOf(ctx,v,M,pts,c.acc,p.scale?1.6:2.2);
       const xu=M.X(lambdaCur); ctx.strokeStyle=c.meas; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(xu,M.y); ctx.lineTo(xu,M.y+M.h); ctx.stroke();
       const sel=this.lamNm(p); if(sel>=a&&sel<=b){ ctx.strokeStyle=c.dang; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath(); ctx.moveTo(M.X(sel),M.y); ctx.lineTo(M.X(sel),M.y+M.h); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); }
@@ -24888,7 +24888,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       v.text(ctx,`фольга: ${({79:'золото',47:'серебро',29:'медь',13:'алюминий'})[p.Z]}`,cx+0.15,cy-1.1,c.ink2,8.5,'left');
       LAB.ray(ctx,v,[[cx,cy],[cx+2.3*Math.cos(θ),cy+2.3*Math.sin(θ)]],c.acc,0.5);
       LAB.detector(ctx,v,cx+2.3*Math.cos(θ),cy+2.3*Math.sin(θ),θ,{L:0.8,W:0.45,lit:s.sch.length&&s.t-s.sch[s.sch.length-1].t<0.06});
-      QS.arcOf(ctx,v,cx,cy,0,θ,0.9,c.sec); v.text(ctx,`θ = ${p.thd}°`,cx+1.25*Math.cos(θ/2),cy+1.25*Math.sin(θ/2),c.sec,10,'center',true);
+      ART.arcOf(ctx,v,cx,cy,0,θ,0.9,c.sec); v.text(ctx,`θ = ${p.thd}°`,cx+1.25*Math.cos(θ/2),cy+1.25*Math.sin(θ/2),c.sec,10,'center',true);
       v.text(ctx,'экран ZnS и микроскоп — тяните плечо',cx,cy+3.0,c.ink3,8.5,'center');
       const r=s.tE>0?s.N/s.tE:0;
       LAB.displayOf(ctx,v,L.ax-4.0,L.ay-3.25,2.6,0.6,String(s.N),{name_:'вспышек',fontPx:13});
@@ -24980,7 +24980,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
         LAB.detector(ctx,v,ax-2.6,ay,Math.PI,{L:1.1,W:0.6,lit,name_:'детектор 1',dy:-0.65});
         const φ=p.phi*Math.PI/180;
         LAB.detector(ctx,v,ax-2.6*Math.cos(φ),ay-2.6*Math.sin(φ),Math.PI+φ,{L:1.1,W:0.6,lit,name_:'детектор 2',dy:-0.65});
-        QS.arcOf(ctx,v,ax,ay,Math.PI,Math.PI+φ,0.8,c.sec);
+        ART.arcOf(ctx,v,ax,ay,Math.PI,Math.PI+φ,0.8,c.sec);
         v.text(ctx,`${p.phi}°`,ax+0.2,ay+0.35,c.sec,10,'left',true);
         v.text(ctx,'схема совпадений: окно 50 нс',ax,ay+2.75,c.ink3,8.5,'center');
       } else {
@@ -51815,7 +51815,7 @@ startup();
    когда её нет, значит скрипт умер по дороге, и надо чинить кэш.
    Номер выпуска тут же: сторож сверяет его с номером в разметке и ловит
    случай, когда служебный поток отдал файлы от разных версий. */
-window.PHYSIM_BUILD = '11.1.0';
+window.PHYSIM_BUILD = '12.0.0';
 window.PHYSIM_READY = true;
 
 ;

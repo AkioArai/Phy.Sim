@@ -177,363 +177,45 @@ jobs:
           # этого оболочка приняла бы их за подстановку команд. Номер версии
           # поэтому вписываем меткой и заменяем следом — иначе имена файлов
           # в описании отставали бы от выпуска (в v1.1.0 они остались 1.0.0).
-          # Числа здесь держатся в согласии с таблицей «What's inside» в README:
+          # Числа здесь держатся в согласии с разделом «Коротко» в README:
           # когда там пересчитывают симуляции, темы, формулы и задачи, эту
           # строку правят следом. Иначе описание релиза начинает отставать —
           # ровно так в v1.2.0 задач осталось 380 вместо 384.
           cat > notes.md <<'EOF'
-          **Phy.Sim — a physics course you revise by running it.** 132 live simulations,
-          56 topics, 139 step-by-step derivations, 431 formulas and 693 problems. Runs
-          offline, asks for nothing, sends nothing.
-
-          ## 10.1.0 — themes of your own, tablets, Arch Linux and a smarter workshop
-
-          Six new themes and a theme constructor: five colours give the whole interface and the scene, with a
-          live preview and a contrast check; themes pass on as a code or a file, and a day-and-night schedule
-          switches them by the clock. Tablets: upright is the phone layout, sideways the desktop bench. Arch
-          Linux: a pacman package, an AppImage and a PKGBUILD on the system Electron; native Wayland. The
-          workshop's AI task gained a work plan, school and university levels, common mistakes and a short
-          mode; the workshop checks a pasted answer at once, jumps to the line of an error, keeps earlier
-          versions and duplicates simulations. Fixed: bookmarks on the bench could not be closed.
-
-          ## 10.0.1 — fixes in modern-physics scenes
-
-          Thermal radiation: wavelengths past 680 nm were coloured green, so the spectrum went red and then
-          green again; the same colour helper is used by interference scenes. X-rays: photons now fall into
-          their own bar of the spectrum instead of crossing the whole scene. Photoeffect: labels no longer
-          overlap the tube and each other, and on a phone held upright the I(U) graph moves under the tube.
-          Thermal radiation, illuminance, Rutherford scattering and relativistic motion are drawn flat, without
-          glows; a supercritical chain reaction stops before the sphere turns into a solid blue blot.
-
-          ## 10.0.0 — the workshop: a simulation of your own, written by any AI
-
-          Describe a phenomenon in words, give the generated task to any AI, paste the answer and run it: the
-          result has parameters, examples, readouts, graphs, events, grips and a probe, like a built-in scene.
-          The model draws with the course's own shapes and palette, so it always looks like the rest of the
-          course, and runs in a sandboxed worker with no access to the page, storage or network. Check runs
-          the model on many parameter sets and turns every error, with its line, into one message for the AI.
-
-          ## 9.5.0 — a stricter look, and scenes you can take apart
-
-          Mechanics, fluids and thermodynamics are redrawn flat and strict: no gradients, no flames, theme
-          colours only. Every scene in these sections has tools of its own: square grips on the drawing that
-          change the setting they sit on, and a probe that reads local quantities at any point. Models grew
-          to cover more problems: a gas process in two legs, a vessel with up to three holes, a body on a
-          spring scale in any liquid, a falling ball with a starting speed, the Maxwell energy distribution.
-
-          ## 9.4.0 — thermodynamics by the problem book, and a section for fluids
-
-          51 more problems after Irodov (116 in all): gases in vessels, Maxwell and Boltzmann distributions,
-          processes and heat capacity, entropy and cycles, saturated vapour, fluids. Fluid dynamics is now a
-          section of its own. New scenes: pump and vessels, isothermal atmosphere and centrifuge, Maxwell speed
-          distribution, heat exchange and entropy, humid air and dew, heat-engine cycles, a rotating liquid, a
-          U-tube, Poiseuille flow. Scenes with liquids and gases are redrawn to look like the experiment.
-
-          ## 9.3.0 — the rest of mechanics, problem by problem
-
-          26 more problems after Irodov (65 in all) on work, momentum, rigid bodies, oscillations, fluids and
-          sound. New scenes: centre of mass (a boat, a bursting shell, a ballistic pendulum), a pulley with mass and
-          Maxwell's wheel, conservation of angular momentum (a turning platform, a puck on a string), adding
-          oscillations (Lissajous figures and beats). A slope with friction, a force growing as F = αt, two springs
-          in series or parallel, a pendulum in an accelerating lift and a rod pivoted at any point.
-
-          ## 9.2.0 — Irodov's problems, solved by running the model
-
-          39 problems after Irodov's «Problems in General Physics» (kinematics, dynamics, energy, gravity), retold in
-          our own words, each with a «Build in the model» button that opens the scene with the problem's data. New
-          scenes: two bodies in a stream (replaces the rocket), pursuit, block on a plank, loop-the-loop with a sphere
-          and a thread. One-dimensional motion with resistance a = a₀ − αvᵏ; projectiles with the radius of
-          curvature; circular motion with tangential acceleration; an inclined plane with a launch upward, a pulley and
-          a fixed base.
-
-          ## 9.1.0 — tools that belong to the model
-
-          Each simulation can now carry its own tools that change the model directly: carry a body along the
-          axis, pull its velocity and acceleration arrows, aim a throw by dragging, move a ship across the sea.
-          One-dimensional motion gained non-uniform laws (stages, growing acceleration) for both bodies;
-          projectile motion takes up to three bodies. New simulation: a rocket launched against an approaching
-          ship, with lead and both hitting angles. New introductory topic: dimensional analysis, X = k·Aᵃ·Bᵇ·Cᶜ,
-          with a pendulum and a dimensional balance. The home figure is a fan of forty-eight double pendulums.
-
-          ## 9.0.0 — «notebook and instrument»: a design of its own
-
-          Warm paper and graphite, ink blue for what is selected and a red pencil for measurements; square
-          corners and hairlines instead of violet cards and shadows. Literata for the notes, IBM Plex for the
-          interface and numbers, all built in. On a computer the notes are open on the left and the
-          instrument stands on the right: the scene with tools in its header, a control strip and a deck with
-          parameters (now with sliders), readouts and graphs. The home screen is a title page with a table of
-          contents and a live figure; settings were redrawn to match.
-
-          ## 8.0.0 — a Blender + Obsidian look; twelve simulations redrawn to move
-
-          A studio layout on the desktop: a ribbon and a docked topic tree on the left, the scene with a tool
-          column in the middle, a properties editor with Parameters / Notes / Problems tabs on the right, a
-          full-width timeline and a status bar below. Light theme like Obsidian, dark like Blender: neutral
-          greys, 4 px corners, compact widgets. The home screen is a splash with the live ripple tank. The
-          twelve simulations added in 7.0 are redrawn as moving models: compressions running through air, a
-          swinging standing wave, Fresnel zones adding up one by one, light as a rope through a polaroid
-          slit, pulses along mirror rays, photons from Planck's spectrum, light sprinkled on a table.
-
-          ## 7.0.0 — the scene in the middle, a ripple tank, waves, optics and modern physics
-
-          On a computer the simulation now fills the window: topics drop down from the top, the notes slide in
-          from the right, playback is a console under the scene, parameters are a card at the edge and the
-          tools fan out above the pencil (the old column layout is a setting). The home screen is a ripple
-          tank with two sources. Three new topics — sound, thermal radiation and photometry, nuclear
-          reactions — and twelve simulations: sound and beats, a resonating pipe, Fresnel zones, polarisation
-          and Brewster's angle, a spherical mirror, Planck's spectrum, illuminance, relativistic acceleration,
-          Rutherford scattering, a chain reaction, radiation shielding and a cloud chamber.
-
-          ## 6.4.0 — one simulation per topic; solids, circuits, machines, three-phase current
-
-          No simulation opens from two topics any more, and a test keeps it so. Three new topics — solids,
-          circuits and measurements, three-phase current — and nine simulations: capillary rise, a rod
-          stretched and heated, the Otto and Diesel cycles, electron drift in a wire, p–n and vacuum
-          diodes, a Wheatstone bridge with ammeter and voltmeter, a damped LC circuit, a DC motor, and
-          three-phase star/delta with a rotating field. More notes in thermodynamics and electromagnetism
-          and university-level sections for six more topics.
-
-          ## 6.3.0 — real gases, transport phenomena, current in different media
-
-          Three new topics with five simulations: van der Waals isotherms with Maxwell's construction, heat
-          conduction in a rod, Brownian motion against Einstein's formula, an electron beam between capacitor
-          plates, and electrolysis by Faraday's law. University-level sections for all of thermodynamics and
-          electricity. Section icons are plain coloured marks until real logos are drawn. Fixed: the energy
-          diagram can be hidden; switching School / University keeps full screen.
-
-          ## 6.2.0 — a soap film, momentum and fluids, university-level mechanics
-
-          The home screen is a soap film whose colours are computed from thin-film interference and the
-          CIE colour-matching functions; a finger stirs it. Two new topics — «Momentum. Jet propulsion»
-          and «Fluid mechanics» — with three new simulations (a ball hitting a wall and a mat, a draining
-          vessel, a ball in a viscous liquid). Jerk, angular kinematics, inertial forces, the
-          parallel-axis theorem and self-sustained oscillations are added to the notes, and every
-          mechanics topic gets a university-level section.
-
-          ## 6.1.0 — a light home screen, real thermodynamics, links to experiments
-
-          The home screen follows the light and dark themes. The gas sits between a hot and a cold wall:
-          a temperature gradient settles and heat flows on screen; a live speed histogram is drawn
-          against Maxwell's curve. Section icons are minimal one-colour lines. *Link to this experiment*
-          shares a simulation with its parameters. Full-screen simulation always takes the whole width.
-
-          ## 6.0.0 — the phone redesigned, a gas on the home screen
-
-          **Phone:** the simulation screen follows the author's sketch — notes, simulation picker in a
-          visible box, parameters and ⋮ on top; time bar, readouts and one row of buttons below
-          (undo, redo, speed, play/stop, reset, tools, more). Notes and parameters with graphs are
-          full-screen pages; settings live in one place.
-
-          **New splash and home:** the Φ logo draws itself; the home screen is an ideal gas coloured by
-          speed that your finger warms, with the problem of the day lying right in it. Every section has
-          its own logo; new course and tool icons.
-
-          **Content:** 96 interesting facts instead of common mistakes; a School / University switch with
-          university-level sections in five topics (vectors and derivatives, momentum and Tsiolkovsky,
-          deterministic chaos, the Maxwell distribution, Maxwell's equations).
-
-          ## 5.1.0 — a remote for the phone, and a logo
-
-          **The remote:** every parameter is a chip under the scene; pick one and drag the ruler with
-          your thumb — the scene recomputes as you go, with a light buzz on every tick. Switches flip
-          with a tap, lists become buttons. One-row transport, double-tap to fit, sliders in the
-          full parameter list.
-
-          **A logo:** the letter Φ built from an orbit, an axis and a particle — on the app icon, the
-          tab and the top bar. **Sections** are now a large number, a line icon and the first topics.
-          **The home field responds:** your finger or cursor becomes a charge.
-
-          ## 5.0.0 — a clean sheet
-
-          **The biggest redesign so far, and mostly by taking things away.** Bundled Inter,
-          Inter Tight and JetBrains Mono; a home screen with a full-width live electric field and a
-          small live picture for every section; topics without boxes and chips; a lighter phone
-          layout with five top-bar buttons and readouts only where parameters are set.
-
-          **Removed:** reading aloud, "predict first", the activity diary, the question-of-the-day
-          and tools blocks, repeated labels and captions. Lesson mode and the glossary moved to the
-          *More* menu and search.
-
-          ## 4.0.0 — a new design and tools for learning
-
-          **New look:** a dark ink top bar with the logo, bold headings, firm cards and a calmer palette;
-          the old light bar is one switch away in the settings.
-
-          **New home:** a live scene that cycles through Kepler's orbit, interference and a damped
-          oscillator; a problem of the day from the topics you are ready for; an activity diary with
-          a 20-week map of the days you studied. No streaks, no badges.
-
-          **Glossary:** 91 terms. The first mention in the notes is underlined — hover or tap for the
-          definition and the topic where it is introduced; the whole glossary is searchable.
-
-          **Lesson mode:** a topic as slides — key points, theory by subheadings, experiments, formulas,
-          pitfalls and questions — with the live scene beside it. Arrows, space, Esc; swipe on a phone.
-
-          **Predict first:** an option hides the outcome of each experiment until you have made a guess.
-          **Read aloud:** the notes are read paragraph by paragraph by the system voice.
-
-          ## 3.5.0 — room for the scene on a phone, optics redone
-
-          **Phone:** one-row transport with a "⋯" card; sideways the bar no longer covers the scene;
-          readouts as cards; the strip above the notes shows the moving bodies.
-
-          **Optics:** wavefronts and dispersion in refraction, Fresnel brightness, F and F′ as in
-          textbooks, telescopes on a distant object, wave fields in Young's experiment and the grating,
-          the secant law in the ionosphere, captions under every picture.
-
-          **Finite rotations:** up to 100 moves in three orders, with the drift after every move.
-
-          ## 3.4.0 — scenes that stay readable
-
-          **Vector arrows drawn properly** over the letter everywhere — on the scene, in readouts,
-          parameters and presets.
-
-          **Five scenes rebuilt as panels:** quarks (with live confinement), radioactive decay, neutron
-          beta decay, the nucleus with a stability map, band theory. Captions stay inside their frames.
-
-          **The picture avoids every floating panel**, the force legend picks a free corner, the readouts
-          panel is compact, words are shown as words and numbers as 1.7·10⁴. Overlapping captions fixed in
-          a dozen scenes.
-
-          ## 3.3.0 — right-handed 3D, a laser you can follow
-
-          **3D where it helps.** Minkowski's diagram in 2+1 dimensions with a real light cone and two
-          "now" planes; the EM wave with E and B in perpendicular planes; a helix for a charge moving along
-          B; rings of field around a wire; crystal lattices you can turn.
-
-          **Right-handed at last.** The 3D projection was a mirror image; now x is right, z up, y into the
-          screen. Vertical drag is inverted by default, with settings for both directions.
-
-          **Clearer scenes.** One smooth photon glyph everywhere; the laser split into an "avalanche" of
-          copied photons and the full resonator; annihilation trails and detector hits fixed; relativity
-          scenes no longer hidden under the readouts; the Lorentz-force field sign corrected.
-
-          ## 3.2.0 — motion in space, quantum scenes that move, the laser
-
-          **A third axis in mechanics.** A projectile thrown at an azimuth, in a 3D view you can
-          turn, with a side wind that bends its shadow. A new rigid-body scene explains the vector
-          of an elementary rotation angle dφ⃗, ω⃗ on the axis and v⃗ = ω⃗ × r⃗ — and shows with two
-          books why a finite rotation is not a vector. The conical pendulum is flat again.
-
-          **Quantum scenes redrawn.** Compton with an energy balance and the momentum triangle;
-          electrons building fringes one by one behind a crystal; a wave packet that really
-          spreads; the particle in a box as water in a trough — a wave and its reflection making
-          a standing wave, in 3D; a hydrogen spectrum with a spectroscope; an X-ray tube whose
-          spectrum builds up photon by photon while the anode atom shows where Kα comes from.
-
-          **Matter and nuclei.** Bonds shown forming close up; free electrons at the Fermi speed
-          with a magnifier on the Fermi edge; fission and fusion with an energy balance;
-          annihilation firing a PET detector ring, and pair-production spirals.
-
-          **New topic: the laser.** Inversion, the four-level scheme, a resonator running on the
-          rate equations — threshold, clamped gain, linear output, relaxation spikes.
-
-          ## 3.1.0 — quantum physics you can see
-
-          **Hydrogen orbitals in 3D.** Every state up to n = 6 — s, p, d, f, g, h — as a cloud
-          sampled from the exact wavefunction. Drag to turn it; colour shows the sign of ψ; a
-          thin slice shows the nodes; the radial distribution marks every node and ⟨r⟩.
-
-          **Photoeffect as Stoletov's experiment.** A vacuum tube, an anode voltage, an ammeter,
-          electrons turned back by a retarding field, the current–voltage curve and its stopping
-          voltage.
-
-          **New topics.** The double slit one electron at a time — fringes build up dot by dot
-          and vanish with a which-path detector. Spin and the Stern–Gerlach experiment — two
-          spots, cos²(θ/2) at a tilted magnet, and z–x–z.
-
-          **Fixes.** Bohr atom drawn at the scale of its orbit with correct level labels; a real
-          18-column periodic table; Hund's rule in subshells; a taller tunnelling picture; the
-          Minkowski diagram now plays out in time and is no longer hidden under the readouts;
-          the AC current swings back and forth instead of racing round.
-
-          ## 3.0.0 — relativity, alternating current and a lab
-
-          The release that rounds the course off.
-
-          **Special relativity** — a new section between optics and quantum physics. A light
-          clock whose moving copy ticks γ times slower, with the Pythagorean triangle of its
-          light path drawn and a rod carried along shortened by γ. A Minkowski diagram where the
-          rocket's axes close towards the light cone, simultaneity comes apart and 0.6c + 0.6c
-          is 0.88c. An electron pushed by a constant force in real seconds: momentum grows
-          evenly, speed creeps up to c, Newton's answer overtakes light. Five derivations, the
-          muon example worked in both frames, fifteen problems.
-
-          **Alternating current** — a series RLC circuit with current running round the
-          schematic, rotating phasors and the resonance curve; five derivations, five problems.
-
-          **Scene layers** for every simulation (scene menu): stroboscope marks at equal time
-          steps, the previous run as a ghost, a camera that follows the body, one colour per
-          force across mechanics with a legend and a scale bar, and a halo under labels. The
-          orbit gets engine burns and Kepler's equal areas; the wave shows its phase vector.
-
-          **The lab** (scene menu → Data): readings with adjustable scatter or a whole series,
-          straightened axes, a least-squares line with the uncertainties of slope and intercept,
-          a table you can copy or save as CSV.
-
-          **Accessibility and speed.** Higher-contrast secondary text in every palette, a
-          spoken description of the scene, announced verdicts, named icon buttons; a device
-          that keeps falling under 24 fps is switched to economy settings once.
-
-          ## 2.2.1 — a stricter look
-
-          **Design.** Less playful, more precise: corners of 3–7 px on one scale instead of
-          rounded pills, short straight transitions without bounce, cards and buttons that no
-          longer jump under the cursor, monochrome icons with the section colour kept to a thin
-          line, a plainer home screen, difficulty shown as bars instead of coloured dots. The
-          ripple on tap is off by default (Settings → Appearance brings it back).
-
-          **Lift.** The stick figure is gone: the load on the scales is a block, and both forces,
-          mg and N, act at its centre of mass — the material point of the second law. Problem
-          texts follow; your marks on them are kept.
-
-          ## 2.2.0 — quieter, flatter, and out of the way
-
-          **The topic header gets out of the way.** Scroll down to read and the title, summary
-          and tabs slide up; the slightest scroll up brings them back. The text underneath does
-          not move by a pixel.
-
-          **A new top bar.** Home · Course · My path, in words, and a search box for the whole
-          course in the middle. **Reading mode** hides the scene and the topic list in one click
-          and brings back exactly what was open.
-
-          **Fewer gradients.** The fades on the topic header, the home screen, the section cards
-          and the gloss on buttons are gone; notes use flat cards instead of coloured frames.
-
-          **New simulation: a lift.** In *Dynamics*: a person on bathroom scales, a real ride
-          profile (accelerate, cruise, brake) and a cable that can break. The scales read
-          m(g + a)/g — weight depends on acceleration, not on speed, and in free fall it is zero
-          while gravity is unchanged. Five problems and three new physics checks come with it.
-
-          **Fixes in scene notes.** While editing, clicking the title closed the editor; "delete"
-          lost its first click; a tucked note could not be restored with a tap (only a double
-          click, which phones do not have); a note near the edge slid off the scene after the
-          window shrank or the phone turned; after a dialog the editor did not close on a click
-          elsewhere; a note file with missing fields put a card at NaN. All fixed, and the text
-          is now saved while you type.
-
-          ### Must read
-
-          This application was developed by the creator Somi together with Claude. The AI
-          assistant wrote practically all of the course notes on its own; the only places I
-          stepped in were the introduction and a few other topics. The mobile adaptation and
-          the entire architecture of this project were likewise built by Claude, and may well
-          contain plenty of bugs. Bug reports are welcome in Issues.
-
-          ### What to download
-
-          | System | File |
+          **Phy.Sim — курс физики в моделях.** 94 симуляции, 44 темы, 522 задачи с проверкой ответа.
+          Работает без интернета, ничего не спрашивает и никуда не отправляет.
+
+          ## Что нового в __VER__
+
+          - **Код переписан в три захода.** Все имена в коде английские, большой `app.js` разделён на
+            модули, модули общаются через шину событий. Темы курса разложены по файлам разделов,
+            общие приёмы рисования сцен собраны в одном месте.
+          - **Стили почищены.** Удалены сотни объявлений, которые ничего не делали.
+          - **Курс короче и ближе к учебнику Орира.** Убраны темы и сцены вне его глав.
+          - **Прогресс не теряется.** Журнал, свои темы оформления, расписание тем и заметки из прошлых
+            версий открываются как раньше.
+          - Исправлено: вычислитель снова понимает тонны («т»), смена темы по часам сохраняет часы числами.
+
+          ## Что скачать
+
+          | Система | Файл |
           |---|---|
-          | Windows 10/11 | `Phy.Sim-Setup-__VER__.exe` — setup wizard, pick your folder and shortcuts, no admin rights |
-          | Windows, no install | `Phy.Sim-portable-__VER__.exe` — runs from a flash drive |
-          | Fedora | `Phy.Sim-__VER__.x86_64.rpm` — double-click, or `sudo dnf install ./Phy.Sim-__VER__.x86_64.rpm` |
-          | Arch Linux | `Phy.Sim-__VER__-x86_64.pkg.tar.xz` — `sudo pacman -U ./Phy.Sim-__VER__-x86_64.pkg.tar.xz`; or build a 6 MB package on the system Electron with `packaging/arch/PKGBUILD` (`makepkg -si`) |
-          | Any Linux | `Phy.Sim-__VER__-x86_64.AppImage` — `chmod +x` and run; nothing to install |
-          | Android | `phy-sim.apk` — zero permissions. Installs over an earlier version, keeping your progress. |
-          | Anything else | `phy-sim-standalone.html` in the repository — one file, opens in any browser |
+          | Windows 10/11 | `Phy.Sim-Setup-__VER__.exe` — установщик, права администратора не нужны |
+          | Windows без установки | `Phy.Sim-portable-__VER__.exe` — запускается с флешки |
+          | Fedora | `Phy.Sim-__VER__.x86_64.rpm` — `sudo dnf install ./Phy.Sim-__VER__.x86_64.rpm` |
+          | Arch Linux | `Phy.Sim-__VER__-x86_64.pkg.tar.xz` — `sudo pacman -U ./Phy.Sim-__VER__-x86_64.pkg.tar.xz` |
+          | Любой Linux | `Phy.Sim-__VER__-x86_64.AppImage` — `chmod +x` и запустить |
+          | Android | `phy-sim.apk` — ноль разрешений; ставится поверх старой версии с сохранением прогресса |
+          | Остальное | `phy-sim-standalone.html` в репозитории — один файл, открывается в любом браузере |
 
-          The course content is in Russian; the code and documentation are in English.
-          Licensed under GPL-3.0.
+          Приложение сделано вместе с ИИ-ассистентом Claude, поэтому ошибки возможны. Пишите о них в Issues.
+          Лицензия GPL-3.0.
+
+          ---
+
+          **In English, briefly:** physics, but you get to break things first. 🧪 94 simulations, offline,
+          zero permissions. This release is a big internal clean-up: English code, smaller modules, saved
+          progress carried over.
           EOF
           sed -i "s/__VER__/$VER/g" notes.md
           # Повторный выпуск того же тега не должен падать: описание правим,

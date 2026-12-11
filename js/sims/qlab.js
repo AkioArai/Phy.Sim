@@ -28,9 +28,8 @@
    ============================================================================= */
 const LAB={
   /* ---------------- случайность ---------------- */
-  rnd(s){ let t=(s.seed=(s.seed+0x6D2B79F5)|0); t=Math.imul(t^(t>>>15),t|1);
-    t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; },
-  gaussOf(s){ const u=Math.max(1e-12,this.rnd(s)), w=this.rnd(s); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*w); },
+  rnd(s){ return ART.rnd(s); },
+  gaussOf(s){ return ART.gaussOf(s); },
   /* число событий за интервал при среднем μ: точно при малых μ, нормально при больших */
   poisson(s,μ){
     if(!(μ>0)) return 0;
@@ -266,9 +265,6 @@ const LAB={
     this.curveOf(ctx,v,M,x0,x1,t=>R.a*t+R.b,color_,false,400);
   },
   /* строка пояснения внизу стенда (переносится по ширине) */
-  paragraph(ctx,v,text,x,y,w,color,px,align,bold){
-    return QS.paragraph(ctx,v,text,x,y,w,color,px,align,bold);
-  },
   /* число ± погрешность с разумным числом знаков: 6.63 ± 0.12 */
   withErr(x,σ){
     if(!isFinite(x)) return '—';
@@ -312,6 +308,6 @@ const LAB={
   layout_(){ return this.narrowly()?{ax:0,ay:4.0,px:-3.8,py:-4.1}:{ax:-4.6,ay:0,px:0.5,py:0}; },
   fitBench(vp){ return this.narrowly(vp)?this.fitted(vp,8.9,15.8,0,0):this.fitted(vp,17.6,7.9,-0.4,0); },
   narrowly(vp){ const W=(vp&&vp.W)||(typeof CW!=='undefined'?CW:460), H=(vp&&vp.H)||(typeof CH!=='undefined'?CH:320); return W<1.05*H; },
-  fitted(vp,w,h,cx,cy){ return QS.fitBox(vp,w,h,cx,cy); }
+  fitted(vp,w,h,cx,cy){ return ART.fitBox(vp,w,h,cx,cy); }
 };
 globalThis.LAB=LAB;

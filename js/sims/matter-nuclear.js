@@ -79,14 +79,14 @@ bands:{
     {name:'Металл: зоны перекрыты',values:{mat:'metal',dope:'none',T:300}}
   ],
   /* две панели — зоны и проводимость от температуры */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const Eg=this.Eg(p), metal=(p.mat==='metal');
     // ---- 1. зонная схема
     {
       const px=-6.3, py=-4.9, pw=6.3, ph=9.8;
-      QS.frame_(ctx,v,px,py,pw,ph,'энергетические зоны');
+      ART.panel(ctx,v,px,py,pw,ph,'энергетические зоны');
       const bx=px+0.35, bw=4.1, cy=py+4.9, BH=1.9;
       const gapH=metal? 0 : clamp(Eg*0.55,0.3,2.6);
       const vTop=cy-gapH/2, cBot=cy+gapH/2+(metal?-0.5:0);
@@ -132,7 +132,7 @@ bands:{
     // ---- 2. проводимость от температуры
     if(p.curve){
       const px=0.2, py=-4.9, pw=6.1, ph=9.8;
-      QS.frame_(ctx,v,px,py,pw,ph,'проводимость от температуры');
+      ART.panel(ctx,v,px,py,pw,ph,'проводимость от температуры');
       const gx=px+0.5, gy=py+3.2, gw2=pw-0.9, gh=ph-4.2;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw2,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -146,10 +146,10 @@ bands:{
       vals.forEach((val,i)=>{ const x=gx+gw2*i/100, y=gy+gh*0.9*(val/mx); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
       ctx.stroke();
       const idx=clamp(Math.round((p.T-50)/7.5),0,100);
-      QS.point(ctx,v,gx+gw2*idx/100, gy+gh*0.9*(vals[idx]/mx),3.6,meas);
-      let y=QS.paragraph(ctx,v,metal?'У металла проводимость ПАДАЕТ с нагревом: электроны рассеиваются на колебаниях решётки.'
+      ART.point(ctx,v,gx+gw2*idx/100, gy+gh*0.9*(vals[idx]/mx),3.6,meas);
+      let y=ART.paragraph(ctx,v,metal?'У металла проводимость ПАДАЕТ с нагревом: электроны рассеиваются на колебаниях решётки.'
         :'У полупроводника проводимость РАСТЁТ с нагревом: тепло забрасывает электроны через щель.',px+0.3,py+2.35,pw-0.6,metal?dang:acc,9.5);
-      QS.paragraph(ctx,v,this.kind(p),px+0.3,y-0.1,pw-0.6,ink3,9.5);
+      ART.paragraph(ctx,v,this.kind(p),px+0.3,y-0.1,pw-0.6,ink3,9.5);
     }
   }
 }
@@ -210,14 +210,14 @@ nucleus:{
     {name:'Нестабильное ядро: слишком мало нейтронов',values:{A:238,Z:60}}
   ],
   /* две панели — ядро и карта N–Z; подписи внутри панелей */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10,0,0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const Z=Math.min(p.Z,p.A), N=this.N(p), steady=this.stable(p);
     // ---- 1. ядро
     {
       const bx=-6.3, by=-4.2, bw=6.1, bh=9.1, CX=bx+bw/2, CY=by+4.9;
-      QS.frame_(ctx,v,bx,by,bw,bh,`ядро: A = ${p.A}`);
+      ART.panel(ctx,v,bx,by,bw,bh,`ядро: A = ${p.A}`);
       const Rvis=0.52*Math.pow(p.A,1/3)*Math.min(1,2.75/(0.52*Math.pow(238,1/3)));
       ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1.4);
       ctx.beginPath(); ctx.arc(CX,CY,Rvis,0,7); ctx.stroke(); ctx.globalAlpha=1;
@@ -237,12 +237,12 @@ nucleus:{
       v.text(ctx,`● протонов Z = ${Z}`,bx+0.3,by+2.05,dang,10,'left',true);
       v.text(ctx,`● нейтронов N = ${N}`,bx+0.3,by+1.7,meas,10,'left',true);
       v.text(ctx,`R = R₀·∛A = ${this.R(p).toFixed(2)} фм`,bx+0.3,by+1.3,ink,10,'left');
-      QS.paragraph(ctx,v,`плотность ${numberOnScene(this.density(p),3)} кг/м³ — одна у всех ядер: нуклоны уложены плотно, как в капле`,bx+0.3,by+0.85,bw-0.6,ink3,9.5);
+      ART.paragraph(ctx,v,`плотность ${numberOnScene(this.density(p),3)} кг/м³ — одна у всех ядер: нуклоны уложены плотно, как в капле`,bx+0.3,by+0.85,bw-0.6,ink3,9.5);
     }
     // ---- 2. карта стабильности N–Z
     if(p.map){
       const bx=0.1, by=-4.2, bw=6.2, bh=9.1;
-      QS.frame_(ctx,v,bx,by,bw,bh,'где ядра устойчивы');
+      ART.panel(ctx,v,bx,by,bw,bh,'где ядра устойчивы');
       const gx=bx+0.75, gy=by+1.9, gw=bw-1.1, gh=bh-2.75;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -251,7 +251,7 @@ nucleus:{
       for(const n of [50,100,150]) v.text(ctx,String(n),X(n),gy-0.25,ink3,9,'center');
       for(const z of [50]) v.text(ctx,String(z),gx-0.1,Y(z),ink3,9,'right');
       // линия N = Z
-      QS.dashed(ctx,v,X(0),Y(0),X(100),Y(100),ink3,.45);
+      ART.dashed(ctx,v,X(0),Y(0),X(100),Y(100),ink3,.45);
       v.text(ctx,'N = Z',X(88),Y(96),ink3,9.5,'left');
       // долина стабильности — полоса, а не нить
       ctx.fillStyle=acc; ctx.globalAlpha=.14; ctx.beginPath();
@@ -263,11 +263,11 @@ nucleus:{
       ctx.stroke();
       // знакомые ядра — ориентиры
       for(const [nm,A,z] of [['⁴He',4,2],['⁵⁶Fe',56,26],['²⁰⁸Pb',208,82],['²³⁸U',238,92]]){
-        QS.point(ctx,v,X(A-z),Y(z),2.4,ink3); v.text(ctx,nm,X(A-z)+0.1,Y(z)-0.2,ink3,9,'left'); }
+        ART.point(ctx,v,X(A-z),Y(z),2.4,ink3); v.text(ctx,nm,X(A-z)+0.1,Y(z)-0.2,ink3,9,'left'); }
       // текущее ядро
-      QS.point(ctx,v,X(N),Y(Z),5,steady?meas:dang);
+      ART.point(ctx,v,X(N),Y(Z),5,steady?meas:dang);
       v.text(ctx,steady?'устойчиво':'распадётся',X(N)-0.15,Y(Z)+0.25,steady?meas:dang,10,'right',true);
-      QS.paragraph(ctx,v,'полоса вдоль кривой — устойчивые ядра; у тяжёлых нейтронов больше, чем протонов',bx+0.3,by+1.05,bw-0.6,ink3,9.5);
+      ART.paragraph(ctx,v,'полоса вдоль кривой — устойчивые ядра; у тяжёлых нейтронов больше, чем протонов',bx+0.3,by+1.05,bw-0.6,ink3,9.5);
     }
   }
 },
@@ -340,7 +340,7 @@ decay:{
      сдвигами (в узком окне они наезжали на кривую и на образец). Сверху —
      живое превращение ядра, слева — кривая, справа — образец, где
      только что распавшиеся ядра вспыхивают. */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.4,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.4,0,0); },
   /* ядро — шарик из нуклонов (протоны — красные, нейтроны — серые) */
   kernel(ctx,v,x,y,A,Z,R){
     const n=clamp(Math.round(Math.sqrt(A)*2.2),4,36), rn=R/Math.sqrt(n)*0.95;
@@ -354,7 +354,7 @@ decay:{
     // ---- 1. превращение ядра
     {
       const bx=-6.3, by=1.55, bw=12.6, bh=3.55, CY=by+1.85, x1=-4.6, x2=-1.2, R=0.62;
-      QS.frame_(ctx,v,bx,by,bw,bh,'что происходит с ядром');
+      ART.panel(ctx,v,bx,by,bw,bh,'что происходит с ядром');
       this.kernel(ctx,v,x1,CY,p.A,p.Z,R);
       v.text(ctx,`A = ${p.A}, Z = ${p.Z}`,x1,CY-R-0.3,ink,10,'center',true);
       v.arrow(ctx,x1+R+0.2,CY,x2-R-0.2,CY,ink3);
@@ -366,9 +366,9 @@ decay:{
         [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([i,j],k)=>{ ctx.fillStyle=k%3?ink3:dang; ctx.beginPath(); ctx.arc(px+i*0.1,py+j*0.1,0.1,0,7); ctx.fill(); });
         v.text(ctx,'α',px+0.25,py+0.3,meas,11,'left',true);
       } else if(p.type==='beta'){
-        QS.point(ctx,v,px,py,4,meas); v.text(ctx,'e⁻',px+0.18,py+0.22,meas,10,'left',true);
+        ART.point(ctx,v,px,py,4,meas); v.text(ctx,'e⁻',px+0.18,py+0.22,meas,10,'left',true);
         const nx=x2+d*Math.cos(-0.35)*0.9, ny=CY+d*Math.sin(-0.35)*0.6;
-        ctx.globalAlpha=.55; QS.point(ctx,v,nx,ny,3,ink3); ctx.globalAlpha=1; v.text(ctx,'ν̄',nx+0.18,ny-0.2,ink3,10,'left');
+        ctx.globalAlpha=.55; ART.point(ctx,v,nx,ny,3,ink3); ctx.globalAlpha=1; v.text(ctx,'ν̄',nx+0.18,ny-0.2,ink3,10,'left');
       } else {
         v.photon(ctx,px,py,dir*0.6,{len:1.3,lam:0.22,amp:0.1,phase:s.t*12,color:sec,lw:1.8});
         v.text(ctx,'γ',px+0.2,py+0.25,sec,11,'left',true);
@@ -376,15 +376,15 @@ decay:{
       const belt={alpha:['α-распад: A уменьшается на 4, Z — на 2','ядро выбрасывает ядро гелия'],
         beta:['β⁻-распад: A тот же, Z больше на 1','нейтрон в ядре стал протоном и выпустил e⁻ и ν̄'],
         gamma:['γ-излучение: A и Z не меняются','ядро сбрасывает лишнюю энергию квантом']}[p.type];
-      let y=QS.paragraph(ctx,v,belt[0],1.0,by+bh-0.75,5.1,ink,10,'left',true);
-      QS.paragraph(ctx,v,belt[1],1.0,y-0.05,5.1,ink3,10);
+      let y=ART.paragraph(ctx,v,belt[0],1.0,by+bh-0.75,5.1,ink,10,'left',true);
+      ART.paragraph(ctx,v,belt[1],1.0,y-0.05,5.1,ink3,10);
       v.text(ctx,'N = N₀·e^(−λt)',1.0,by+0.75,acc,10,'left',true);
       v.text(ctx,`λ = ln2/T½ = ${this.lam(p).toFixed(4)} 1/с`,1.0,by+0.4,acc,10,'left',true);
     }
     // ---- 2. кривая распада
     if(p.curve){
       const bx=-6.3, by=-5.1, bw=6.2, bh=6.45;
-      QS.frame_(ctx,v,bx,by,bw,bh,'сколько ядер осталось');
+      ART.panel(ctx,v,bx,by,bw,bh,'сколько ядер осталось');
       const gx=bx+0.95, gy=by+0.85, gw=bw-1.3, gh=bh-1.85, Tmax=p.half*5;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -394,7 +394,7 @@ decay:{
       v.text(ctx,'100%',gx-0.1,Y(1),ink3,9,'right');
       for(let k=1;k<=4;k++){
         const t=k*p.half, fr=Math.pow(0.5,k);
-        QS.dashed(ctx,v,X(t),gy,X(t),Y(fr),ink3); QS.dashed(ctx,v,gx,Y(fr),X(t),Y(fr),ink3);
+        ART.dashed(ctx,v,X(t),gy,X(t),Y(fr),ink3); ART.dashed(ctx,v,gx,Y(fr),X(t),Y(fr),ink3);
         v.text(ctx,`${k}T½`,X(t),gy-0.25,ink3,9,'center');
         if(k<=3) v.text(ctx,`${fr*100}%`,gx-0.1,Y(fr),ink3,9,'right');
       }
@@ -402,14 +402,14 @@ decay:{
       for(let i=0;i<=200;i++){ const t=Tmax*i/200; i?ctx.lineTo(X(t),Y(this.frac(p,t))):ctx.moveTo(X(t),Y(this.frac(p,t))); }
       ctx.stroke();
       const tx=X(Math.min(s.t,Tmax));
-      QS.point(ctx,v,tx,Y(f),4.5,dang);
+      ART.point(ctx,v,tx,Y(f),4.5,dang);
       v.text(ctx,`${(f*100).toFixed(1)} %`,tx+0.15,Y(f)+0.25,dang,10,'left',true);
       v.text(ctx,'каждый T½ — вдвое меньше',bx+bw-0.2,by+bh-0.75,ink3,9.5,'right');
     }
     // ---- 3. образец: 81 ядро, только что распавшиеся вспыхивают
     if(p.atoms){
       const bx=0.1, by=-5.1, bw=6.2, bh=6.45, cols=9, rows=9, stp=0.46, x0=bx+1.2, y0=by+1.55;
-      QS.frame_(ctx,v,bx,by,bw,bh,'образец: 81 ядро');
+      ART.panel(ctx,v,bx,by,bw,bh,'образец: 81 ядро');
       const fPrev=this.frac(p,Math.max(0,s.t-0.35));
       let liveCount=0;
       for(let i=0;i<cols;i++) for(let j=0;j<rows;j++){
@@ -642,7 +642,7 @@ forces:{
     {name:'Силы в быту (r = 1 м)',values:{mode:'compare',logr:0}}
   ],
   /* обе картинки — панели в единицах сцены, вписанные целиком */
-  fit(p,vp){ return p.mode==='compare'?QS.fitBox(vp,12.8,11.4,0,0):QS.fitBox(vp,12.8,11,0,0); },
+  fit(p,vp){ return p.mode==='compare'?ART.fitBox(vp,12.8,11.4,0,0):ART.fitBox(vp,12.8,11,0,0); },
 
   draw(ctx,s,v,p){
     if(p.mode==='compare') return this.drawCompare(ctx,s,v,p);
@@ -660,7 +660,7 @@ forces:{
     // ---------- ансамбль: нейтроны гаснут, протоны остаются ----------
     {
       const px=-6.4, py=0.55, pw=6.3, ph=4.95;
-      QS.frame_(ctx,v,px,py,pw,ph,'n → p + e⁻ + ν̄: ансамбль');
+      ART.panel(ctx,v,px,py,pw,ph,'n → p + e⁻ + ν̄: ансамбль');
       const bx=px+0.2, by=py+0.95, bw=pw-0.4, bh=ph-1.75;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.strokeRect(bx,by,bw,bh);
       const r=clamp(1.5/Math.sqrt(p.N),0.035,0.12);
@@ -682,7 +682,7 @@ forces:{
     // ---------- кривая N(t): опыт против теории ----------
     if(p.curve){
       const px=0.1, py=2.75, pw=6.3, ph=2.75;
-      QS.frame_(ctx,v,px,py,pw,ph,'N(t): опыт — и теория - -');
+      ART.panel(ctx,v,px,py,pw,ph,'N(t): опыт — и теория - -');
       const gx=px+0.55, gy=py+0.4, gw=pw-0.8, gh=ph-1.05;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy+gh); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -696,10 +696,10 @@ forces:{
       ctx.strokeStyle=meas; ctx.lineWidth=v.lw(2); ctx.beginPath();
       s.trace.forEach((q,i)=>{ const x=X(q[0]),y=Y(q[1]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
       ctx.stroke();
-      QS.point(ctx,v,X(s.t),Y(s.left),3.2,meas);
+      ART.point(ctx,v,X(s.t),Y(s.left),3.2,meas);
       const th=this.halfLife/p.boost;
       if(th<=Tmax){
-        QS.dashed(ctx,v,X(th),gy,X(th),Y(p.N/2),ok,.7); QS.dashed(ctx,v,gx,Y(p.N/2),X(th),Y(p.N/2),ok,.7);
+        ART.dashed(ctx,v,X(th),gy,X(th),Y(p.N/2),ok,.7); ART.dashed(ctx,v,gx,Y(p.N/2),X(th),Y(p.N/2),ok,.7);
         v.text(ctx,'T½',X(th),gy-0.2,ok,9.5,'center',true);
         v.text(ctx,'½',gx-0.12,Y(p.N/2),ok,9.5,'right',true);
       }
@@ -708,7 +708,7 @@ forces:{
     // ---------- последний распад: сумма импульсов равна нулю ----------
     if(p.vec){
       const px=0.1, py=0.55, pw=6.3, ph=2.0;
-      QS.frame_(ctx,v,px,py,pw,ph,'последний распад: Σp⃗ = 0');
+      ART.panel(ctx,v,px,py,pw,ph,'последний распад: Σp⃗ = 0');
       if(s.last){
         const cx=px+2.0, cy=py+0.85, K=0.7/Math.max(Q,1e-6);
         const a1=s.last.ang, a2=s.last.ang+s.last.rel;
@@ -718,7 +718,7 @@ forces:{
         ctx.globalAlpha=.45+0.55*s.flash;
         v.arrow(ctx,cx,cy,cx+ex,cy+ey,acc); v.arrow(ctx,cx,cy,cx+vx,cy+vy,ink3); v.arrow(ctx,cx,cy,cx+qx,cy+qy,dang);
         ctx.globalAlpha=1;
-        QS.point(ctx,v,cx,cy,2.6,ink);
+        ART.point(ctx,v,cx,cy,2.6,ink);
         v.text(ctx,`e⁻: ${s.last.T.toFixed(3)} МэВ`,px+3.35,py+1.2,acc,9.5,'left',true);
         v.text(ctx,`ν̄: ${(Q-s.last.T).toFixed(3)} МэВ`,px+3.35,py+0.85,ink3,9.5,'left',true);
         v.text(ctx,'p: отдача ≈ 0',px+3.35,py+0.5,dang,9.5,'left',true);
@@ -728,7 +728,7 @@ forces:{
     // ---------- спектр: главное доказательство существования нейтрино ----------
     if(p.spec){
       const px=-6.4, py=-5.5, pw=12.8, ph=5.85;
-      QS.frame_(ctx,v,px,py,pw,ph,'спектр энергий электрона: сплошной, а не одна линия');
+      ART.panel(ctx,v,px,py,pw,ph,'спектр энергий электрона: сплошной, а не одна линия');
       const gx=px+0.4, gy=py+1.85, gw=pw-0.8, gh=ph-2.75, nb=s.hist.length;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
@@ -752,8 +752,8 @@ forces:{
         ctx.beginPath(); ctx.moveTo(ax,gy); ctx.lineTo(ax,gy+gh*0.7); ctx.stroke();
         v.text(ctx,`среднее ⟨T⟩ = ${av.toFixed(3)}`,ax+0.12,gy+gh*0.7+0.18,meas,9.5,'left',true);
       }
-      const yy=QS.paragraph(ctx,v,`красная черта: будь продуктов распада только два (p и e⁻), электрон всегда уносил бы ровно ${Q.toFixed(3)} МэВ.`,px+0.25,py+1.2,pw-0.5,dang,9.5);
-      QS.paragraph(ctx,v,'Сплошной спектр — след третьей, невидимой частицы. Так Паули в 1930 году предсказал нейтрино.',px+0.25,yy,pw-0.5,ink3,9.5);
+      const yy=ART.paragraph(ctx,v,`красная черта: будь продуктов распада только два (p и e⁻), электрон всегда уносил бы ровно ${Q.toFixed(3)} МэВ.`,px+0.25,py+1.2,pw-0.5,dang,9.5);
+      ART.paragraph(ctx,v,'Сплошной спектр — след третьей, невидимой частицы. Так Паули в 1930 году предсказал нейтрино.',px+0.25,yy,pw-0.5,ink3,9.5);
     }
   },
 
@@ -826,9 +826,9 @@ forces:{
 
     // ---- вывод: абзацы с переносом — в узком окне строки не вылезают
     let y=gy-1.05; const W=12.6, x0=-6.3;
-    y=QS.paragraph(ctx,v,'У сильного и слабого радиус конечный: за ним сила гаснет как e^(−r/r₀) — на графике это обрыв.',x0,y,W,ink3,9.5);
-    y=QS.paragraph(ctx,v,'Привычный порядок «сильное > ЭМ > слабое > тяготение» верен на 10⁻¹⁸ м; на 1 фм слабое уже вымерло.',x0,y-0.08,W,ink3,9.5);
-    QS.paragraph(ctx,v,'ЭМ в 10³⁶ раз сильнее тяготения, но заряды двух знаков гасят друг друга, а масса — одного знака: поэтому звёздами и галактиками правит самая слабая из четырёх сил.',x0,y-0.08,W,ink,9.5);
+    y=ART.paragraph(ctx,v,'У сильного и слабого радиус конечный: за ним сила гаснет как e^(−r/r₀) — на графике это обрыв.',x0,y,W,ink3,9.5);
+    y=ART.paragraph(ctx,v,'Привычный порядок «сильное > ЭМ > слабое > тяготение» верен на 10⁻¹⁸ м; на 1 фм слабое уже вымерло.',x0,y-0.08,W,ink3,9.5);
+    ART.paragraph(ctx,v,'ЭМ в 10³⁶ раз сильнее тяготения, но заряды двух знаков гасят друг друга, а масса — одного знака: поэтому звёздами и галактиками правит самая слабая из четырёх сил.',x0,y-0.08,W,ink,9.5);
   },
   sup(e){
     const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
@@ -913,7 +913,7 @@ quarks:{
      подписи стояли пиксельными сдвигами от одной точки и в узком окне
      наезжали друг на друга. Теперь: частица, сложение зарядов на числовой
      оси, таблица «кирпичиков» и живая картинка конфайнмента. */
-  fit(p,vp){ return QS.fitBox(vp,12.8,10.4,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,10.4,0,0); },
   /* заряд дробью: 2/3 → «+2/3» */
   fraction(q){ const t=Math.round(Math.abs(q)*3); return (q<-1e-9?'−':'+')+(t%3===0?String(t/3):t+'/3'); },
   /* глюон — пружинка между кварками */
@@ -936,7 +936,7 @@ quarks:{
     // ---- 1. частица
     {
       const bx=-6.3, by=0.2, bw=6.1, bh=4.9, CX=bx+bw/2, CY=by+2.35, RC=1.45;
-      QS.frame_(ctx,v,bx,by,bw,bh,c.quarks?`${c.name}: из чего состоит`:`${c.name}: не делится`);
+      ART.panel(ctx,v,bx,by,bw,bh,c.quarks?`${c.name}: из чего состоит`:`${c.name}: не делится`);
       if(c.quarks){
         ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(1.4);
         ctx.beginPath(); ctx.arc(CX,CY,RC,0,7); ctx.stroke(); ctx.globalAlpha=1;
@@ -960,7 +960,7 @@ quarks:{
     // ---- 2. заряд — сумма зарядов кварков: стрелки на числовой оси
     if(p.sum){
       const bx=0.1, by=0.2, bw=6.2, bh=4.9, X=q=>bx+3.1+q*1.9, yA=by+1.35;
-      QS.frame_(ctx,v,bx,by,bw,bh,'заряд = сумма зарядов кварков');
+      ART.panel(ctx,v,bx,by,bw,bh,'заряд = сумма зарядов кварков');
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(-1.4),yA); ctx.lineTo(X(1.4),yA); ctx.stroke();
       for(let k=-4;k<=4;k++){ const q=k/3, big=k%3===0;
         ctx.beginPath(); ctx.moveTo(X(q),yA-(big?0.12:0.06)); ctx.lineTo(X(q),yA+(big?0.12:0.06)); ctx.stroke();
@@ -978,12 +978,12 @@ quarks:{
           sum2+=q; });
         const ch=Math.round(sum2);
         v.arrow(ctx,X(0),yA+0.02,X(ch),yA+0.02,meas);
-        QS.point(ctx,v,X(ch),yA,4,meas);
+        ART.point(ctx,v,X(ch),yA,4,meas);
         v.text(ctx,`итог: ${ch>0?'+':ch<0?'−':''}${Math.abs(ch)} — заряд целый`,bx+bw/2,by+0.62,meas,10,'center',true);
         const B=this.baryon(p);
         v.text(ctx,`барионное число ${c.quarks.map(k=>k.length>1?'−⅓':'⅓').join(' + ').replace('+ −','− ')} = ${Math.round(B)}`,bx+bw/2,by+0.28,ink3,9.5,'center');
       } else {
-        v.arrow(ctx,X(0),yA+0.02,X(-1),yA+0.02,meas); QS.point(ctx,v,X(-1),yA,4,meas);
+        v.arrow(ctx,X(0),yA+0.02,X(-1),yA+0.02,meas); ART.point(ctx,v,X(-1),yA,4,meas);
         v.text(ctx,'у электрона заряд −1 — он свой,',bx+bw/2,by+3.3,ink,10,'center');
         v.text(ctx,'а не сумма долей: кварков нет',bx+bw/2,by+2.95,ink,10,'center');
         v.text(ctx,'барионное число 0',bx+bw/2,by+0.4,ink3,10,'center');
@@ -992,7 +992,7 @@ quarks:{
     // ---- 3. кирпичики: кварки и лептоны
     if(p.table){
       const bx=-6.3, by=-5.1, bw=6.1, bh=5.0, exists=new Set((c.quarks||[]).map(k=>k[0]));
-      QS.frame_(ctx,v,bx,by,bw,bh,'кирпичики вещества');
+      ART.panel(ctx,v,bx,by,bw,bh,'кирпичики вещества');
       v.text(ctx,'кварки',bx+1.45,by+bh-0.8,dang,10,'center',true);
       v.text(ctx,'лептоны',bx+4.5,by+bh-0.8,acc,10,'center',true);
       const qs=[['u','верхний','+2/3'],['d','нижний','−1/3'],['s','странный','−1/3']];
@@ -1014,7 +1014,7 @@ quarks:{
     // ---- 4. конфайнмент: кварк тянут — трубка рвётся — рождается пара
     {
       const bx=0.1, by=-5.1, bw=6.2, bh=5.0, T=6, f=((t%T)+T)%T/T, y0=by+2.55, xL=bx+0.8;
-      QS.frame_(ctx,v,bx,by,bw,bh,'почему кварк не выбить');
+      ART.panel(ctx,v,bx,by,bw,bh,'почему кварк не выбить');
       const d=f<0.55?0.7+f/0.55*3.6:4.3, xR=xL+d;
       if(f<0.55){
         // трубка глюонного поля: ширина постоянна, энергия растёт с длиной

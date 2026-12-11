@@ -1601,12 +1601,12 @@ refraction:{
     v.text(ctx,`${nm[p.mat1]}, n₁ = ${n1.toFixed(3)}`,-4.85,3.72,ink3,10,'left',true);
     v.text(ctx,`${nm[p.mat2]}, n₂ = ${n2.toFixed(3)}`,-4.85,-3.72,ink3,10,'left',true);
     if(p.norm){
-      QS.dashed(ctx,v,0,-3.9,0,3.9,ink3,.6);
+      ART.dashed(ctx,v,0,-3.9,0,3.9,ink3,.6);
       v.text(ctx,'нормаль',0.1,3.75,ink3,9.5,'left');
     }
     // волновые фронты: цвет — цвет самой волны; в плотной среде они теснее (λ/n)
     if(p.fronts){
-      const col=QS.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.3;
+      const col=ART.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.3;
       const front=(dx,dy,d)=>{ const x=dx*d, y=dy*d; ctx.beginPath(); ctx.moveTo(x-dy*hw,y+dx*hw); ctx.lineTo(x+dy*hw,y-dx*hw); ctx.stroke(); };
       ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.8); ctx.globalAlpha=.6;
       for(let d=Λ/n1*(1-u)+1e-6; d<L; d+=Λ/n1) front(-S1,C1,d);                 // к точке падения
@@ -1639,7 +1639,7 @@ refraction:{
       if(t2!==null){ const r2=t2*Math.PI/180; arc(0,-1,Math.sin(r2),-Math.cos(r2),1.0,acc,`θ₂ = ${t2.toFixed(1)}°`); }
       if(cr!==null){
         const cx2=-L*Math.sin(cr*Math.PI/180), cy2=L*Math.cos(cr*Math.PI/180);
-        QS.dashed(ctx,v,0,0,cx2,cy2,dang,.45);
+        ART.dashed(ctx,v,0,0,cx2,cy2,dang,.45);
         v.label(ctx,`предельный ${cr.toFixed(1)}°`,cx2,cy2,-30,-6,dang);
       }
     }
@@ -1839,7 +1839,7 @@ interf2:{
   fit(p,vp){ return fitWithCaption(vp,11.4,7.2,1.1,0,this.explanations(p)); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const S1={x:-3.4,y:0.55}, S2={x:-3.4,y:-0.55}, SCR=4.2, linesOf=this.explanations(p), RGB=QS.rgbλ(p.lam), col=`rgb(${RGB})`;
+    const S1={x:-3.4,y:0.55}, S2={x:-3.4,y:-0.55}, SCR=4.2, linesOf=this.explanations(p), RGB=ART.rgbλ(p.lam), col=`rgb(${RGB})`;
     v.takeBottom(linesOf);
     /* Волновое поле двух источников: мгновенная сумма двух круговых
        волн. Где гребень встречает гребень — ярко, где гребень впадину —
@@ -1848,7 +1848,7 @@ interf2:{
        фазы пляшут независимо, и узловые линии не стоят на месте. */
     if(p.field){
       const λs=0.55*p.lam/550, k=2*Math.PI/λs, w=s.ph*2.2, w2=p.coh?w:w*1.37+Math.sin(s.ph*3.1)*4;
-      QS.fieldOf(ctx,S1.x,-3,SCR-S1.x,6,150,118,(x,y)=>{
+      ART.fieldOf(ctx,S1.x,-3,SCR-S1.x,6,150,118,(x,y)=>{
         const r1=Math.hypot(x-S1.x,y-S1.y), r2=Math.hypot(x-S2.x,y-S2.y);
         const e=Math.cos(k*r1-w)+Math.cos(k*r2-w2), I=e*e/4;
         return [RGB[0],RGB[1],RGB[2],0.72*I];
@@ -1993,7 +1993,7 @@ grating:{
   fit(p,vp){ return fitWithCaption(vp,12.4,7.4,0.1,0.1,this.explanations(p)); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const X0=-5.6, XS=-2.6, XSCR=4.2, HH=3.2, linesOf=this.explanations(p), RGB=QS.rgbλ(p.lam), col=`rgb(${RGB})`;
+    const X0=-5.6, XS=-2.6, XSCR=4.2, HH=3.2, linesOf=this.explanations(p), RGB=ART.rgbλ(p.lam), col=`rgb(${RGB})`;
     v.takeBottom(linesOf);
     // источники вторичных волн: щели решётки или точки внутри одной щели
     let src=[];
@@ -2003,10 +2003,10 @@ grating:{
     // волновое поле за преградой (схема: λ увеличена) и плоская волна перед ней
     if(p.scheme){
       const λs=0.5*p.lam/550, k=2*Math.PI/λs, w=s.ph*4.4, n=src.length;
-      QS.fieldOf(ctx,XS,-HH,XSCR-XS,2*HH,140,130,(x,y)=>{
+      ART.fieldOf(ctx,XS,-HH,XSCR-XS,2*HH,140,130,(x,y)=>{
         let re=0, im=0; for(const ys of src){ const r=Math.hypot(x-XS,y-ys), f=k*r-w; re+=Math.cos(f); im+=Math.sin(f); }
         const e=re/n; return [RGB[0],RGB[1],RGB[2],0.8*e*e]; });
-      QS.fieldOf(ctx,X0,-HH,XS-X0,2*HH,40,8,(x,y)=>{ const e=Math.cos(2*Math.PI/λs*(x-XS)-w); return [RGB[0],RGB[1],RGB[2],0.7*e*e]; });
+      ART.fieldOf(ctx,X0,-HH,XS-X0,2*HH,40,8,(x,y)=>{ const e=Math.cos(2*Math.PI/λs*(x-XS)-w); return [RGB[0],RGB[1],RGB[2],0.7*e*e]; });
       v.arrow(ctx,X0+0.2,HH+0.25,X0+1.2,HH+0.25,dang);
       v.text(ctx,'плоская волна',X0+1.35,HH+0.25,dang,10,'left');
     }
@@ -2042,7 +2042,7 @@ grating:{
       let lastItem=-1e9;
       for(const q of qs.slice().sort((a,b)=>yOf(a.th)-yOf(b.th))){
         const y=yOf(q.th); if(Math.abs(y)>HH) continue;
-        if(p.mode==='grating'){ QS.dashed(ctx,v,XS,0,XSCR,y,sec,.45); }
+        if(p.mode==='grating'){ ART.dashed(ctx,v,XS,0,XSCR,y,sec,.45); }
         ctx.fillStyle=p.mode==='grating'?sec:ink3; ctx.beginPath(); ctx.arc(XSCR,y,v.lw(2.6),0,7); ctx.fill();
         if((y-lastItem)*px>13 && Math.abs(q.m)<=6){ v.text(ctx,p.mode==='grating'?`m=${q.m}`:`мин ${q.m}`,XSCR-0.15,y,p.mode==='grating'?sec:ink3,9.5,'right'); lastItem=y; }
       }
