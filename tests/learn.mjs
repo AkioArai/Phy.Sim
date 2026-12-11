@@ -50,63 +50,63 @@ const rnd = () => { seedOf = (seedOf * 16807) % 2147483647; return seedOf / 2147
 {
   const t = topic_('mech.1d');
   let log2 = U_.newJournal();
-  const sol = (pr, ok, dt = 0) => { log2 = U_.recordAttempt(log2, { тема: t.id, задача: problemId(t, pr), уровень: pr.level, ok, t: T0 + dt }); };
-  const s0 = U_.состояние(log2, ALL, T0);
+  const sol = (pr, ok, dt = 0) => { log2 = U_.recordAttempt(log2, { topic_: t.id, problem: problemId(t, pr), level: pr.level, ok, t: T0 + dt }); };
+  const s0 = U_.state_(log2, ALL, T0);
   ok('пустой журнал: тема не начата, фронт — первые темы курса',
-    s0.темы['mech.1d'].статус === 'new' && s0.front.slice(0, 2).join() === 'intro.dim,mech.1d' && !s0.front.includes('mech.dyn'), s0.front.slice(0, 4));
+    s0.topics_['mech.1d'].status === 'new' && s0.front.slice(0, 2).join() === 'intro.dim,mech.1d' && !s0.front.includes('mech.dyn'), s0.front.slice(0, 4));
   sol(t.problems[0], false); sol(t.problems[0], true);
-  const s1 = U_.состояние(log2, ALL, T0);
-  ok('одна решённая задача — «в работе»', s1.темы['mech.1d'].статус === 'work' && s1.темы['mech.1d'].mastery > 0, s1.темы['mech.1d']);
+  const s1 = U_.state_(log2, ALL, T0);
+  ok('одна решённая задача — «в работе»', s1.topics_['mech.1d'].status === 'work' && s1.topics_['mech.1d'].mastery > 0, s1.topics_['mech.1d']);
   for (const pr of t.problems.slice(1, 4)) sol(pr, true);
-  const s2 = U_.состояние(log2, ALL, T0 + 1000);
+  const s2 = U_.state_(log2, ALL, T0 + 1000);
   ok('четыре задачи — освоена, на фронт выходит двумерное движение',
-    s2.темы['mech.1d'].статус === 'done' && s2.front.includes('mech.2d') && !s2.front.includes('mech.1d'), { tt_: s2.темы['mech.1d'], front: s2.front.slice(0, 3) });
+    s2.topics_['mech.1d'].status === 'done' && s2.front.includes('mech.2d') && !s2.front.includes('mech.1d'), { term: s2.topics_['mech.1d'], front: s2.front.slice(0, 3) });
   let log22 = U_.newJournal();
   const t2 = topic_('mech.dyn');
-  for (let k = 0; k < 4; k++) log22 = U_.recordAttempt(log22, { тема: t2.id, задача: problemId(t2, t2.problems[k % 2]), уровень: 2, ok: false, t: T0 + k });
-  const s3 = U_.состояние(log22, ALL, T0 + 10);
-  ok('четыре свежих промаха — «трудности»', s3.темы['mech.dyn'].статус === 'stuck' && s3.трудности.includes('mech.dyn'), s3.темы['mech.dyn']);
+  for (let k = 0; k < 4; k++) log22 = U_.recordAttempt(log22, { topic_: t2.id, problem: problemId(t2, t2.problems[k % 2]), level: 2, ok: false, t: T0 + k });
+  const s3 = U_.state_(log22, ALL, T0 + 10);
+  ok('четыре свежих промаха — «трудности»', s3.topics_['mech.dyn'].status === 'stuck' && s3.difficulties.includes('mech.dyn'), s3.topics_['mech.dyn']);
   const bl = U_.blockers(s3, ALL, 'mech.dyn');
   ok('блокеры «Динамики»: 1D и 2D, ближние первыми', bl.map(b => b.id).join() === 'mech.1d,mech.2d', bl);
   // с освоенной 1D она из блокеров уходит и дальше не раскрывается
-  const bl2 = U_.blockers(U_.состояние(log2, ALL, T0 + 1000), ALL, 'mech.grav').map(b => b.id);
+  const bl2 = U_.blockers(U_.state_(log2, ALL, T0 + 1000), ALL, 'mech.grav').map(b => b.id);
   ok('освоенная предпосылка не блокирует', !bl2.includes('mech.1d') && bl2.includes('mech.dyn'), bl2);
   // вопросы самопроверки двигают освоение
   let log3 = U_.newJournal();
   (topic_('mech.osc').checks || []).forEach((_, i) => { log3 = U_.recordQuestion(log3, 'mech.osc', i, true, T0); });
-  ok('«знал» в самопроверке засчитывается', U_.состояние(log3, ALL, T0).темы['mech.osc'].mastery > 0);
-  ok('битый журнал чинится, а не роняет', U_.состояние(U_.repair({ задачи: 5 }), ALL, T0).front.length > 0);
+  ok('«знал» в самопроверке засчитывается', U_.state_(log3, ALL, T0).topics_['mech.osc'].mastery > 0);
+  ok('битый журнал чинится, а не роняет', U_.state_(U_.repair({ problems_: 5 }), ALL, T0).front.length > 0);
 }
 
 /* ---------------- 2. повторение ---------------- */
 {
   const t = topic_('mech.1d');
   let log2 = U_.newJournal();
-  const times = (k, ok, day) => { log2 = U_.recordAttempt(log2, { тема: t.id, задача: problemId(t, t.problems[k]), уровень: t.problems[k].level, ok, t: T0 + day * DAY }); };
+  const times = (k, ok, day) => { log2 = U_.recordAttempt(log2, { topic_: t.id, problem: problemId(t, t.problems[k]), level: t.problems[k].level, ok, t: T0 + day * DAY }); };
   for (let k = 0; k < 4; k++) times(k, true, 0);
-  const dueDates = [log2.темы['mech.1d'].traceOf];
-  const stt = d => U_.состояние(log2, ALL, T0 + d * DAY).темы['mech.1d'].статус;
+  const dueDates = [log2.topics_['mech.1d'].traceOf];
+  const stt = d => U_.state_(log2, ALL, T0 + d * DAY).topics_['mech.1d'].status;
   const to = stt(1), v2 = stt(3);
-  times(0, true, 3); dueDates.push(log2.темы['mech.1d'].traceOf);
-  times(1, true, 3 + 6); dueDates.push(log2.темы['mech.1d'].traceOf);
+  times(0, true, 3); dueDates.push(log2.topics_['mech.1d'].traceOf);
+  times(1, true, 3 + 6); dueDates.push(log2.topics_['mech.1d'].traceOf);
   const stepList = dueDates.map((s, i) => i ? Math.round((s - dueDates[i - 1]) / DAY) : 0);
   ok('срок повторения: освоена → «пора повторить» → интервал растёт',
-    to === 'done' && v2 === 'due' && stepList[1] > 0 && (dueDates[2] - T0 - 9 * DAY) > (dueDates[1] - T0 - 3 * DAY), { до: to, в: v2, stepList });
-  const stage__ = log2.темы['mech.1d'].stage__;
+    to === 'done' && v2 === 'due' && stepList[1] > 0 && (dueDates[2] - T0 - 9 * DAY) > (dueDates[1] - T0 - 3 * DAY), { to: to, vOf: v2, stepList });
+  const stage__ = log2.topics_['mech.1d'].stage__;
   times(2, false, 60);
   ok('провал на повторении откатывает этап и возвращает через день',
-    log2.темы['mech.1d'].stage__ === stage__ - 1 && Math.round((log2.темы['mech.1d'].traceOf - T0) / DAY) === 61, log2.темы['mech.1d']);
+    log2.topics_['mech.1d'].stage__ === stage__ - 1 && Math.round((log2.topics_['mech.1d'].traceOf - T0) / DAY) === 61, log2.topics_['mech.1d']);
 }
 
 /* ---------------- 3. диагностика ---------------- */
 {
   const preset = U_.chooseDiagnostic(ALL, SIMS, rnd);
-  const badly = preset.filter(({ тема: id, i }) => {
+  const badly = preset.filter(({ topic_: id, i }) => {
     const pr = topic_(id).problems[i];
     let v; try { v = pr.answer(defaults(SIMS[pr.sim])); } catch (e) { return true; }
     return !isFinite(v);
   });
-  ok(`диагностика: ${preset.length} тем, у каждой задача с симуляцией`, preset.length === 12 && preset.every(x => topic_(x.тема).problems[x.i].sim), preset.map(x => x.тема));
+  ok(`диагностика: ${preset.length} тем, у каждой задача с симуляцией`, preset.length === 12 && preset.every(x => topic_(x.topic_).problems[x.i].sim), preset.map(x => x.topic_));
   ok('ответ при умолчаниях конечен (или подберётся перебором)', badly.length <= 3, badly);
   const s4 = U_.diagnosticAdvice({ 'mech.1d': 'ok', 'mech.2d': 'ok', 'mech.dyn': 'fail', 'mech.energy': 'fail', 'mech.osc': 'skip', 'el.current': 'fail' }, ALL);
   ok('совет: начать с «Динамики» — у неё нет проваленных предпосылок', s4.begin_ === 'mech.dyn' && s4.later_.includes('mech.energy'), s4);
@@ -158,7 +158,7 @@ const rnd = () => { seedOf = (seedOf * 16807) % 2147483647; return seedOf / 2147
   }
   ok(`верный ответ никогда не называется промахом (${problemCount} задач)`, rightBySlip === 0, rightBySlip);
   ok(`промахи из параметров узнаются: ${learned} случаев в ${withSlip} задачах`, fail.length === 0 && learned > 100, fail.slice(0, 5));
-  ok('случайное число редко получает объяснение (< 10 %)', falsePositives < problemCount * 0.1, { falsePositives, задач: problemCount });
+  ok('случайное число редко получает объяснение (< 10 %)', falsePositives < problemCount * 0.1, { falsePositives, problemCount: problemCount });
   // перевод единиц: сантиметры, подставленные как метры
   const t = topic_('mech.osc'), pr = t.problems.find(x => x.sim === 'pendulum');
   const def = SIMS.pendulum;
@@ -177,7 +177,7 @@ const rnd = () => { seedOf = (seedOf * 16807) % 2147483647; return seedOf / 2147
       let v, v2; try { v2 = p2.answer(par); v = p2.answer(Object.assign({}, par, { [q.key]: par[q.key] / e.k })); } catch (_) { continue; }
       if (!isFinite(v) || U_.near(v, v2)) continue;
       const r = U_.slipFan(p2, par, d2, v, unitOf_);
-      unitsOf = { задача: tt.id + '/' + p2.sim, fieldOf: q.label, unitOf: q.unit, learned: r.some(x => x.viewKind === 'единицы'), r };
+      unitsOf = { problem: tt.id + '/' + p2.sim, fieldOf: q.label, unitOf: q.unit, learned: r.some(x => x.viewKind === 'единицы'), r };
       break;
     }
   }
@@ -194,7 +194,7 @@ const rnd = () => { seedOf = (seedOf * 16807) % 2147483647; return seedOf / 2147
     if (!n.exercise_) continue;
     for (let k = 0; k < 40; k++) {
       const u = n.exercise_(rnd, B_); exerciseCount++;
-      if (!u.вопрос || !isFinite(u.ответ)) { badly.push(id + ': ' + JSON.stringify(u)); break; }
+      if (!u.question || !isFinite(u.answer)) { badly.push(id + ': ' + JSON.stringify(u)); break; }
     }
   }
   ok(`тренажёры: ${exerciseCount} упражнений, у всех конечный ответ`, badly.length === 0, badly);
@@ -206,8 +206,8 @@ const rnd = () => { seedOf = (seedOf * 16807) % 2147483647; return seedOf / 2147
   ok('у каждого навыка есть статья в справочнике приёмов', noTechnique.length === 0, noTechnique);
   let log2 = U_.newJournal();
   for (let k = 0; k < 5; k++) log2 = U_.recordDrill(log2, 'signOf', true, T0 + k);
-  log2 = U_.recordAttempt(log2, { тема: 'mech.1d', задача: 'x', ok: false, skillOf: 'signOf', t: T0 - 10 });
-  log2 = U_.recordAttempt(log2, { тема: 'mech.1d', задача: 'x', ok: false, skillOf: 'unitsOf', t: T0 });
+  log2 = U_.recordAttempt(log2, { topic_: 'mech.1d', problem: 'x', ok: false, skillOf: 'signOf', t: T0 - 10 });
+  log2 = U_.recordAttempt(log2, { topic_: 'mech.1d', problem: 'x', ok: false, skillOf: 'unitsOf', t: T0 });
   const fixes = U_.skillsToFix(log2, T0 + 100).map(x => x.skillOf);
   ok('пять верных подряд чинят навык: старые ошибки уходят из ремонта', !fixes.includes('signOf') && fixes.includes('unitsOf'), fixes);
 }
@@ -216,10 +216,10 @@ const rnd = () => { seedOf = (seedOf * 16807) % 2147483647; return seedOf / 2147
 {
   const badly = [];
   for (const v2 of U_.QUESTIONS) {
-    const t = topic_(v2.тема);
-    if (!t) { badly.push('нет темы ' + v2.тема); continue; }
+    const t = topic_(v2.topic_);
+    if (!t) { badly.push('нет темы ' + v2.topic_); continue; }
     if (!SIMS[v2.sim]) { badly.push('нет симуляции ' + v2.sim); continue; }
-    if (!JSON.stringify(t).includes("'" + v2.sim + "'") && !JSON.stringify(t).includes('"' + v2.sim + '"')) badly.push(`${v2.sim} не встречается в теме ${v2.тема}`);
+    if (!JSON.stringify(t).includes("'" + v2.sim + "'") && !JSON.stringify(t).includes('"' + v2.sim + '"')) badly.push(`${v2.sim} не встречается в теме ${v2.topic_}`);
   }
   const sectionCount = new Set(U_.QUESTIONS.map(v => v.sectionOf)).size;
   ok(`«от вопроса»: ${U_.QUESTIONS.length} вопросов в ${sectionCount} разделах ведут в живые темы и симуляции`, badly.length === 0 && U_.QUESTIONS.length >= 36, badly);

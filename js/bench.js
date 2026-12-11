@@ -21,7 +21,7 @@
    Узлы не пересоздаются, а переставляются: у кнопок остаются те же id и
    обработчики. «Колонки» в настройках возвращают всё на место. Телефон
    устроен по эскизу автора и меняет только облик. */
-const B9={places:[], вкл:false};
+const B9={places:[], on:false};
 function benchLayout(){ return document.documentElement.dataset.lay==='bench'; }
 const sign9={
   chevron:'<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
@@ -148,8 +148,8 @@ function updateLayout(){
   const needed_=root.dataset.ui==='desktop'&&(typeof prefGet!=='function'||prefGet('deskLayout')!=='classic');
   root.dataset.lay=needed_?'bench':'classic';
   if(!document.getElementById('b9-toc')) return;
-  if(needed_===B9.вкл){ mark9(); return; }
-  B9.вкл=needed_;
+  if(needed_===B9.on){ mark9(); return; }
+  B9.on=needed_;
   const app=document.getElementById('app');
   rearrange9(needed_);
   if(needed_){

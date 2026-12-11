@@ -410,8 +410,8 @@ h3.sub{font-size:.95em;font-weight:600;margin:18px 0 8px}
 
 .f-kind{position:absolute;top:8px;right:10px;font-size:10px;letter-spacing:.06em;text-transform:uppercase;
   color:var(--ink-3);border:1px solid var(--line);border-radius:999px;padding:1px 7px;background:var(--panel)}
-.f-kind.закон{color:var(--accent);border-color:var(--accent)}
-.f-kind.определение{color:var(--second);border-color:var(--second)}
+.f-kind.law{color:var(--accent);border-color:var(--accent)}
+.f-kind.definition{color:var(--second);border-color:var(--second)}
 
 .example{border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px;margin:10px 0}
 .ex-task{line-height:1.65;font-size:.97em}

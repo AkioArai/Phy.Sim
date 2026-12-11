@@ -73,7 +73,7 @@ slits1:{
       do{ x=(KV2.rnd(s)*2-1)*X; } while(KV2.rnd(s)>this.I(p,x) && ++ochre<400);
       const y=KV2.rnd(s);                              // высота вдоль щели — равномерно
       const slit = p.open==='left'?1 : p.open==='right'?-1 : (KV2.rnd(s)<0.5?1:-1);
-      s.flight.push({x,y,щель: slit,t:0});
+      s.flight.push({x,y,slit: slit,t:0});
       if(s.flight.length>60) { const q=s.flight.shift(); this.countIt(s,q,X); }
     }
     const speed=Math.max(1.6,p.rate/30);               // при частом счёте летят быстрее, чтобы долетать
@@ -128,7 +128,7 @@ slits1:{
     }
     // летящие электроны: до стенки прямо, потом к точке попадания
     for(const q of s.flight){
-      const yh=Y(q.x), sl=q.щель*ys;
+      const yh=Y(q.x), sl=q.slit*ys;
       let x,y;
       if(q.t<0.5){ const u=q.t/0.5; x=src+(wall-src)*u; y=sl*u; }
       else { const u=(q.t-0.5)/0.5; x=wall+(scr-wall)*u; y=sl+(yh-sl)*u; }

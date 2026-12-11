@@ -499,7 +499,7 @@ function toolContext(a,px,py,e){
   const [wx,wy]=px==null?[NaN,NaN]:toWorld(px,py);
   a.tools_=a.tools_||{};
   const touched=a.tools_.touched||(a.tools_.touched=new Set());
-  return {a,p:a.params,s:a.state,wx,wy,px,py,ppm:ppm(),shift:!!(e&&e.shiftKey),выбор:a.tools_,toScreen,
+  return {a,p:a.params,s:a.state,wx,wy,px,py,ppm:ppm(),shift:!!(e&&e.shiftKey),choice:a.tools_,toScreen,
     set(key,v){ const pd=(a.def.params||[]).find(x=>x.key===key); if(!pd||!isFinite(v)) return;
       if(isFinite(pd.min)) v=Math.max(pd.min,v); if(isFinite(pd.max)) v=Math.min(pd.max,v);
       if(pd.step) v=round(Math.round(v/pd.step)*pd.step,pd.step);
@@ -750,7 +750,7 @@ drag_($('#splitter'),
       LS.set('b9NotesW',w); $('#content').style.setProperty('--b9-nw',w+'px'); return;
     }
     const k=columnsOf(); if(!k) return;
-    const w=clamp(innerWidth-e.clientX-k.справа,300,Math.max(300,k.available-360));
+    const w=clamp(innerWidth-e.clientX-k.onRight,300,Math.max(300,k.available-360));
     LS.set('simFrac',w/k.available);
     layoutColumns();
   });
@@ -782,7 +782,7 @@ function columnsOf(){
   const occupied=(isVisibleNow(rail_)?rail_.offsetWidth:0)+(isVisibleNow(side)&&!overTop?side.offsetWidth:0)
               +(isVisibleNow(sec)?sec.offsetWidth:0);
   const onRight= document.documentElement.dataset.rail==='right'&&isVisibleNow(rail_)? rail_.offsetWidth : 0;
-  return {available:Math.max(0,body_.clientWidth-occupied), справа: onRight};
+  return {available:Math.max(0,body_.clientWidth-occupied), onRight: onRight};
 }
 function layoutColumns(){
   const app=$('#app'), sp=$('#simpane'); if(!app||!sp) return;

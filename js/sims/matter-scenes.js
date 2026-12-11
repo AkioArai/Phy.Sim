@@ -79,7 +79,7 @@ crystal:{
     ctx.globalAlpha=.5; ctx.strokeStyle=col; ctx.lineWidth=v.lw(1); ctx.stroke(); ctx.globalAlpha=1; },
   ionOf(ctx,v,x,y,r,col,signOf){ QS.point(ctx,v,x,y,1,col); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
     if(signOf) v.text(ctx,signOf,x,y,'#fff',Math.max(9,Math.round(r*26)),'center',true); },
-  крупно(ctx,s,v,p,col){
+  large(ctx,s,v,p,col){
     const {acc,meas,dang,sec,ink,ink3}=col, t=s.t, u=(t%6)/6, cy=2.45;
     const A=[-4.55,cy], B=[-1.25,cy], e=(x,y,c)=>QS.point(ctx,v,x,y,3.4,c||meas);
     if(p.kind==='ionic'){
@@ -124,7 +124,7 @@ crystal:{
       v.text(ctx,f>0?'δ−':'δ+',c[0]+0.75,c[1]+0.75,f>0?acc:dang,10,'center',true);
       v.text(ctx,f>0?'δ+':'δ−',c[0]-0.75,c[1]+0.75,f>0?dang:acc,10,'center',true);
     }
-    QS.пунктир(ctx,v,a[0]+1.0,cy,b[0]-1.0,cy,ink3,.5);
+    QS.dashed(ctx,v,a[0]+1.0,cy,b[0]-1.0,cy,ink3,.5);
     return 'облака смещаются: слабое притяжение';
   },
   lattice(ctx,s,v,p,col,x0,y0){
@@ -183,16 +183,16 @@ crystal:{
     const col={acc:v.c('--accent'),meas:v.c('--measure'),dang:v.c('--danger'),sec:v.c('--second'),ink:v.c('--ink-2'),ink3:v.c('--ink-3')};
     const d=this.data[p.kind];
     if(p.ebonds){
-      QS.рамка(ctx,v,-6.25,0.1,6.4,4.85,'как возникает связь');
-      const txt=this.крупно(ctx,s,v,p,col);
+      QS.frame_(ctx,v,-6.25,0.1,6.4,4.85,'как возникает связь');
+      const txt=this.large(ctx,s,v,p,col);
       v.text(ctx,txt,-3.05,0.42,col.ink,10,'center',true);
     }
-    QS.рамка(ctx,v,0.35,0.1,5.9,4.85,`решётка: ${d.ex}`);
+    QS.frame_(ctx,v,0.35,0.1,5.9,4.85,`решётка: ${d.ex}`);
     if(p.d3) this.lattice3(ctx,s,v,p,col,3.3,2.55,1.05); else this.lattice(ctx,s,v,p,col,1.4,3.8);
     v.text(ctx,p.d3?{ionic:'у иона 6 соседей другого знака',covalent:'у атома 4 соседа — тетраэдр',metal:'ионы в вершинах и центрах граней',molecular:'в узлах — целые молекулы'}[p.kind]
       :{ionic:'ионы чередуются: + − + −',covalent:'каждая чёрточка — общая пара',metal:'ионы в «море» электронов',molecular:'целые молекулы, связи слабые'}[p.kind],3.3,0.42,col.ink3,p.d3?9:10);
     if(p.props){
-      QS.рамка(ctx,v,-6.25,-4.95,12.5,4.85,'сравнение: энергия связи на атом и свойства');
+      QS.frame_(ctx,v,-6.25,-4.95,12.5,4.85,'сравнение: энергия связи на атом и свойства');
       const order=['covalent','metal','ionic','molecular'], x0=-3.6, W=4.6;
       order.forEach((k,i)=>{ const dd=this.data[k], y=-1.35-i*0.85, on=k===p.kind;
         if(on){ ctx.fillStyle=col.acc; ctx.globalAlpha=.1; ctx.fillRect(-6.1,y-0.38,12.2,0.76); ctx.globalAlpha=1; }
@@ -287,7 +287,7 @@ fermi:{
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const EF=this.EF(p), kT=this.kT(p);
     // ---- кусок металла
-    QS.рамка(ctx,v,-6.25,-0.05,6.2,5.0,`${this.ruName[p.metal]}: ионы и электронный газ`);
+    QS.frame_(ctx,v,-6.25,-0.05,6.2,5.0,`${this.ruName[p.metal]}: ионы и электронный газ`);
     const amp=0.012+0.05*Math.sqrt(p.T/3000);
     for(let i=0;i<6;i++) for(let j=0;j<4;j++){ const x=-5.55+i*1.0+amp*Math.sin(s.t*9+i*2.1+j), y=0.75+j*1.0+amp*Math.cos(s.t*8+j*1.7+i);
       ctx.fillStyle=dang; ctx.globalAlpha=.75; ctx.beginPath(); ctx.arc(x,y,0.17,0,7); ctx.fill(); ctx.globalAlpha=1; }
@@ -296,7 +296,7 @@ fermi:{
     v.text(ctx,`скорости до vF = ${(this.vF(p)/1e6).toFixed(2)}·10⁶ м/с`,-3.15,0.2,ink,9,'center',true);
     // ---- море Ферми: уровни в яме
     { const gx=0.15, gw=6.1, gy=-0.05, gh=5.0, E2=1.35*EF, y0=gy+0.35, H=gh-0.95, Y=E=>y0+H*E/E2, NL=16;
-      QS.рамка(ctx,v,gx,gy,gw,gh,'«море Ферми»: уровни заняты снизу');
+      QS.frame_(ctx,v,gx,gy,gw,gh,'«море Ферми»: уровни заняты снизу');
       ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.2); ctx.beginPath(); ctx.moveTo(gx+0.3,Y(E2)); ctx.lineTo(gx+0.3,y0); ctx.lineTo(gx+2.5,y0); ctx.lineTo(gx+2.5,Y(E2)); ctx.stroke();
       for(let i=0;i<NL;i++){ const E=E2*(i+0.5)/NL, y=Y(E), occ=this.f(p,E);
         ctx.strokeStyle=ink3; ctx.globalAlpha=.4; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(gx+0.4,y); ctx.lineTo(gx+2.4,y); ctx.stroke(); ctx.globalAlpha=1;
@@ -311,7 +311,7 @@ fermi:{
     // ---- лупа у уровня Ферми
     if(p.dist){
       const gx=-6.25, gw=12.5, gy=-4.95, gh=4.7, W=0.6, X=E=>gx+0.7+(gw-1.4)*(E-EF+W)/(2*W), y0=gy+0.75, H=gh-1.7;
-      QS.рамка(ctx,v,gx,gy,gw,gh,'лупа: заселённость f(E) около EF (±0,6 эВ)');
+      QS.frame_(ctx,v,gx,gy,gw,gh,'лупа: заселённость f(E) около EF (±0,6 эВ)');
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(EF-W),y0); ctx.lineTo(X(EF+W),y0); ctx.moveTo(X(EF-W),y0); ctx.lineTo(X(EF-W),y0+H); ctx.stroke();
       for(let dE=-0.6;dE<=0.61;dE+=0.3) v.text(ctx,dE===0?'EF':`${dE>0?'+':'−'}${Math.abs(dE).toFixed(1)}`,X(EF+dE),y0-0.25,ink3,9);
       v.text(ctx,'1',X(EF-W)-0.15,y0+H,ink3,9,'right'); v.text(ctx,'0',X(EF-W)-0.15,y0,ink3,9,'right');
@@ -410,7 +410,7 @@ binding:{
   ],
   fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
   /* ядро из нуклонов: плотная упаковка в круге, протоны и нейтроны вперемешку */
-  ядро(ctx,v,x,y,A,col,newOne){
+  kernel(ctx,v,x,y,A,col,newOne){
     const n=Math.min(A,90), R=0.075*Math.sqrt(Math.min(A,240))*1.05;
     const Z=Math.round(this.stableZ(Math.max(A,2)))/A;
     for(let i=0;i<n;i++){ const rr=R*Math.sqrt((i+0.5)/n), a=i*2.39996;
@@ -423,7 +423,7 @@ binding:{
     // ---- кривая
     const gx=-5.6, gy=0.55, gw=11.6, gh=3.75, Amax=250, Bmax=9.5;
     const X=A=>gx+gw*clamp(A/Amax,0,1), Y=b=>gy+gh*clamp(b/Bmax,0,1);
-    QS.рамка(ctx,v,-6.25,-0.05,12.5,5.0,'энергия связи на нуклон B/A, МэВ');
+    QS.frame_(ctx,v,-6.25,-0.05,12.5,5.0,'энергия связи на нуклон B/A, МэВ');
     const pk=this.peak();
     if(p.zones){
       ctx.fillStyle=acc; ctx.globalAlpha=.08; ctx.fillRect(gx,gy,X(pk.A)-gx,gh); ctx.globalAlpha=1;
@@ -445,7 +445,7 @@ binding:{
     v.text(ctx,`A = ${p.A}: ${bA.toFixed(2)}`,X(p.A)+(p.A>180?-0.15:0.15),Y(bA)-0.3,dang,10,p.A>180?'right':'left',true);
     // ---- реакция
     if(p.react){
-      QS.рамка(ctx,v,-6.25,-4.95,12.5,4.7,p.A>=100?'деление: откуда берётся энергия':(p.A<=20?'синтез: откуда берётся энергия':'ядро у вершины'));
+      QS.frame_(ctx,v,-6.25,-4.95,12.5,4.7,p.A>=100?'деление: откуда берётся энергия':(p.A<=20?'синтез: откуда берётся энергия':'ядро у вершины'));
       const T=4, u=(s.t%T)/T, cy=-2.4;
       if(p.A>=100 || p.A<=20){
         const division=p.A>=100, a=Math.floor(p.A/2), b=p.A-a;
@@ -454,14 +454,14 @@ binding:{
         // анимация
         const cx=-3.3, w=clamp((u-0.35)/0.35,0,1), ww=w*w*(3-2*w);
         if(division){
-          if(u<0.35){ const R=this.ядро(ctx,v,cx+0.03*Math.sin(s.t*30*u),cy,p.A,col); ctx.save(); ctx.scale(1,1); ctx.restore();
+          if(u<0.35){ const R=this.kernel(ctx,v,cx+0.03*Math.sin(s.t*30*u),cy,p.A,col); ctx.save(); ctx.scale(1,1); ctx.restore();
             v.text(ctx,`ядро A = ${p.A}`,cx,cy-R-0.3,ink,10,'center',true); }
-          else { const d=0.2+1.5*ww; this.ядро(ctx,v,cx-d,cy,a,col); this.ядро(ctx,v,cx+d,cy,b,col);
+          else { const d=0.2+1.5*ww; this.kernel(ctx,v,cx-d,cy,a,col); this.kernel(ctx,v,cx+d,cy,b,col);
             v.text(ctx,`${a}`,cx-d,cy-1.05,ink,10,'center',true); v.text(ctx,`${b}`,cx+d,cy-1.05,ink,10,'center',true); }
         } else {
           const d=u<0.35?2.0:2.0*(1-ww);
-          if(w<1){ this.ядро(ctx,v,cx-d-0.1,cy,a,col); this.ядро(ctx,v,cx+d+0.1,cy,b,col); }
-          else { this.ядро(ctx,v,cx,cy,p.A,col); v.text(ctx,`A = ${p.A}`,cx,cy-0.75,ink,10,'center',true); }
+          if(w<1){ this.kernel(ctx,v,cx-d-0.1,cy,a,col); this.kernel(ctx,v,cx+d+0.1,cy,b,col); }
+          else { this.kernel(ctx,v,cx,cy,p.A,col); v.text(ctx,`A = ${p.A}`,cx,cy-0.75,ink,10,'center',true); }
         }
         if(u>0.65 && u<0.85 && Q>0){ const q=(u-0.65)/0.2; ctx.strokeStyle=v.c('--warn')||'#e0a020'; ctx.globalAlpha=1-q; ctx.lineWidth=v.lw(2.5);
           ctx.beginPath(); ctx.arc(cx,cy,0.3+1.6*q,0,7); ctx.stroke(); ctx.globalAlpha=1; }
@@ -479,7 +479,7 @@ binding:{
         if(division) v.text(ctx,`≈ ${(Q/p.A).toFixed(2)} МэВ на нуклон — в миллионы раз больше, чем в химии`,0,-4.65,ink3,9,'center');
         else v.text(ctx,'так светятся звёзды',0,-4.65,ink3,9,'center');
       } else {
-        this.ядро(ctx,v,-3.3,cy+0.05*Math.sin(s.t*3),p.A,col);
+        this.kernel(ctx,v,-3.3,cy+0.05*Math.sin(s.t*3),p.A,col);
         v.text(ctx,'ни деление, ни слияние не дают выигрыша:',1.2,-2.1,ink,10,'left',true);
         v.text(ctx,'ядро уже почти на вершине прочности',1.2,-2.5,ink,10,'left',true);
         v.text(ctx,'поэтому в звёздах синтез останавливается на железе',1.2,-3.1,ink3,9,'left');
@@ -513,12 +513,12 @@ antimatter:{
   threshold(){ return 2*this.me; },
   canPair(p){ return p.Eg>=this.threshold(); },
   kinetic(p){ return Math.max(0,p.Eg-this.threshold()); },
-  init(p){ return {t:0,ph:0,seed:1932,hitsList:[],cycleOf:-1,ось:0.6,__stop:null}; },
+  init(p){ return {t:0,ph:0,seed:1932,hitsList:[],cycleOf:-1,axis:0.6,__stop:null}; },
   step(s,dt,p){ s.t+=dt; if(!p.anim) return; s.ph+=dt;
     const T=3.6, k=Math.floor(s.ph/T);
-    if(k!==s.cycleOf){ s.cycleOf=k; s.ось=QS.rnd(s)*Math.PI; }
+    if(k!==s.cycleOf){ s.cycleOf=k; s.axis=QS.rnd(s)*Math.PI; }
     const u=(s.ph%T)/T;
-    if(p.proc==='annih' && u>0.93 && !s.mark_){ s.mark_=true; s.hitsList.push({a:s.ось,t:s.ph}); if(s.hitsList.length>14) s.hitsList.shift(); }
+    if(p.proc==='annih' && u>0.93 && !s.mark_){ s.mark_=true; s.hitsList.push({a:s.axis,t:s.ph}); if(s.hitsList.length>14) s.hitsList.shift(); }
     if(u<0.5) s.mark_=false;
   },
   anchors(s,p){ return [{x:0,y:1.2}]; },
@@ -552,7 +552,7 @@ antimatter:{
     {name:'Энергии не хватает — пары нет',values:{proc:'pair',Eg:0.8}}
   ],
   fit(p,vp){ return QS.fitBox(vp,12.8,10.2,0,0); },
-  частица(ctx,v,x,y,col,txt){
+  particle(ctx,v,x,y,col,txt){
     ctx.fillStyle=col; ctx.globalAlpha=.18; ctx.beginPath(); ctx.arc(x,y,0.42,0,7); ctx.fill(); ctx.globalAlpha=1;
     ctx.beginPath(); ctx.arc(x,y,0.24,0,7); ctx.fill(); v.text(ctx,txt,x,y,'#fff',10,'center',true);
   },
@@ -587,7 +587,7 @@ antimatter:{
             if(prev){ ctx.globalAlpha=0.7*(1-k/30); ctx.beginPath(); ctx.moveTo(prev[0],prev[1]); ctx.lineTo(q[0],q[1]); ctx.stroke(); }
             prev=q; }
           ctx.globalAlpha=1; }
-        this.частица(ctx,v,e1[0],e1[1],acc,'e⁻'); this.частица(ctx,v,e2[0],e2[1],dang,'e⁺');
+        this.particle(ctx,v,e1[0],e1[1],acc,'e⁻'); this.particle(ctx,v,e2[0],e2[1],dang,'e⁺');
         v.text(ctx,'электрон и позитрон притягиваются и закручиваются друг вокруг друга',C[0],C[1]+R+0.4,ink,10,'center',true);
       } else if(u<0.66){
         const w=(u-0.55)/0.11;
@@ -597,17 +597,17 @@ antimatter:{
       } else {
         /* кванты летят до кольца и там гаснут — детектор их поглотил */
         const w=(u-0.66)/0.34, d=Math.min(R-0.1,0.35+R*w*1.15), reached=d>=R-0.1;
-        for(const sg of [1,-1]){ const a=s.ось+(sg<0?Math.PI:0), x=C[0]+d*Math.cos(a), y=C[1]+d*Math.sin(a);
+        for(const sg of [1,-1]){ const a=s.axis+(sg<0?Math.PI:0), x=C[0]+d*Math.cos(a), y=C[1]+d*Math.sin(a);
           if(!reached) v.photon(ctx,x,y,a,{len:Math.min(1.2,d),lam:0.26,amp:0.1,phase:s.ph*14,color:sec,lw:2});
           else { ctx.fillStyle=warn; ctx.globalAlpha=.5; ctx.beginPath(); ctx.arc(x,y,0.25,0,7); ctx.fill(); ctx.globalAlpha=1; } }
-        const lx=0.55*R*Math.cos(s.ось), ly=0.55*R*Math.sin(s.ось), nx=-Math.sin(s.ось)*0.35, ny=Math.cos(s.ось)*0.35;
+        const lx=0.55*R*Math.cos(s.axis), ly=0.55*R*Math.sin(s.axis), nx=-Math.sin(s.axis)*0.35, ny=Math.cos(s.axis)*0.35;
         v.text(ctx,'γ 0,511 МэВ',C[0]+lx+nx,C[1]+ly+ny,sec,10,'center',true);
         v.text(ctx,'γ 0,511 МэВ',C[0]-lx+nx,C[1]-ly+ny,sec,10,'center',true);
         v.text(ctx,'два гамма-кванта уходят навстречу: суммарный импульс — ноль',C[0],C[1]+R+0.4,ink,10,'center',true);
       }
       if(p.bal){
         const y=-3.75, x0=-4.5, k=2.2/this.me;
-        QS.рамка(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
+        QS.frame_(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
         v.text(ctx,'до',x0-0.3,y+0.45,ink,10,'right',true); v.text(ctx,'после',x0-0.3,y-0.45,ink,10,'right',true);
         const bar=(x,yy,w,c,t)=>{ ctx.fillStyle=c; ctx.globalAlpha=.85; ctx.fillRect(x,yy-0.2,w,0.4); ctx.globalAlpha=1; v.text(ctx,t,x+w/2,yy,'#fff',9,'center',true); };
         bar(x0,y+0.45,this.me*k,acc,'e⁻ 0,511'); bar(x0+this.me*k+0.05,y+0.45,this.me*k,dang,'e⁺ 0,511');
@@ -632,7 +632,7 @@ antimatter:{
             const steps=Math.round(240*w), ds=0.035;
             for(let k=0;k<=steps;k++){ const ρ=ρ0*Math.exp(-k/110); a+=sg*ds/ρ; x+=ds*Math.cos(a); y+=ds*Math.sin(a);
               k?ctx.lineTo(x,y):ctx.moveTo(x,y); last=[x,y]; }
-            ctx.stroke(); this.частица(ctx,v,last[0],last[1],colr,txt); }
+            ctx.stroke(); this.particle(ctx,v,last[0],last[1],colr,txt); }
           v.text(ctx,'в магнитном поле e⁻ и e⁺ закручиваются в разные стороны',0,-2.0,ink,10,'center',true);
           v.text(ctx,'заряды противоположные, массы одинаковые — спирали зеркальные',0,-2.4,ink3,9,'center');
         } else {
@@ -642,7 +642,7 @@ antimatter:{
       }
       if(p.bal){
         const y=-3.75, x0=-4.2, k=6.0/Math.max(p.Eg,1.1);
-        QS.рамка(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
+        QS.frame_(ctx,v,-6.25,-4.95,12.5,2.35,'баланс энергии');
         const bar=(x,yy,w,c,t)=>{ if(w<=0) return; ctx.fillStyle=c; ctx.globalAlpha=.85; ctx.fillRect(x,yy-0.2,w,0.4); ctx.globalAlpha=1; if(w>0.9) v.text(ctx,t,x+w/2,yy,'#fff',9,'center',true); };
         v.text(ctx,'фотон',x0-0.2,y+0.45,ink,10,'right',true); bar(x0,y+0.45,p.Eg*k,sec,`${p.Eg} МэВ`);
         v.text(ctx,'пара',x0-0.2,y-0.45,ink,10,'right',true);

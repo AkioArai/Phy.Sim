@@ -210,8 +210,8 @@ const CMDS=[
   {k:'Мой путь',t:'Диагностика по всему курсу',run:()=>openPath('diag')},
   {k:'Мой путь',t:'Тренажёр навыков: ремонт типовых ошибок',run:()=>openPath('skills')},
   {k:'Мой путь',t:'От вопроса: почему небо голубое и другие',run:()=>openPath('ask')},
-  {k:'Вычислитель',t:'Вычислитель: счёт с единицами', hint:'Ctrl+E', run:()=>openCalc({вкладка:'expr'})},
-  {k:'Вычислитель',t:'Решить формулу курса относительно величины', run:()=>openCalc({вкладка:'form'})},
+  {k:'Вычислитель',t:'Вычислитель: счёт с единицами', hint:'Ctrl+E', run:()=>openCalc({tab:'expr'})},
+  {k:'Вычислитель',t:'Решить формулу курса относительно величины', run:()=>openCalc({tab:'form'})},
   {k:'Симуляция',t:'Пуск / пауза',       hint:'Space', run:()=>$('#btn-play').click()},
   {k:'Симуляция',t:'Сбросить симуляцию', hint:'R',     run:()=>$('#btn-reset').click()},
   {k:'Симуляция',t:'Вписать вид',        hint:'0',     run:fitView},
@@ -300,7 +300,7 @@ function cmdkSource(){
       list.push({k:'Приём',t:TECHNIQUES[id].name_,hint:'приём вывода',
                  sub:TECHNIQUES[id].whatIs.replace(/\$[^$]*\$/g,' '),run:()=>openTechnique(id,null,null)});
     if(typeof GLOSSARY!=='undefined') GLOSSARY.forEach((g,i)=>
-      list.push({k:'Термин',t:g.tt_,hint:'определение',sub:g.oo_.replace(/\$[^$]*\$/g,' '),run:()=>termCard(i,null)}));
+      list.push({k:'Термин',t:g.term,hint:'определение',sub:g.definition.replace(/\$[^$]*\$/g,' '),run:()=>termCard(i,null)}));
     for(const pr of PREFS)
       list.push({k:'Настройка',t:pr.name,hint:(PREF_CATS.find(c=>c.id===pr.cat)||{}).name||'',
                  sub:pr.desc,run:()=>openPrefs(pr.cat)});

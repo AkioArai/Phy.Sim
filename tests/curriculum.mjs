@@ -114,7 +114,7 @@ const totalOf = (name_2, problemsOf2) => {
     for (const q of t.checks || [])
       if (!q.q || !q.a) problemsOf.push(`${t.id}: вопрос «Проверьте себя» без вопроса или без ответа`);
     for (const f of t.formulas || [])
-      if (f.kind && !['закон', 'определение', 'следствие'].includes(f.kind))
+      if (f.kind && !['law', 'definition', 'consequence'].includes(f.kind))
         problemsOf.push(`${t.id}: неизвестный вид формулы «${f.kind}»`);
   }
   totalOf('выводы, примеры и вопросы заполнены целиком', problemsOf);

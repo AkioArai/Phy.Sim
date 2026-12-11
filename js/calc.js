@@ -42,7 +42,7 @@ const CALC = (function () {
      [множитель к СИ, размерность, можно ли с приставкой] */
   const PI_ = Math.PI;
   const UNITS_TABLE = {
-    'м': [1, R_(1), 1], 'г': [1e-3, R_(0, 1), 1], 'кг': [1, R_(0, 1), 0], 'tt_': [1000, R_(0, 1), 0],
+    'м': [1, R_(1), 1], 'г': [1e-3, R_(0, 1), 1], 'кг': [1, R_(0, 1), 0], 'т': [1000, R_(0, 1), 0],
     'с': [1, R_(0, 0, 1), 1], 'мин': [60, R_(0, 0, 1), 0], 'ч': [3600, R_(0, 0, 1), 0],
     'сут': [86400, R_(0, 0, 1), 0], 'год': [31557600, R_(0, 0, 1), 0],
     'А': [1, R_(0, 0, 0, 1), 1], 'К': [1, R_(0, 0, 0, 0, 1), 1], 'моль': [1, R_(0, 0, 0, 0, 0, 1), 1],
@@ -189,7 +189,7 @@ const CALC = (function () {
         const t0 = t2[i++];
         const to = sum();
         const from_ = t0.position_ + (String(line__).slice(t0.position_, t0.position_ + 2) === '->' ? 2 : 1);
-        a = { k: 'conv', a, to, текст: String(line__).slice(from_).trim() };
+        a = { k: 'conv', a, to, text_: String(line__).slice(from_).trim() };
       }
       if (i < t2.length) throw Failure('лишнее в конце: «' + String(line__).slice(t2[i].position_) + '»', t2[i].position_);
       return a;
@@ -291,7 +291,7 @@ const CALC = (function () {
   function dimensionText(d) {
     if (dDimensionless(d)) return 'безразмерная';
     const name_ = pickUnit(d);
-    return name_.текст;
+    return name_.text_;
   }
 
   /* Окружение вычисления: источники погрешности, заметки, переменные. */
@@ -400,7 +400,7 @@ const CALC = (function () {
         const q = f === 'asin' ? res(Math.asin(a.v), 1 / Math.sqrt(1 - a.v * a.v))
           : f === 'acos' ? res(Math.acos(a.v), -1 / Math.sqrt(1 - a.v * a.v))
             : res(Math.atan(a.v), 1 / (1 + a.v * a.v));
-        q.угол = true; return q;
+        q.angle = true; return q;
       }
       case 'sqrt': {
         if (a.v < 0) throw Failure('корень из отрицательного', n.position_ || 0);
@@ -434,8 +434,8 @@ const CALC = (function () {
   const POWERS = n => String(n).split('').map(c => ({ '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '.': '·' }[c] || c)).join('');
 
   function pickUnit(d) {
-    if (dDimensionless(d)) return { текст: '', f: 1, simpleOne: false };
-    for (const [name_, dd] of DERIVED) if (dEqual(d, dd)) return { текст: name_, f: 1, simpleOne: !!PREFIXABLE[name_] };
+    if (dDimensionless(d)) return { text_: '', f: 1, simpleOne: false };
+    for (const [name_, dd] of DERIVED) if (dEqual(d, dd)) return { text_: name_, f: 1, simpleOne: !!PREFIXABLE[name_] };
     // из основных: кг·м²/(с³·А)
     const numer = [], denom = [];
     d.forEach((p, i) => {
@@ -450,7 +450,7 @@ const CALC = (function () {
     let text_ = numer.length ? numer.join('·') : '1';
     if (denom.length) text_ += '/' + (denom.length > 1 ? '(' + denom.join('·') + ')' : denom[0]);
     const simpleOne = numer.length === 1 && !denom.length && PREFIXABLE[numer[0]];
-    return { текст: text_, f: 1, simpleOne: !!simpleOne };
+    return { text_: text_, f: 1, simpleOne: !!simpleOne };
   }
 
   /* ---------------- запись числа ---------------- */
@@ -477,7 +477,7 @@ const CALC = (function () {
      погрешность — одна значащая цифра (две, если первая 1 или 2), значение
      округлено до того же разряда. Общий множитель 10ⁿ выносится за скобку. */
   function withError(v, σ) {
-    if (!(σ > 0)) return { текст: num(v), sigmaText: '' };
+    if (!(σ > 0)) return { text_: num(v), sigmaText: '' };
     const resSigma = Math.floor(Math.log10(σ));
     const firstOne = Math.floor(σ / Math.pow(10, resSigma));
     const digits = firstOne <= 2 ? 2 : 1;
@@ -489,7 +489,7 @@ const CALC = (function () {
     // нули в конце здесь значащие: 3,00 ± 0,06, а не 3 ± 0,06
     const fmt = x => (rounded(x) / Math.pow(10, common)).toFixed(signs).replace('-', '−').replace('.', ',');
     const t = fmt(v) + ' ± ' + fmt(σ);
-    return { текст: common ? '(' + t + ')·' + powerOfTen(common) : t, sigmaText: fmt(σ) };
+    return { text_: common ? '(' + t + ')·' + powerOfTen(common) : t, sigmaText: fmt(σ) };
   }
 
   const PREFIX_OUT = [[1e9, 'Г'], [1e6, 'М'], [1e3, 'к'], [1, ''], [1e-3, 'м'], [1e-6, 'мк'], [1e-9, 'н'], [1e-12, 'п']];
@@ -498,12 +498,12 @@ const CALC = (function () {
   function formatOut(q, env, target) {
     const σ = sigmaOf(q, env.σ);
     let unitText, f;
-    if (target) { unitText = target.текст; f = target.f; }
-    else { const e = pickUnit(q.d); unitText = e.текст; f = 1; }
+    if (target) { unitText = target.text_; f = target.f; }
+    else { const e = pickUnit(q.d); unitText = e.text_; f = 1; }
     const v = q.v / f, s = σ / f;
     const gl = withError(v, s);
     const totalOf = {
-      v, σ: s, unitOf: unitText, текст: gl.текст + (unitText ? ' ' + unitText : ''),
+      v, σ: s, unitOf: unitText, text_: gl.text_ + (unitText ? ' ' + unitText : ''),
       relativeOne: s > 0 && v !== 0 ? Math.abs(s / v) : 0, d: q.d, siv: q.v, siσ: σ,
       notesList: env.notesList.slice(), understood: env.understood.map(n => ({ name_: n, whatIs: CONSTS[n].whatIs, v: CONSTS[n].v, d: CONSTS[n].d })),
     };
@@ -513,10 +513,10 @@ const CALC = (function () {
       if (e.simpleOne && v !== 0) {
         const a = Math.abs(v);
         const n2 = PREFIX_OUT.find(([k]) => a >= k * 0.99995 && a / k < 999.95);
-        if (n2 && n2[0] !== 1) totalOf.otherwise = withError(v / n2[0], s / n2[0]).текст + ' ' + n2[1] + e.текст;
+        if (n2 && n2[0] !== 1) totalOf.otherwise = withError(v / n2[0], s / n2[0]).text_ + ' ' + n2[1] + e.text_;
       }
     }
-    if (q.угол) totalOf.otherwise = withError(q.v * 180 / PI_, σ * 180 / PI_).текст + '°';
+    if (q.angle) totalOf.otherwise = withError(q.v * 180 / PI_, σ * 180 / PI_).text_ + '°';
     return totalOf;
   }
 
@@ -533,25 +533,25 @@ const CALC = (function () {
       if (!dEqual(q.d, c.d))
         throw Failure('перевести ' + (dimensionText(q.d) || 'число') + ' в ' + (dimensionText(c.d) || 'число') +
           ' нельзя: у них разная размерность', 0);
-      return Object.assign(formatOut(q, env, { текст: tree.текст, f: c.v }), { viewKind: 'число' });
+      return Object.assign(formatOut(q, env, { text_: tree.text_, f: c.v }), { viewKind: 'num' });
     }
-    return Object.assign(formatOut(evalNode(tree, env), env), { viewKind: 'число' });
+    return Object.assign(formatOut(evalNode(tree, env), env), { viewKind: 'num' });
   }
 
   /* «Н = кг·м/с²» — проверка размерности. Если стоят числа, сверяются и они. */
   function compare(tree, env) {
     const a = evalNode(tree.a, env), b = evalNode(tree.b, env);
     const converges = dEqual(a.d, b.d);
-    const res = { viewKind: 'равенство', converges, слева: dimensionText(a.d), справа: dimensionText(b.d), notesList: env.notesList.slice() };
+    const res = { viewKind: 'равенство', converges, onLeft: dimensionText(a.d), onRight: dimensionText(b.d), notesList: env.notesList.slice() };
     if (!converges) {
       const diffs = dSub(a.d, b.d);
       res.diffOf = dimensionText(diffs);
-      res.текст = 'Размерности не сходятся: слева ' + (res.слева) + ', справа ' + (res.справа) +
+      res.text_ = 'Размерности не сходятся: слева ' + (res.onLeft) + ', справа ' + (res.onRight) +
         '. Левая часть больше правой в «' + res.diffOf + '».';
     } else {
       const numbersEqual = Math.abs(a.v - b.v) <= 1e-9 * Math.max(Math.abs(a.v), Math.abs(b.v), 1e-300);
       res.numbersEqual = numbersEqual;
-      res.текст = 'Размерности сходятся: обе части — ' + (res.слева === 'безразмерная' ? 'безразмерные' : res.слева) + '.' +
+      res.text_ = 'Размерности сходятся: обе части — ' + (res.onLeft === 'безразмерная' ? 'безразмерные' : res.onLeft) + '.' +
         (numbersEqual ? '' : ' Числа при этом разные: ' + num(a.v) + ' и ' + num(b.v) + '.');
     }
     return res;
@@ -1124,7 +1124,7 @@ const CALC = (function () {
         throw Failure('при этих значениях у формулы нет решения', 0);
       const answer = formatOut(q, env);
       answer.notesList = expr.notesList.concat(answer.notesList);
-      return { way: 'выражено', tex: x + '=' + toTeX(simplify(expr.b)), ответ: answer };
+      return { way: 'выражено', tex: x + '=' + toTeX(simplify(expr.b)), answer: answer };
     }
     // численно
     const dX = deriveDimension(eq, x, valuesOf);
@@ -1166,9 +1166,9 @@ const CALC = (function () {
       return formatOut(Q(r, dX, g), env);
     });
     const answer = answers[0];
-    if (answers.length > 1) answer.others = answers.slice(1).map(a => a.текст);
+    if (answers.length > 1) answer.others = answers.slice(1).map(a => a.text_);
     answer.notesList = [ 'неизвестное входит в формулу ' + (howMany(eq, x)) + ' раза — корень найден численно' ].concat(answer.notesList);
-    return { way: 'численно', tex: null, ответ: answer };
+    return { way: 'численно', tex: null, answer: answer };
   }
 
   /* Чего не хватает до нужной размерности: надо Дж, есть Н → «не хватает
@@ -1180,7 +1180,7 @@ const CALC = (function () {
       const [x, i] = nonZero[0];
       return x > 0 ? 'не хватает множителя «' + BASE[i] + '»' : 'лишний множитель «' + BASE[i] + '»';
     }
-    return 'разница — ' + (pickUnit(r).текст || 'безразмерная');
+    return 'разница — ' + (pickUnit(r).text_ || 'безразмерная');
   }
 
   /* Ответ задачи: голое число — в единицах задачи; с единицами — переводим
@@ -1189,11 +1189,11 @@ const CALC = (function () {
     const s = String(line__).trim().replace(/[−–]/g, '-');
     if (/^[-+]?\d[\d ]*(?:[.,]\d+)?(?:[eE][-+]?\d+)?$/.test(s)) return { u: parseFloat(s.replace(/ /g, '').replace(',', '.')) };
     let q;
-    try { q = countUp(s); } catch (e) { return { ошибка: e.message }; }
-    if (q.viewKind !== 'число') return { ошибка: 'нужна одна величина, без знака =' };
+    try { q = countUp(s); } catch (e) { return { error: e.message }; }
+    if (q.viewKind !== 'num') return { error: 'нужна одна величина, без знака =' };
     let c;
     const t = String(problemUnit || '').replace(/^×\s*/, '').trim();
-    try { c = t && t !== 'раз' ? countUp(t) : { siv: 1, d: zero() }; } catch (e) { return { ошибка: 'введите число в «' + problemUnit + '»' }; }
+    try { c = t && t !== 'раз' ? countUp(t) : { siv: 1, d: zero() }; } catch (e) { return { error: 'введите число в «' + problemUnit + '»' }; }
     if (!dEqual(q.d, c.d))
       return { dimensionOf: true, exists: dimensionText(q.d), needed_: dimensionText(c.d), hintText: missing(c.d, q.d) };
     return { u: q.siv / c.siv, converted: true };
@@ -1201,7 +1201,7 @@ const CALC = (function () {
 
   return {
     countUp, parseText, quantity, missing, problemAnswer, environment, evalNode, formatOut, fromTeX, variables, howMany,
-    выразить: express, solveFor, toTeX, unitOf, pickUnit, dimensionText, число: num, withError, sigmaOf,
+    express: express, solveFor, toTeX, unitOf, pickUnit, dimensionText, num: num, withError, sigmaOf,
     dEqual, CONSTS, UNITS_TABLE,
   };
 })();

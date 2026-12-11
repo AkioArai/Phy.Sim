@@ -41,15 +41,15 @@ impact:{
     if(t<=u.t1) return {δ:u.dm*Math.sin(u.w*t),v:p.v0*Math.cos(u.w*t),F:u.K*u.dm*Math.sin(u.w*t),contact:true,uu_: u};
     if(t<=u.tau){ const τ=t-u.t1, A=u.dm-u.d0;
       return {δ:u.d0+A*Math.cos(u.wu*τ),v:-A*u.wu*Math.sin(u.wu*τ),F:u.Fm*Math.cos(u.wu*τ),contact:true,uu_: u}; }
-    return {δ:u.d0-p.e*p.v0*(t-u.tau),v:-p.e*p.v0,F:0,contact:false,uu_: u,после:true};
+    return {δ:u.d0-p.e*p.v0*(t-u.tau),v:-p.e*p.v0,F:0,contact:false,uu_: u,after:true};
   },
-  старт(p){ return 0.5*this.hit_(p,p.k2).tau; },           // мяч подлетает полудлительность удара о мат
-  init(p){ return {t:-this.старт(p)*1000,event:null,__stop:null}; },
+  startAt(p){ return 0.5*this.hit_(p,p.k2).tau; },           // мяч подлетает полудлительность удара о мат
+  init(p){ return {t:-this.startAt(p)*1000,event:null,__stop:null}; },
   step(s,dt,p){
     if(s.event) return;
     const τ2=this.hit_(p,p.k2).tau*1000, slow=τ2/1.6;      // мс физического времени на секунду сцены
     s.t+=dt*slow;
-    const end=τ2+this.старт(p)*1000*1.4;
+    const end=τ2+this.startAt(p)*1000*1.4;
     if(s.t>=end){ s.t=end; s.event={type:'end',t:s.t};
       s.__stop=`Оба удара закончились: импульс силы одинаков, ${((1+p.e)*p.m*p.v0).toFixed(2)} Н·с`; }
   },
@@ -99,13 +99,13 @@ impact:{
       if(i===0){ // жёсткая стенка: штриховка, мяч сплющивается сам
         ctx.fillStyle=ink3; ctx.globalAlpha=.25; ctx.fillRect(0,y-R-0.12,0.18,2*R+0.24); ctx.globalAlpha=1;
         ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(0,y-R-0.12); ctx.lineTo(0,y+R+0.12); ctx.stroke();
-        const sz=s2.contact?Math.max(0,s2.δ):(s2.после?0:0);
+        const sz=s2.contact?Math.max(0,s2.δ):(s2.after?0:0);
         const rx=Math.max(R*0.4,R-sz/2), cx=Math.min(-rx,s2.δ-R+sz/2);
         ctx.fillStyle=d.colOf; ctx.globalAlpha=.22; ctx.beginPath(); ctx.ellipse(cx,y,rx,R*(1+0.5*sz/R*0.5),0,0,7); ctx.fill(); ctx.globalAlpha=1;
         ctx.strokeStyle=d.colOf; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.ellipse(cx,y,rx,R*(1+0.5*sz/R*0.5),0,0,7); ctx.stroke();
         face_=cx+rx;
       } else { // мат: вминается мат, мяч остаётся круглым
-        const L=0.32, vm=s2.contact?Math.max(0,s2.δ):(s2.после?u2.d0*Math.exp(-(t-u2.tau)/(u2.tau*2)):0);
+        const L=0.32, vm=s2.contact?Math.max(0,s2.δ):(s2.after?u2.d0*Math.exp(-(t-u2.tau)/(u2.tau*2)):0);
         ctx.fillStyle=ink3; ctx.globalAlpha=.25; ctx.fillRect(L,y-R-0.12,0.12,2*R+0.24); ctx.globalAlpha=1;
         ctx.fillStyle=d.colOf; ctx.globalAlpha=.14;
         const well=()=>{ ctx.bezierCurveTo(0,y-R,vm,y-R*0.75,vm,y); ctx.bezierCurveTo(vm,y+R*0.75,0,y+R,0,y+R+0.12); };
@@ -128,7 +128,7 @@ impact:{
     }
     /* F(t) над дорожками: два импульса, площади равны */
     if(p.area){
-      const x0=-1.6, x1=0.4, y0=1.3, h=0.85, t0=-this.старт(p), tEnd=u2.tau+this.старт(p)*1.4;
+      const x0=-1.6, x1=0.4, y0=1.3, h=0.85, t0=-this.startAt(p), tEnd=u2.tau+this.startAt(p)*1.4;
       const X=τ=>x0+(τ-t0)/(tEnd-t0)*(x1-x0), Y=F=>y0+h*F/Fup;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y0); ctx.moveTo(X(0),y0); ctx.lineTo(X(0),y0+h+0.05); ctx.stroke();
       v.label(ctx,'F(t)',X(0),y0+h+0.05,6,0,ink3);

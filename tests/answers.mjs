@@ -234,7 +234,7 @@ const report = await page.evaluate(({ SAMPLES, READOUT_TOL }) => {
     }
   }
 
-  return { всего: problems.length, issues };
+  return { total: problems.length, issues };
 }, { SAMPLES, READOUT_TOL });
 
 await browser.close();
@@ -260,7 +260,7 @@ const LABELS = {
    правильными по замыслу. Печатаем, но прогон не валим. */
 const SOFT = new Set(['constants', 'noAnswer', 'fromScreenL1', 'unitsOf']);
 
-console.log(`Проверено задач: ${report.всего}\n`);
+console.log(`Проверено задач: ${report.total}\n`);
 let hard = 0, softCount = 0;
 for (const [k, list] of Object.entries(report.issues)) {
   if (!list.length) { console.log(`  ok   ${LABELS[k]}: 0`); continue; }

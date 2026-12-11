@@ -242,9 +242,9 @@ ${problem?`
 3. Подбери \`view\` так, чтобы движение помещалось при любых параметрах и во всех presets: обычно это функция от p.
 4. Напиши код и пройди список «Перед ответом проверь себя» в конце.
 
-## ${opts.уровень==='uni'?'Уровень: вуз':'Уровень: школа'}
+## ${opts.level==='uni'?'Уровень: вуз':'Уровень: школа'}
 
-${WORKSHOP_LEVELS[opts.уровень==='uni'?'uni':'school']}
+${WORKSHOP_LEVELS[opts.level==='uni'?'uni':'school']}
 
 ## Что прислать в ответ
 
@@ -390,7 +390,7 @@ ${problem||'(опишите здесь, какую симуляцию сдела
 }
 
 /* ---------- Хранилище ---------- */
-const WS={вкладка:'list', currentOf:null, reports:{}, поток:{}};
+const WS={tab:'list', currentOf:null, reports:{}, flow:{}};
 function wsList(){ const l=LS.get('workshop',[]); return Array.isArray(l)?l.filter(x=>x&&x.id):[]; }
 function wsSave(listOf){ LS.set('workshop',listOf); }
 function wsFind(id){ return wsList().find(x=>x.id===id)||null; }
@@ -409,7 +409,7 @@ function wsTitle(code){
 
 /* ---------- Отчёт проверки ---------- */
 function wsErrorLine(e){
-  return `${e.где?e.где:'код'}${e.line?', строка '+e.line:''}: ${e.msg}${e.набор?` (параметры: ${e.набор})`:''}`;
+  return `${e.where?e.where:'code'}${e.line?', строка '+e.line:''}: ${e.msg}${e.preset?` (параметры: ${e.preset})`:''}`;
 }
 function wsReportForAI(entry,report,remark,withCode){
   const code2=cleanAICode(entry.code), linesOf=code2.split('\n');
@@ -469,7 +469,7 @@ function openWorkshop(tab,id){
   if(typeof hideSceneToast==='function') hideSceneToast();
   p.classList.remove('hidden'); document.documentElement.classList.add('wk-on');
   if(typeof closePathPanel==='function'&&typeof pathOpen==='function'&&pathOpen()) closePathPanel();
-  workshopTab(tab||WS.вкладка);
+  workshopTab(tab||WS.tab);
 }
 function closeWorkshop(){
   const p=document.getElementById('workshop'); if(!p) return;
@@ -478,7 +478,7 @@ function closeWorkshop(){
 const workshopOpen=()=>{ const p=document.getElementById('workshop'); return !!p&&!p.classList.contains('hidden'); };
 function workshopTab(id){
   if(id==='edit'&&!(WS.currentOf&&wsFind(WS.currentOf))) id='list';
-  WS.вкладка=id;
+  WS.tab=id;
   const p=buildWorkshop(), body=p.querySelector('#wk-body');
   p.querySelectorAll('[data-wt]').forEach(b=>{ const on=b.dataset.wt===id; b.classList.toggle('on',on); b.setAttribute('aria-selected',on?'true':'false');
     if(b.dataset.wt==='edit') b.classList.toggle('hidden',!(WS.currentOf&&wsFind(WS.currentOf))); });
@@ -537,7 +537,7 @@ function drawWorkshopList(body){
       else if(act==='del') askConfirm(`Удалить «${z.title}»? Код пропадёт с этого устройства.`,()=>{ wsSave(wsList().filter(x=>x.id!==id)); if(WS.currentOf===id) WS.currentOf=null; drawWorkshopList(body); },'Удалить симуляцию',{ok:'Удалить'});
     }); });
   body.querySelectorAll('.wk-card[data-ex]').forEach(card=>{ const x=WORKSHOP_EXAMPLES.find(q=>q.id===card.dataset.ex);
-    card.querySelector('[data-act="run"]').onclick=()=>launchFromWorkshop({id:x.id,title:x.title,code:sampleText(x.f),пример:true});
+    card.querySelector('[data-act="run"]').onclick=()=>launchFromWorkshop({id:x.id,title:x.title,code:sampleText(x.f),sample:true});
     card.querySelector('[data-act="copy"]').onclick=()=>{ const z=wsNew({title:x.title,code:sampleText(x.f),request:'Пример из инструкции: '+x.title}); WS.currentOf=z.id; workshopTab('edit'); toast('Копия создана — её можно править'); }; });
 }
 function wsFileName(z){ return (String(z.title||'симуляция').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,60)||'симуляция')+'.physim.js'; }
@@ -588,7 +588,7 @@ function drawWorkshopEditor(body){
   // Tab в коде — два пробела, а не уход фокуса; Shift+Tab — как обычно
   code.addEventListener('keydown',e=>{ if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){ e.preventDefault();
     const a=code.selectionStart, b=code.selectionEnd; code.setRangeText('  ',a,b,'end'); code.dispatchEvent(new Event('input')); } });
-  const options=()=>({уровень:(wsFind(z.id)||z).level==='uni'?'uni':'school',shortly:!!(wsFind(z.id)||z).short});
+  const options=()=>({level:(wsFind(z.id)||z).level==='uni'?'uni':'school',shortly:!!(wsFind(z.id)||z).short});
   const length_=()=>{ const n=body.querySelector('#wk-len-n'); if(n) n.textContent=`≈ ${Math.round(promptForAI(req.value,options()).length/1000)} тыс. знаков`; };
   length_();
   body.querySelectorAll('#wk-level button').forEach(b=>b.onclick=()=>{ wsRefresh(z.id,{level:b.dataset.v});
@@ -619,9 +619,9 @@ function reportHTML(z,o){
   if(o.running) return `<div class="wk-rep"><div class="wk-rep-h">Проверяю модель…</div></div>`;
   const err=o.errors||[], pr=o.warnings||[];
   const head=err.length?`<div class="wk-rep-h bad">Найдено ошибок: ${err.length}</div>`
-    :`<div class="wk-rep-h good">Проверка пройдена${o.наборов?`: ${o.наборов} ${plural(o.наборов,'набор','набора','наборов').replace(/^\d+\s/,'')} параметров`:''}${o.msStep?`, шаг модели ${o.msStep<0.01?(o.msStep*1000).toFixed(1)+' мкс':o.msStep.toFixed(2)+' мс'}`:''}</div>`;
+    :`<div class="wk-rep-h good">Проверка пройдена${o.presetCount?`: ${o.presetCount} ${plural(o.presetCount,'набор','набора','наборов').replace(/^\d+\s/,'')} параметров`:''}${o.msStep?`, шаг модели ${o.msStep<0.01?(o.msStep*1000).toFixed(1)+' мкс':o.msStep.toFixed(2)+' мс'}`:''}</div>`;
   const match=o.advices||(o.metaOf&&o.metaOf.advices)||[], op=o.metaOf&&o.metaOf.description;
-  const item=(e,clOf)=>`<li class="${clOf}${e.line?' wk-goto':''}"${e.line?` data-line="${e.line}" title="Показать строку ${e.line} в коде"`:''}><b>${esc(e.где||'код')}${e.line?`, строка ${e.line}`:''}</b> — ${esc(e.msg)}${e.набор?` <small>(${esc(e.набор)})</small>`:''}</li>`;
+  const item=(e,clOf)=>`<li class="${clOf}${e.line?' wk-goto':''}"${e.line?` data-line="${e.line}" title="Показать строку ${e.line} в коде"`:''}><b>${esc(e.where||'code')}${e.line?`, строка ${e.line}`:''}</b> — ${esc(e.msg)}${e.preset?` <small>(${esc(e.preset)})</small>`:''}</li>`;
   return `<div class="wk-rep">${head}
     ${op?`<p class="wk-desc"><b>Модель.</b> ${esc(op)}</p>`:''}
     ${err.length?`<ul class="wk-list">${err.map(e=>item(e,'bad')).join('')}</ul>`:''}
@@ -671,7 +671,7 @@ function wsCheck(id,code2){
     if(box&&z&&WS.currentOf===id){ box.innerHTML=reportHTML(z,WS.reports[id]); bindReport(box,z);
       const vb=document.getElementById('wk-vers'), n=(z.versions||[]).length; if(vb){ vb.classList.toggle('hidden',!n); vb.textContent='Версии · '+n; } } };
   redraw();
-  if(!cleanAICode(code2)){ WS.reports[id]={errors:[{где:'код',msg:'код пуст — вставьте ответ ИИ'}],warnings:[]}; redraw(); return Promise.resolve(WS.reports[id]); }
+  if(!cleanAICode(code2)){ WS.reports[id]={errors:[{where:'code',msg:'код пуст — вставьте ответ ИИ'}],warnings:[]}; redraw(); return Promise.resolve(WS.reports[id]); }
   return checkCode(code2).then(o=>{
     WS.reports[id]=o;
     wsRefresh(id,{check:{errorCount:(o.errors||[]).length,warningCount:(o.warnings||[]).length,at:Date.now()},
@@ -711,8 +711,8 @@ function launchFromWorkshop(z){
     updateWorkshopMenu();
     return true;
   },refusal=>{
-    const o=Object.assign({наборов:0},refusal);
-    if(z.пример){ toast('Пример не запустился: '+((o.errors||[])[0]||{}).msg); return false; }
+    const o=Object.assign({presetCount:0},refusal);
+    if(z.sample){ toast('Пример не запустился: '+((o.errors||[])[0]||{}).msg); return false; }
     WS.reports[z.id]=o; wsRefresh(z.id,{check:{errorCount:(o.errors||[]).length,warningCount:(o.warnings||[]).length,at:Date.now()}});
     WS.currentOf=z.id; openWorkshop('edit');
     toast('Код не запустился — ошибки в отчёте');
@@ -722,11 +722,11 @@ function launchFromWorkshop(z){
 /* «Править в Мастерской» — в меню сцены, только у самодельных */
 function updateWorkshopMenu(){
   const a=A(), b=document.getElementById('mi-wk-edit');
-  if(b) b.classList.toggle('hidden',!(a&&a.def.homemadeOne&&a.def.entry&&!a.def.entry.пример));
+  if(b) b.classList.toggle('hidden',!(a&&a.def.homemadeOne&&a.def.entry&&!a.def.entry.sample));
 }
 function editCurrent(){
   const a=A(); if(!a||!a.def.homemadeOne) return;
-  const z=a.def.entry; if(z.пример){ openWorkshop('list'); return; }
+  const z=a.def.entry; if(z.sample){ openWorkshop('list'); return; }
   WS.currentOf=z.id; openWorkshop('edit');
 }
 

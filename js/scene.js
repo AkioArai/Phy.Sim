@@ -165,8 +165,8 @@ function forceLegendLayer(ctx){
   const value=roundOne(60/k), px=value*k;
   ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.font=sceneFont(Math.max(9,(+prefGet('labelSize')||11)-1)); ctx.textBaseline='middle';
-  const linesOf=F.forceCount.map(f=>({color_:f.color, текст:f.name_?`${f.label} — ${f.name_}`:f.label}));
-  const w=Math.max(px+70, ...linesOf.map(r=>ctx.measureText(r.текст).width+22))+14;
+  const linesOf=F.forceCount.map(f=>({color_:f.color, text_:f.name_?`${f.label} — ${f.name_}`:f.label}));
+  const w=Math.max(px+70, ...linesOf.map(r=>ctx.measureText(r.text_).width+22))+14;
   const h=linesOf.length*15+28;
   /* Угол выбираем свободный: левый нижний, если там нет подписей
      сцены, иначе правый нижний (над подписью «сетка»). Раньше легенда
@@ -186,7 +186,7 @@ function forceLegendLayer(ctx){
   linesOf.forEach((r,i)=>{
     const yy=y+11+i*15;
     ctx.fillStyle=r.color_; ctx.fillRect(x+8,yy-2,12,4);
-    ctx.fillStyle=css('--ink-2'); ctx.fillText(r.текст,x+26,yy);
+    ctx.fillStyle=css('--ink-2'); ctx.fillText(r.text_,x+26,yy);
   });
   const yb=y+h-10;
   ctx.strokeStyle=css('--ink-2'); ctx.lineWidth=2;

@@ -33,7 +33,7 @@ const QS={
     const L=5*sig; v.photon(ctx,x0+Math.cos(dir)*L/2,y0+Math.sin(dir)*L/2,dir,{len:L,lam,amp,phase,color,lw});
   },
   /* рамка-панель с заголовком: скруглённый прямоугольник (arcTo — roundRect есть не везде) */
-  рамка(ctx,v,x,y,w,h,title){
+  frame_(ctx,v,x,y,w,h,title){
     const r=Math.min(0.18,w/4,h/4);
     ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
     ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
@@ -41,7 +41,7 @@ const QS={
     ctx.strokeStyle=v.c('--line')||'#ccc'; ctx.lineWidth=v.lw(1); ctx.stroke();
     if(title) v.text(ctx,title,x+0.18,y+h-0.28,v.c('--ink-3'),11,'left',true);
   },
-  пунктир(ctx,v,x0,y0,x1,y1,color,alpha){
+  dashed(ctx,v,x0,y0,x1,y1,color,alpha){
     ctx.save(); ctx.strokeStyle=color; ctx.globalAlpha=alpha==null?.45:alpha; ctx.lineWidth=v.lw(1.1);
     ctx.setLineDash([v.lw(4),v.lw(4)]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.restore();
   },
@@ -173,10 +173,10 @@ compton:{
     const LE=clamp(0.7+1.3*pe,0.7,2.4);           // путь электрона на картинке — по его импульсу
     const T=4.2, u=(s.t%T)/T, ph=s.t*9;
     // направляющие: откуда пришёл фотон, куда ушёл он и куда электрон
-    QS.пунктир(ctx,v,-6.2,ey,ex,ey,ink3,.3);
-    QS.пунктир(ctx,v,ex,ey,ex+LS+0.4,ey,ink3,.18);
-    QS.пунктир(ctx,v,ex,ey,ex+LS*Math.cos(th),ey+LS*Math.sin(th),sec,.45);
-    if(Ke>1e-6) QS.пунктир(ctx,v,ex,ey,ex+LE*Math.cos(phi),ey+LE*Math.sin(phi),meas,.45);
+    QS.dashed(ctx,v,-6.2,ey,ex,ey,ink3,.3);
+    QS.dashed(ctx,v,ex,ey,ex+LS+0.4,ey,ink3,.18);
+    QS.dashed(ctx,v,ex,ey,ex+LS*Math.cos(th),ey+LS*Math.sin(th),sec,.45);
+    if(Ke>1e-6) QS.dashed(ctx,v,ex,ey,ex+LE*Math.cos(phi),ey+LE*Math.sin(phi),meas,.45);
     if(p.ang>0.5){ QS.arcOf(ctx,v,ex,ey,0,th,0.75,sec); v.label(ctx,`θ = ${p.ang}°`,ex+0.95*Math.cos(th/2),ey+0.95*Math.sin(th/2),2,-2,sec); }
     if(Ke>1e-6 && Math.abs(phi)>0.01){ QS.arcOf(ctx,v,ex,ey,phi,0,1.05,meas);
       v.label(ctx,`φ = ${Math.abs(phi*180/Math.PI).toFixed(0)}°`,ex+1.25*Math.cos(phi/2),ey+1.25*Math.sin(phi/2),2,6,meas); }
@@ -208,7 +208,7 @@ compton:{
     // график Δλ(θ)
     if(p.graph){
       const gx=-6.25, gy=2.75, gw=3.3, gh=2.2, mx=2*this.lamC();
-      QS.рамка(ctx,v,gx,gy,gw,gh,'Δλ = λC(1 − cos θ)');
+      QS.frame_(ctx,v,gx,gy,gw,gh,'Δλ = λC(1 − cos θ)');
       v.text(ctx,`сейчас ${this.dLam(p).toFixed(3)} пм`,gx+0.18,gy+gh-0.66,sec,10,'left');
       const X=a=>gx+0.3+(gw-0.5)*a/Math.PI, Y=d=>gy+0.35+(gh-1.25)*d/mx;
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(0),Y(0)); ctx.lineTo(X(Math.PI),Y(0)); ctx.stroke();
@@ -221,7 +221,7 @@ compton:{
     // баланс энергии
     if(p.bars){
       const bx=-6.25, by=-4.95, bw=6.1, bh=3.5, x0=bx+1.45, W=bw-1.7, Ein=this.Ein(p);
-      QS.рамка(ctx,v,bx,by,bw,bh,'Энергия сохраняется');
+      QS.frame_(ctx,v,bx,by,bw,bh,'Энергия сохраняется');
       const strip=(x,y,w,col,txt,txtCol)=>{ ctx.fillStyle=col; ctx.globalAlpha=.85; ctx.fillRect(x,y-0.22,Math.max(w,0.04),0.44); ctx.globalAlpha=1;
         if(txt) v.text(ctx,txt,x+0.08,y,txtCol||'#fff',10,'left',true); };
       v.text(ctx,'до',bx+0.2,by+2.35,ink,11,'left',true);
@@ -236,7 +236,7 @@ compton:{
     // треугольник импульсов
     if(p.vec){
       const bx=0.15, by=-4.95, bw=6.1, bh=3.5, Lp=2.5, O=[bx+2.9,by+0.35];
-      QS.рамка(ctx,v,bx,by,bw,bh,'Импульс: p⃗ = p⃗′ + p⃗ₑ');
+      QS.frame_(ctx,v,bx,by,bw,bh,'Импульс: p⃗ = p⃗′ + p⃗ₑ');
       const q=this.pOut(p)/this.pIn(p), A=[O[0]+Lp,O[1]], B=[O[0]+Lp*q*Math.cos(th),O[1]+Lp*q*Math.sin(th)];
       v.arrow(ctx,O[0],O[1],A[0],A[1],dang); v.arrow(ctx,O[0],O[1],B[0],B[1],sec);
       if(Ke>1e-6) v.arrow(ctx,B[0],B[1],A[0],A[1],meas);
@@ -366,7 +366,7 @@ debroglie:{
     // экран, отметки ожидаемых максимумов
     ctx.strokeStyle=ink; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(XS,-YS-0.15); ctx.lineTo(XS,YS+0.15); ctx.stroke();
     if(vis) for(let m=-4;m<=4;m++){ const sn=m*r; if(Math.abs(sn)>0.97) continue;
-      QS.пунктир(ctx,v,XC,0,XS,YS*sn,sec,.18);
+      QS.dashed(ctx,v,XC,0,XS,YS*sn,sec,.18);
       v.text(ctx,m===0?'0':(m>0?'+':'−')+Math.abs(m),XS-0.22,YS*sn,sec,9,'right'); }
     v.text(ctx,'экран (по высоте — sin θ)',XS,YS+0.45,ink3,10);
     // летящие частицы
@@ -382,7 +382,7 @@ debroglie:{
     // волна и решётка в одном масштабе
     if(p.wave){
       const gx=-6.25, gy=2.55, gw=4.9, gh=1.95;
-      QS.рамка(ctx,v,gx,gy,gw,gh,'шаг решётки d и волна λ');
+      QS.frame_(ctx,v,gx,gy,gw,gh,'шаг решётки d и волна λ');
       const D=0.95, y0=gy+0.72;                        // D — шаг решётки на картинке
       for(let i=0;i<=4;i++) QS.point(ctx,v,gx+0.35+i*D,y0-0.3,3,ink3);
       const L=D*r;                                       // длина волны на картинке
@@ -477,7 +477,7 @@ uncertainty:{
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const t=s.t, SX=0.95, X=x=>x*SX, yb=1.9, c=this.center(p,t), σ=this.sig(p,t);
     // ---- координата
-    QS.рамка(ctx,v,-6.25,0.1,12.5,4.75,'координата: где частицу можно найти');
+    QS.frame_(ctx,v,-6.25,0.1,12.5,4.75,'координата: где частицу можно найти');
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-5.9,yb); ctx.lineTo(5.9,yb); ctx.stroke();
     for(let k=-6;k<=6;k+=2){ ctx.beginPath(); ctx.moveTo(X(k),yb-0.06); ctx.lineTo(X(k),yb+0.06); ctx.stroke(); v.text(ctx,`${k}`,X(k),yb-0.22,ink3,9); }
     v.text(ctx,'x, нм',5.95,yb+0.2,ink3,9,'right');
@@ -514,7 +514,7 @@ uncertainty:{
     // ---- импульс
     if(p.spec){
       const gy=-4.95, gh=3.95, yb2=gy+0.75, dk=1/(2*p.dx), K=k=>(k-p.p0)*0.46;
-      QS.рамка(ctx,v,-6.25,gy,12.5,gh,'импульс: какие p = ħk входят в пакет (со временем не меняется)');
+      QS.frame_(ctx,v,-6.25,gy,12.5,gh,'импульс: какие p = ħk входят в пакет (со временем не меняется)');
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-5.9,yb2); ctx.lineTo(5.9,yb2); ctx.stroke();
       for(let j=-12;j<=12;j+=4){ const k=p.p0+j; v.text(ctx,`${k}`,K(k),yb2-0.22,ink3,9); }
       v.text(ctx,'k, нм⁻¹',5.95,yb2+0.2,ink3,9,'right');
@@ -669,7 +669,7 @@ box:{
     }
     // ---- график: ψ, |ψ|², бегущая + отражённая
     { const gy=-4.95, gh=3.55, yb=gy+1.6, H=1.1, NX=240;
-      QS.рамка(ctx,v,-6.25,gy,X0+LX+2.95+6.25,gh,p.form?'бегущая → и отражённая ← дают стоячую':'ψ и |ψ|² внутри ящика');
+      QS.frame_(ctx,v,-6.25,gy,X0+LX+2.95+6.25,gh,p.form?'бегущая → и отражённая ← дают стоячую':'ψ и |ψ|² внутри ящика');
       ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.6); ctx.beginPath();
       ctx.moveTo(Xs(0),yb-1.25); ctx.lineTo(Xs(0),yb+1.35); ctx.moveTo(Xs(1),yb-1.25); ctx.lineTo(Xs(1),yb+1.35); ctx.stroke();
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(Xs(0),yb); ctx.lineTo(Xs(1),yb); ctx.stroke();
@@ -697,7 +697,7 @@ box:{
     // ---- лестница уровней
     if(p.levels){
       const top=Math.max(n+(p.mix?2:1),4), gx=4.45, gy=-4.95, gw=1.8, gh=3.55, Em=this.E(p,top), Y=E=>gy+0.5+(gh-1.25)*E/Em;
-      QS.рамка(ctx,v,gx,gy,gw,gh,'E');
+      QS.frame_(ctx,v,gx,gy,gw,gh,'E');
       for(let k=1;k<=top;k++){ const y=Y(this.E(p,k)), on=(k===n)||(p.mix&&k===n+1);
         ctx.strokeStyle=on?dang:ink3; ctx.globalAlpha=on?1:.55; ctx.lineWidth=v.lw(on?2.6:1.2);
         ctx.beginPath(); ctx.moveTo(gx+0.2,y); ctx.lineTo(gx+(on?1.2:0.9),y); ctx.stroke(); ctx.globalAlpha=1;
@@ -789,7 +789,7 @@ hspectrum:{
     const T=3.2, u=(s.t%T)/T;
     // ---- уровни
     const lx=-6.25, lw=5.5, y1=-4.1, y0=3.95, Y=E=>y1+(y0-y1)*(1-E/this.E1);
-    QS.рамка(ctx,v,lx,-4.95,lw,9.9,'уровни атома водорода, эВ');
+    QS.frame_(ctx,v,lx,-4.95,lw,9.9,'уровни атома водорода, эВ');
     const xs=lx+2.1, xe=lx+lw-0.2;
     ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1);
     ctx.beginPath(); ctx.moveTo(xs,Y(0)); ctx.lineTo(xe,Y(0)); ctx.stroke(); ctx.restore();
@@ -824,7 +824,7 @@ hspectrum:{
     let target=null;                                      // куда летит фотон
     if(p.scale){
       const gy=2.2, gh=2.75, by=gy+1.0;
-      QS.рамка(ctx,v,sx,gy,sw,gh,'весь спектр водорода, λ в нм');
+      QS.frame_(ctx,v,sx,gy,sw,gh,'весь спектр водорода, λ в нм');
       const band=(a,b,c)=>{ ctx.fillStyle=c; ctx.globalAlpha=.18; ctx.fillRect(LX(a),by-0.2,LX(b)-LX(a),1.05); ctx.globalAlpha=1; };
       band(80,380,'#7c5cc4'); band(750,2000,'#b3413a');
       for(let l=380;l<750;l+=5){ ctx.fillStyle=QS.colorLambda(l); ctx.globalAlpha=.55; ctx.fillRect(LX(l),by-0.2,LX(l+5)-LX(l)+0.01,1.05); }
@@ -841,7 +841,7 @@ hspectrum:{
     }
     // что видно глазом
     { const gy=-1.0, gh=3.0, by=gy+0.45, bh=1.65, VX=l=>sx+0.3+(sw-0.6)*(l-380)/370;
-      QS.рамка(ctx,v,sx,gy,sw,gh,p.proc==='absorb'?'в спектроскопе: свет прошёл через газ':'в спектроскопе: свечение газа');
+      QS.frame_(ctx,v,sx,gy,sw,gh,p.proc==='absorb'?'в спектроскопе: свет прошёл через газ':'в спектроскопе: свечение газа');
       if(p.proc==='absorb'){
         for(let l=380;l<750;l+=2){ ctx.fillStyle=QS.colorLambda(l); ctx.fillRect(VX(l),by,VX(l+2)-VX(l)+0.01,bh); }
         for(let k=3;k<=7;k++){ const l=this.lamOf(k,2); if(l<380) continue; ctx.fillStyle='#111'; ctx.globalAlpha=(k===hi&&lo===2)?1:.75;
@@ -977,7 +977,7 @@ xray:{
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const X=this.scaleBar(p), LM=this.LMAX(p), lm=this.lamMin(p);
     // ---- трубка
-    QS.рамка(ctx,v,-6.25,0.75,6.1,4.2,'рентгеновская трубка');
+    QS.frame_(ctx,v,-6.25,0.75,6.1,4.2,'рентгеновская трубка');
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.4); ctx.beginPath(); ctx.ellipse(-3.3,2.55,2.75,1.12,0,0,7); ctx.stroke();
     // катод-спираль
     ctx.strokeStyle='#e0782a'; ctx.lineWidth=v.lw(2); ctx.beginPath();
@@ -991,7 +991,7 @@ xray:{
     v.text(ctx,'электроны разгоняются до энергии eU',-3.2,1.02,sec,9);
     // ---- атом анода: что случилось при последнем ударе
     { const cx=3.35, cy=2.65, gx=0.15;
-      QS.рамка(ctx,v,gx,0.75,6.1,4.2,'в атоме анода');
+      QS.frame_(ctx,v,gx,0.75,6.1,4.2,'в атоме анода');
       const r=[0.45,0.95,1.45];
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
       for(const R of r){ ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.stroke(); }
@@ -1027,7 +1027,7 @@ xray:{
     { const gy=-4.95, gh=5.45, yb=gy+0.7, H=gh-1.55, bw=(X(LM)-X(0))/this.BINS;
       const exists=p.lines&&this.linesVisible(p), peakOf=l=>exists&&(Math.abs(l-this.lamKa(p))<LM/this.BINS||Math.abs(l-this.lamKb(p))<LM/this.BINS);
       let mx=8; for(let b=0;b<this.BINS;b++) if(!peakOf((b+0.5)*LM/this.BINS)) mx=Math.max(mx,s.bins[b]*1.3);
-      QS.рамка(ctx,v,-6.25,gy,12.5,gh,`спектр: собрано ${s.N} фотонов`);
+      QS.frame_(ctx,v,-6.25,gy,12.5,gh,`спектр: собрано ${s.N} фотонов`);
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(0),yb); ctx.lineTo(X(LM),yb); ctx.stroke();
       const step_=LM>250?100:(LM>120?40:20);
       for(let l=0;l<=LM;l+=step_){ ctx.beginPath(); ctx.moveTo(X(l),yb); ctx.lineTo(X(l),yb-0.08); ctx.stroke(); v.text(ctx,`${l}`,X(l),yb-0.25,ink3,9); }

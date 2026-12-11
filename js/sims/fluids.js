@@ -50,10 +50,10 @@ torricelli:{
   },
   level1(p,t){ const z=this.holes(p)[0], h0=Math.max(0,p.Y0-z), r=this.r(p), β=r*Math.sqrt(2*p.g/(1-r*r));
     const k=Math.sqrt(h0)-β*t/2; return z+(k>0?k*k:0); },
-  init(p){ return {t:0,Y:p.Y0,event:null,__stop:null,фаза:0}; },
+  init(p){ return {t:0,Y:p.Y0,event:null,__stop:null,phase:0}; },
   step(s,dt,p){
     if(s.event) return;
-    s.фаза=(s.фаза+dt)%10;
+    s.phase=(s.phase+dt)%10;
     const z=this.holes(p), bottomPart=Math.min(...z);
     if(p.fill){ s.t+=dt; s.Y=p.Y0; return; }
     if(z.length===1){ s.t+=dt; s.Y=this.level1(p,s.t); }
@@ -126,12 +126,12 @@ torricelli:{
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
     const px=1/ppm(), R=p.D/200, z=this.holes(p), vs=this.speeds(p,s.Y), Hs=p.Y0+0.12, X1=Math.max(1.2,p.Y0*1.15+0.1);
-    ART.пол(ctx,-R-0.3,X1+0.1,0,Math.max(8*px,0.03),ink3);
+    ART.floor(ctx,-R-0.3,X1+0.1,0,Math.max(8*px,0.03),ink3);
     // след на полу: от нынешней точки падения до самой дальней
     if(p.jets) z.forEach((zz,i)=>{
       const L0=this.speeds(p,p.Y0)[i]*Math.sqrt(2*zz/p.g), L=vs[i]*Math.sqrt(2*zz/p.g);
       if(L0-L>1e-3){ ctx.strokeStyle=ART.liquidLine('вода'); ctx.globalAlpha=0.5; ctx.lineWidth=3*px; ctx.beginPath(); ctx.moveTo(R+L,1.5*px); ctx.lineTo(R+L0,1.5*px); ctx.stroke(); ctx.globalAlpha=1; } });
-    ART.жидкость(ctx,-R,0,R,s.Y,{tone:'вода'});
+    ART.liquid(ctx,-R,0,R,s.Y,{tone:'вода'});
     // метки течения
     const opened=z.map((zz,i)=>s.Y>zz+1e-4&&vs[i]>1e-6);
     if(p.flow!==false&&opened.some(x=>x)){
@@ -168,7 +168,7 @@ torricelli:{
         for(let k=0;k<=48;k++){ const τ=tauR*k/48, sp=Math.hypot(vv,p.g*τ); pts.push([x0+vv*τ,zz-p.g*τ*τ/2]); hw.push(hw0*Math.sqrt(vv/sp)); }
         ART.jetOf(ctx,pts,hw,'вода');
         const rk=hw0*Math.sqrt(vv/Math.hypot(vv,p.g*T))*1.2;
-        for(let k=0;k<4;k++){ const τ=tauR+((s.фаза*1.7+k/4)%1)*(T-tauR); ART.dropOf(ctx,x0+vv*τ,zz-p.g*τ*τ/2,rk,'вода'); }
+        for(let k=0;k<4;k++){ const τ=tauR+((s.phase*1.7+k/4)%1)*(T-tauR); ART.dropOf(ctx,x0+vv*τ,zz-p.g*τ*τ/2,rk,'вода'); }
         ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.6); ctx.beginPath(); ctx.moveTo(x0+L,-0.03); ctx.lineTo(x0+L,0.03); ctx.stroke();
         v.label(ctx,`L${z.length>1?(i+1):''} = ${L.toFixed(2)} м`,x0+L,0,-20,16+(z.length>1?i*16:0),meas);
       }

@@ -74,7 +74,7 @@ function renderTree(q=''){
 /* ============================= ОТКРЫТИЕ ТЕМЫ ============================ */
 function openTopic(id){
   const t=ALL.find(x=>x.id===id); if(!t) return;
-  if(typeof endLesson==='function'&&LESSON.вкл&&LESSON.тема!==id) endLesson();
+  if(typeof endLesson==='function'&&LESSON.on&&LESSON.topic_!==id) endLesson();
   S.topic=t; S.tab='notes';
   LS.set('lastTopic',t.id);
   // список недавних тем — для быстрого возврата через палитру
@@ -203,7 +203,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
 /* Что за формула перед нами. Различие не педантизм: определение выводить
    бессмысленно (его вводят соглашением), закон выводится из более общего,
    следствие — из соседних формул этой же темы. */
-const FKIND={закон:'закон',определение:'определение',следствие:'следствие'};
+const FKIND={law:'закон',definition:'определение',consequence:'следствие'};
 
 /* ---------- 2. Покрутите сами ----------
    Модель первична. Здесь не пересказ того, что будет ниже, а список действий:
@@ -867,7 +867,7 @@ function renderPane(){
           const r=CALC.problemAnswer(inp.value,pr.unit);
           if(r.dimensionOf){ out.className='verdict no';
             out.textContent=`✗ размерность не та: ответ — в ${pr.unit} (${r.needed_}), а у вас ${r.exists}; ${r.hintText}`; return; }
-          if(r.ошибка){ out.className='verdict no'; out.textContent=inp.value.trim()?r.ошибка:'введите число'; return; }
+          if(r.error){ out.className='verdict no'; out.textContent=inp.value.trim()?r.error:'введите число'; return; }
           u=r.u; converted=!!r.converted;
         } else u=parseFloat(inp.value.replace(',','.'));
         if(Number.isNaN(u)){ out.className='verdict no'; out.textContent='введите число'; return; }
@@ -883,7 +883,7 @@ function renderPane(){
         if(typeof showSlips==='function') showSlips(el,fan);
         el.classList.remove('flash-ok','shake'); void el.offsetWidth;
         el.classList.add(ok?'flash-ok':'shake');
-        if(typeof markAttempt==='function'){ markAttempt(t,pr,ok,fan,'тема'); try{ topicStrip(t); }catch(_){} }
+        if(typeof markAttempt==='function'){ markAttempt(t,pr,ok,fan,'topic'); try{ topicStrip(t); }catch(_){} }
         if(ok&&!S.solved[key]){
           S.solved[key]=1; LS.set('solved',S.solved);
           el.classList.add('done'); updateProgress();

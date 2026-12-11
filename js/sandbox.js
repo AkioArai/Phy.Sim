@@ -60,17 +60,17 @@ function workerSandbox(){
     return null;
   }
   function error(where,e,extra){
-    const r={где: where, msg:String(e&&e.message||e), line:lineFrom(e)};
+    const r={where: where, msg:String(e&&e.message||e), line:lineFrom(e)};
     if(e&&e.name&&e.name!=='Error') r.msg=e.name+': '+r.msg;
     const m=/\bd\.(\w+) is not a function/.exec(r.msg);
     if(m) r.msg+=` — у d нет метода ${m[1]}; рисуйте только методами из инструкции (line, path, rect, circle, ball, block, spring, arrow, force, text, label…)`;
     if(/(document|window|canvas|fetch|require|setTimeout|setInterval|localStorage) is not defined/.test(r.msg)) r.msg+=' — в песочнице этого нет: модель общается с приложением только через simulation({...})';
     return Object.assign(r,extra||{});
   }
-  class AuthorError extends Error{ constructor(where,e){ super(String(e&&e.message||e)); this.где=where; this.reason=e; } }
+  class AuthorError extends Error{ constructor(where,e){ super(String(e&&e.message||e)); this.where=where; this.reason=e; } }
   /* методы зовём от самого определения: ИИ часто пишет this.помощник(s) */
   function call(where,f,...arg){ try{ return f.apply(M_&&M_.D||null,arg); }catch(e){ if(e instanceof AuthorError) throw e; throw new AuthorError(where,e); } }
-  const outward=(e,extra)=>e instanceof AuthorError? error(e.где,e.reason,extra) : error('песочница',e,extra);
+  const outward=(e,extra)=>e instanceof AuthorError? error(e.where,e.reason,extra) : error('песочница',e,extra);
 
   /* ---- разбор определения ---- */
   const KNOWN=new Set(['title','name','params','presets','init','step','draw','readouts','graphs','view','dt','static','schema',
@@ -79,24 +79,24 @@ function workerSandbox(){
   let M_=null;                              // разобранное определение
   const warnings=[], errors=[], advices=[];        // советы — про качество, не про ошибки
   function parseText(D){
-    if(!D||typeof D!=='object'){ errors.push({где:'simulation',msg:'simulation({...}) не вызвана или вызвана не с объектом'}); return null; }
-    for(const k of Object.keys(D)) if(!KNOWN.has(k)) warnings.push({где:'simulation',msg:`неизвестное поле «${k}» — оно не используется`});
-    for(const k of ['init','draw']) if(typeof D[k]!=='function') errors.push({где:k,msg:`нет функции ${k}(...)`});
-    if(!D.static && typeof D.step!=='function') errors.push({где:'step',msg:'нет функции step(s, dt, p); у неподвижной сцены поставьте static: true'});
+    if(!D||typeof D!=='object'){ errors.push({where:'simulation',msg:'simulation({...}) не вызвана или вызвана не с объектом'}); return null; }
+    for(const k of Object.keys(D)) if(!KNOWN.has(k)) warnings.push({where:'simulation',msg:`неизвестное поле «${k}» — оно не используется`});
+    for(const k of ['init','draw']) if(typeof D[k]!=='function') errors.push({where:k,msg:`нет функции ${k}(...)`});
+    if(!D.static && typeof D.step!=='function') errors.push({where:'step',msg:'нет функции step(s, dt, p); у неподвижной сцены поставьте static: true'});
     const m={title:String(D.title||D.name||'Без названия').slice(0,90), params:[], visibilityOf:{}, presets:[], graphs:[],
       // короткое описание модели — допущения и формулы; показывается в Мастерской
       description:typeof D.description==='string'?D.description.trim().slice(0,600):'',
       static:!!D.static, schema:!!D.schema, dt:1/240, timeUnit:typeof D.timeUnit==='string'?D.timeUnit.slice(0,8):'с',
       handles:typeof D.handles==='function', probe:typeof D.probe==='function'};
-    if(D.dt!=null){ if(numer(D.dt)&&D.dt>=1e-5&&D.dt<=0.1) m.dt=D.dt; else warnings.push({где:'dt',msg:'dt должен быть числом от 0.00001 до 0.1 с — взят 1/240'}); }
+    if(D.dt!=null){ if(numer(D.dt)&&D.dt>=1e-5&&D.dt<=0.1) m.dt=D.dt; else warnings.push({where:'dt',msg:'dt должен быть числом от 0.00001 до 0.1 с — взят 1/240'}); }
     const keysOf=new Set();
-    if(D.params!=null&&!Array.isArray(D.params)) errors.push({где:'params',msg:'params должен быть массивом'});
+    if(D.params!=null&&!Array.isArray(D.params)) errors.push({where:'params',msg:'params должен быть массивом'});
     for(const [i,q0] of (Array.isArray(D.params)?D.params:[]).entries()){
       let q=q0||{}; const where=`params[${i}]`;
       if(q.type==='group'){ m.params.push({type:'group',label:String(q.label||'').slice(0,60)}); continue; }
       const key=String(q.key||'');
-      if(!/^[A-Za-zА-Яа-яЁё_$][\wА-Яа-яЁё$]*$/.test(key)){ errors.push({где: where,msg:`у параметра нет ключа key (или в нём пробелы): ${JSON.stringify(q.key)}`}); continue; }
-      if(keysOf.has(key)){ errors.push({где: where,msg:`ключ «${key}» повторяется`}); continue; } keysOf.add(key);
+      if(!/^[A-Za-zА-Яа-яЁё_$][\wА-Яа-яЁё$]*$/.test(key)){ errors.push({where: where,msg:`у параметра нет ключа key (или в нём пробелы): ${JSON.stringify(q.key)}`}); continue; }
+      if(keysOf.has(key)){ errors.push({where: where,msg:`ключ «${key}» повторяется`}); continue; } keysOf.add(key);
       const p={key,label:String(q.label||key).slice(0,80)};
       if(q.unit) p.unit=String(q.unit).slice(0,16);
       const cond_=q.if||q.visible; if(typeof cond_==='function'){ m.visibilityOf[key]=cond_; p.cond_=1; }
@@ -105,35 +105,35 @@ function workerSandbox(){
       else if(q.type==='select'||Array.isArray(q.options)){
         p.type='select';
         p.options=(Array.isArray(q.options)?q.options:[]).map(o=>typeof o==='object'&&o?{v:String(o.v!=null?o.v:o.value),t:String(o.t!=null?o.t:(o.label!=null?o.label:(o.v!=null?o.v:o.value))).slice(0,60)}:{v:String(o),t:String(o)});
-        if(!p.options.length){ errors.push({где: where,msg:`у выбора «${key}» нет options`}); continue; }
+        if(!p.options.length){ errors.push({where: where,msg:`у выбора «${key}» нет options`}); continue; }
         p.default=p.options.some(o=>o.v===String(q.default))?String(q.default):p.options[0].v;
-        if(q.default!=null&&String(q.default)!==p.default) warnings.push({где: where,msg:`default «${q.default}» нет среди options — взят «${p.default}»`});
+        if(q.default!=null&&String(q.default)!==p.default) warnings.push({where: where,msg:`default «${q.default}» нет среди options — взят «${p.default}»`});
       } else {
         let {min,max,step}=q, d=q.default!=null?q.default:q.value;
-        if(!numer(min)||!numer(max)||min>=max){ errors.push({где: where,msg:`у «${key}» нужны числа min < max`}); continue; }
+        if(!numer(min)||!numer(max)||min>=max){ errors.push({where: where,msg:`у «${key}» нужны числа min < max`}); continue; }
         if(!numer(step)||step<=0){ step=+((max-min)/100).toPrecision(1); }
-        if(!numer(d)){ warnings.push({где: where,msg:`у «${key}» нет числа default — взят min`}); d=min; }
-        if(d<min||d>max){ warnings.push({где: where,msg:`default у «${key}» вне [min, max] — подрезан`}); d=Math.min(max,Math.max(min,d)); }
+        if(!numer(d)){ warnings.push({where: where,msg:`у «${key}» нет числа default — взят min`}); d=min; }
+        if(d<min||d>max){ warnings.push({where: where,msg:`default у «${key}» вне [min, max] — подрезан`}); d=Math.min(max,Math.max(min,d)); }
         Object.assign(p,{min,max,step,default:d});
       }
       m.params.push(p);
     }
     const paramKey=new Set(m.params.filter(q=>q.key).map(q=>q.key));
     for(const [i,pr] of (Array.isArray(D.presets)?D.presets:[]).entries()){
-      if(!pr||typeof pr.values!=='object'){ warnings.push({где:`presets[${i}]`,msg:'у примера нет values'}); continue; }
-      const v={}; for(const [k,x] of Object.entries(pr.values)) if(paramKey.has(k)) v[k]=x; else warnings.push({где:`presets[${i}]`,msg:`в примере неизвестный параметр «${k}»`});
+      if(!pr||typeof pr.values!=='object'){ warnings.push({where:`presets[${i}]`,msg:'у примера нет values'}); continue; }
+      const v={}; for(const [k,x] of Object.entries(pr.values)) if(paramKey.has(k)) v[k]=x; else warnings.push({where:`presets[${i}]`,msg:`в примере неизвестный параметр «${k}»`});
       m.presets.push({name:String(pr.name||`Пример ${i+1}`).slice(0,80),values:v});
     }
-    if(!m.description) advices.push({где:'description',msg:'нет description — 2–4 предложения: какая модель, какие допущения и формулы (их видно в Мастерской)'});
-    if(!m.static&&m.params.some(q=>q.key)&&!m.presets.length) advices.push({где:'presets',msg:'нет presets — добавьте 2–4 набора, показывающих главные случаи'});
+    if(!m.description) advices.push({where:'description',msg:'нет description — 2–4 предложения: какая модель, какие допущения и формулы (их видно в Мастерской)'});
+    if(!m.static&&m.params.some(q=>q.key)&&!m.presets.length) advices.push({where:'presets',msg:'нет presets — добавьте 2–4 набора, показывающих главные случаи'});
     m.graphsF=[];
     for(const [i,g] of (Array.isArray(D.graphs)?D.graphs:[]).entries()){
-      if(!g||typeof g.get!=='function'){ errors.push({где:`graphs[${i}]`,msg:'у графика нет функции get(s, p)'}); continue; }
+      if(!g||typeof g.get!=='function'){ errors.push({where:`graphs[${i}]`,msg:'у графика нет функции get(s, p)'}); continue; }
       const gg={label:String(g.label||`график ${i+1}`).slice(0,60),unit:String(g.unit||'').slice(0,16)};
       if(Array.isArray(g.series)) gg.series=g.series.slice(0,3).map(x=>String(x).slice(0,30));
       m.graphs.push(gg); m.graphsF.push(g.get);
     }
-    if(m.static&&m.graphs.length) warnings.push({где:'graphs',msg:'у неподвижной сцены (static) графиков по времени не бывает — они скрыты'});
+    if(m.static&&m.graphs.length) warnings.push({where:'graphs',msg:'у неподвижной сцены (static) графиков по времени не бывает — они скрыты'});
     m.D=D; return m;
   }
 
@@ -205,7 +205,7 @@ function workerSandbox(){
       cylinder:safe(o=>{ o=o||{}; const [x,bottomPart]=T(h2(o.x||0),h2(o.bottom||0));
         const molOf=(Array.isArray(o.molecules)?o.molecules:[]).slice(0,400).filter(q=>q&&numer(q[0])&&numer(q[1])).map(q=>({x:q[0],y:q[1]}));
         add2(['CY',{x,bottomPart,ww_:Math.abs(h2(o.width||1)),H:Math.abs(h2(o.height||2)),gasTop:bottomPart+Math.abs(h2(o.gasHeight!=null?o.gasHeight:1)),
-          T:numer(o.T)?o.T:300,molOf,тепло:{heat:'нагрев',cool:'холод',insulated:'изол'}[o.heat]||null,dens:numer(o.density)?o.density:1}],4+molOf.length); }),
+          T:numer(o.T)?o.T:300,molOf,heat:{heat:'heating',cool:'cold',insulated:'insulation'}[o.heat]||null,dens:numer(o.density)?o.density:1}],4+molOf.length); }),
       thermometer:safe((x,y,h,k,o)=>{ add2(['TH',...T(h2(x),h2(y)),Math.abs(h2(h)),h2(k),style(o)]); }),
       gauge:safe((x,y,r,k,o)=>{ add2(['GA',...T(h2(x),h2(y)),Math.abs(h2(r)),h2(k),style(o)]); }),
       heater:safe((x,y,w,o)=>{ add2(['HT',...T(h2(x),h2(y)),Math.abs(h2(w)),o&&o.on===false?0:1,o&&o.cold?1:0]); }),
@@ -216,7 +216,7 @@ function workerSandbox(){
         add2(['CA',L]); })
     };
     d.vector=d.arrow;
-    return {d, cmds, рамка: frame_, totalOf:()=>({nan,clipped,foreignColors:[...foreignColors],issuesOf:[...issuesOf]})};
+    return {d, cmds, frame_: frame_, totalOf:()=>({nan,clipped,foreignColors:[...foreignColors],issuesOf:[...issuesOf]})};
   }
 
   /* ---- кадр: рисунок, показания, ручки ---- */
@@ -245,7 +245,7 @@ function workerSandbox(){
     if(v&&!Array.isArray(v.x)&&numer(v.xmin)&&numer(v.xmax)&&numer(v.ymin)&&numer(v.ymax)) v={x:[v.xmin,v.xmax],y:[v.ymin,v.ymax]};
     const ok_=v&&Array.isArray(v.x)&&Array.isArray(v.y)&&numer(v.x[0])&&numer(v.x[1])&&numer(v.y[0])&&numer(v.y[1])&&v.x[1]>v.x[0]&&v.y[1]>v.y[0];
     if(ok_) return {x:[v.x[0],v.x[1]],y:[v.y[0],v.y[1]]};
-    const b=r&&r.рамка; if(b&&isFinite(b.x0)){ const w=Math.max(b.x1-b.x0,1e-6), h=Math.max(b.y1-b.y0,1e-6), m=Math.max(w,h)*0.12;
+    const b=r&&r.frame_; if(b&&isFinite(b.x0)){ const w=Math.max(b.x1-b.x0,1e-6), h=Math.max(b.y1-b.y0,1e-6), m=Math.max(w,h)*0.12;
       return {x:[b.x0-m,b.x1+m],y:[b.y0-m,b.y1+m],homemade:1}; }
     return {x:[-5,5],y:[-3,3],homemade:1};
   }
@@ -299,7 +299,7 @@ function workerSandbox(){
   }
   function byDefault(){ const p={}; for(const q of M_.params) if(q.key) p[q.key]=q.default; return p; }
   function check(){
-    const rnd=help.seeded(1234), report={errors:errors.slice(),warnings:warnings.slice(),advices:advices.slice(),наборов:0,stepCount:0,msStep:0,msPicture:0,commandCount:0};
+    const rnd=help.seeded(1234), report={errors:errors.slice(),warnings:warnings.slice(),advices:advices.slice(),presetCount:0,stepCount:0,msStep:0,msPicture:0,commandCount:0};
     if(report.errors.length) return report;
     const base=byDefault(), presets_=[{name_:'значения по умолчанию',p:base}];
     for(const pr of M_.presets) presets_.push({name_:`пример «${pr.name}»`,p:Object.assign({},base,pr.values)});
@@ -308,13 +308,13 @@ function workerSandbox(){
     for(let i=0;i<4;i++) presets_.push({name_:'случайный набор',p:Object.assign({},base,randomParamsOf(rnd))});
     for(const q of M_.params.filter(q=>q.type==='select')) for(const o of q.options) presets_.push({name_:`${q.key} = «${o.v}»`,p:Object.assign({},base,{[q.key]:o.v})});
     const seenErrors=new Set(), warn=new Set(report.warnings.map(x=>x.msg));
-    const err=(e,preset2)=>{ const r=outward(e,{набор:preset2.name_,params:preset2.p}); const key_=r.где+'|'+r.msg; if(seenErrors.has(key_)) return; seenErrors.add(key_); report.errors.push(r); };
-    const prev=(where,msg,preset2)=>{ if(warn.has(msg)) return; warn.add(msg); report.warnings.push({где: where,msg,набор:preset2&&preset2.name_}); };
+    const err=(e,preset2)=>{ const r=outward(e,{preset:preset2.name_,params:preset2.p}); const key_=r.where+'|'+r.msg; if(seenErrors.has(key_)) return; seenErrors.add(key_); report.errors.push(r); };
+    const prev=(where,msg,preset2)=>{ if(warn.has(msg)) return; warn.add(msg); report.warnings.push({where: where,msg,preset:preset2&&preset2.name_}); };
     let msStep=0, nStep=0, msDraw=0, nDraw=0, colors=new Set(), hasChanged=false, stops=0, first_=null;
     for(const preset of presets_.slice(0,40)){
-      report.наборов++;
+      report.presetCount++;
       try{
-        post_({k:'где',fn:'init',набор:preset.name_});
+        post_({k:'where',fn:'init',preset:preset.name_});
         begin_(preset.p);
         const withNaN=x=>{ const path_=[]; const traversal=(o,p,gl)=>{ if(gl>4||path_.length) return;
           if(typeof o==='number'){ if(!isFinite(o)) path_.push(p); return; }
@@ -322,7 +322,7 @@ function workerSandbox(){
           if(o&&typeof o==='object') for(const k of Object.keys(o).slice(0,60)) traversal(o[k],p?p+'.'+k:k,gl+1); };
           traversal(x,'',0); return path_[0]; };
         const inspection=(when_)=>{
-          const t0=performance.now(); post_({k:'где',fn:'draw',набор:preset.name_}); const r=picture(S,P); msDraw+=performance.now()-t0; nDraw++;
+          const t0=performance.now(); post_({k:'where',fn:'draw',preset:preset.name_}); const r=picture(S,P); msDraw+=performance.now()-t0; nDraw++;
           const i2=r.totalOf(); report.commandCount=Math.max(report.commandCount,r.cmds.length);
           if(i2.nan) prev('draw',`в draw координаты или размеры не числа (NaN) — ${i2.nan} фигур не нарисовано (${when_})`,preset);
           if(i2.clipped) prev('draw','рисунок слишком большой (больше 6000 фигур или 60000 точек) — лишнее отброшено',preset);
@@ -330,27 +330,27 @@ function workerSandbox(){
           i2.foreignColors.forEach(c=>colors.add(c));
           if(!r.cmds.length) prev('draw','draw ничего не рисует',preset);
           const sl=JSON.stringify(r.cmds).length; if(first_===null&&preset===presets_[0]) first_=sl+'|'+JSON.stringify(r.cmds).slice(0,4000); else if(preset===presets_[0]&&first_!==sl+'|'+JSON.stringify(r.cmds).slice(0,4000)) hasChanged=true;
-          post_({k:'где',fn:'readouts',набор:preset.name_});
+          post_({k:'where',fn:'readouts',preset:preset.name_});
           const ro=readings(S,P); ro.forEach(q=>{ if(typeof q[1]==='number'&&!isFinite(q[1])) prev('readouts',`показание «${q[0]}» = NaN или бесконечность (${when_})`,preset); });
           if(M_.graphs.length){ const g=graphList(S,P); g.forEach((a,i)=>a.forEach(v=>{ if(typeof v==='number'&&!isFinite(v)) prev('graphs',`график «${M_.graphs[i].label}» даёт NaN (${when_})`,preset); })); }
           if(M_.handles) gripsOf(S,P);
           const n=withNaN(S); if(n) prev('step',`в состоянии s.${n} получилось NaN или бесконечность (${when_})`,preset);
         };
         inspection('сразу после init');
-        if(M_.handles&&handlesNow.length){ post_({k:'где',fn:'handles drag',набор:preset.name_});
+        if(M_.handles&&handlesNow.length){ post_({k:'where',fn:'handles drag',preset:preset.name_});
           for(const h of handlesNow){ if(typeof h.drag!=='function'){ prev('handles','у ручки нет функции drag(x, y, p)',preset); continue; }
             const r=call('handles.drag',h.drag,h.x+0.1,h.y+0.1,copy(P));
             if(r==null||typeof r!=='object') prev('handles','drag(x, y, p) должна вернуть объект новых значений, например { L: 2 }',preset);
             else for(const k of Object.keys(r)) if(!M_.params.some(q=>q.key===k)) prev('handles',`drag возвращает неизвестный параметр «${k}»`,preset); } }
-        if(M_.probe){ post_({k:'где',fn:'probe',набор:preset.name_}); const r=call('probe',M_.D.probe,0,0,S,P);
+        if(M_.probe){ post_({k:'where',fn:'probe',preset:preset.name_}); const r=call('probe',M_.D.probe,0,0,S,P);
           if(r!=null&&!Array.isArray(r)) prev('probe','probe должна вернуть массив строк или null',preset); }
         if(!M_.static){
           const total=preset===presets_[0]?8:3; let t=0; const t0=S.t;
-          post_({k:'где',fn:'step',набор:preset.name_});
+          post_({k:'where',fn:'step',preset:preset.name_});
           while(t<total){ const t0=performance.now(); const n0=Math.round(0.25/M_.dt);
             for(let i=0;i<n0;i++){ call('step',M_.D.step,S,M_.dt,P); nStep++; if(!numer(S.t)){ prev('step','s.t стало не числом — время должно расти: s.t += dt',preset); S.t=t; }
               const st=S.stop!=null?S.stop:S.__stop; if(st!=null&&st!==false){ stops++; S.stop=null; S.__stop=null; } }
-            msStep+=performance.now()-t0; t+=0.25; post_({k:'где',fn:'step',набор:preset.name_});
+            msStep+=performance.now()-t0; t+=0.25; post_({k:'where',fn:'step',preset:preset.name_});
             if(t%1<0.25) inspection(`на t ≈ ${t.toFixed(0)} с`); }
           report.stepCount+=nStep;
           if(numer(S.t)&&S.t<=t0+1e-9) prev('step','s.t не растёт — в конце step нужно s.t += dt, иначе время и графики стоят',preset);
@@ -358,10 +358,10 @@ function workerSandbox(){
       }catch(e){ err(e,preset); }
     }
     report.msStep=nStep?msStep/nStep:0; report.msPicture=nDraw?msDraw/nDraw:0;
-    if(report.msStep>0.5) report.warnings.push({где:'step',msg:`step медленный: ${report.msStep.toFixed(2)} мс за шаг (нужно меньше 0,5) — сцена будет тормозить; уменьшите число тел или увеличьте dt`});
-    if(report.msPicture>8) report.warnings.push({где:'draw',msg:`draw медленный: ${report.msPicture.toFixed(1)} мс за кадр (нужно меньше 8)`});
-    if(colors.size) report.warnings.push({где:'draw',msg:`цвета не из палитры: ${[...colors].slice(0,6).join(', ')} — заменены ближайшими; пишите имена: ink, ink2, ink3, accent, second, third, danger, ok, measure`});
-    if(!M_.static&&!hasChanged&&!report.errors.length) report.warnings.push({где:'draw',msg:'за 8 секунд рисунок не изменился — step не двигает модель или draw не читает состояние s'});
+    if(report.msStep>0.5) report.warnings.push({where:'step',msg:`step медленный: ${report.msStep.toFixed(2)} мс за шаг (нужно меньше 0,5) — сцена будет тормозить; уменьшите число тел или увеличьте dt`});
+    if(report.msPicture>8) report.warnings.push({where:'draw',msg:`draw медленный: ${report.msPicture.toFixed(1)} мс за кадр (нужно меньше 8)`});
+    if(colors.size) report.warnings.push({where:'draw',msg:`цвета не из палитры: ${[...colors].slice(0,6).join(', ')} — заменены ближайшими; пишите имена: ink, ink2, ink3, accent, second, third, danger, ok, measure`});
+    if(!M_.static&&!hasChanged&&!report.errors.length) report.warnings.push({where:'draw',msg:'за 8 секунд рисунок не изменился — step не двигает модель или draw не читает состояние s'});
     report.stops=stops;
     return report;
   }
@@ -369,8 +369,8 @@ function workerSandbox(){
   /* ---- запуск кода автора ---- */
   let metaOf=null;
   try{
-    call('код',code);
-    if(callCount>1) warnings.push({где:'simulation',msg:'simulation(...) вызвана несколько раз — взят последний вызов'});
+    call('code',code);
+    if(callCount>1) warnings.push({where:'simulation',msg:'simulation(...) вызвана несколько раз — взят последний вызов'});
     M_=parseText(DEFINITIONS);
     if(!M_||errors.length){ post_({k:'fail',errors,warnings}); }
     else {
@@ -395,7 +395,7 @@ function workerSandbox(){
       else if(m.k==='probe'){ if(!S) return; let r=call('probe',M_.D.probe,+m.x,+m.y,S,P);
         r=Array.isArray(r)?r.slice(0,8).map(x=>String(x).slice(0,80)):null; post_({k:'probe',req:m.req,lines:r}); }
       else if(m.k==='check'){ post_({k:'check',report:check()}); }
-    }catch(err){ post_({k:'error',gen:m.gen,ошибка:outward(err)}); }
+    }catch(err){ post_({k:'error',gen:m.gen,error:outward(err)}); }
   });
 }
 
@@ -410,24 +410,24 @@ function cleanAICode(code){
 function createWorker(sourceCode){
   const code=cleanAICode(sourceCode), lineTotal=code.split('\n').length;
   const text_=`self.__lines=${lineTotal};self.__code=function(){\n${code}\n};(${workerSandbox.toString()})();\n//# sourceURL=model.js`;
-  const p={код: code, lineTotal, metaOf:null, dead:false, listeners:new Set(), requestOf:0, watchdog:null, latest:null};
+  const p={code: code, lineTotal, metaOf:null, dead:false, listeners:new Set(), requestOf:0, watchdog:null, latest:null};
   let ok_, refusal; p.isReady=new Promise((a,b)=>{ ok_=a; refusal=b; });
   try{ p.w=new Worker('data:text/javascript;charset=utf-8,'+encodeURIComponent(text_)); }
-  catch(e){ p.dead=true; refusal({errors:[{где:'песочница',msg:'браузер не дал создать песочницу: '+(e&&e.message||e)}],warnings:[]}); return p; }
-  const waitLoad=setTimeout(()=>{ if(!p.metaOf){ p.kill(); refusal({errors:[{где:'код',msg:'код не загрузился за 5 секунд — вероятно, бесконечный цикл вне функций'}],warnings:[]}); } },5000);
+  catch(e){ p.dead=true; refusal({errors:[{where:'песочница',msg:'браузер не дал создать песочницу: '+(e&&e.message||e)}],warnings:[]}); return p; }
+  const waitLoad=setTimeout(()=>{ if(!p.metaOf){ p.kill(); refusal({errors:[{where:'code',msg:'код не загрузился за 5 секунд — вероятно, бесконечный цикл вне функций'}],warnings:[]}); } },5000);
   p.w.onerror=e=>{ e.preventDefault&&e.preventDefault();
     const str=e.lineno?e.lineno-1:null, msg=String(e.message||'ошибка').replace(/^Uncaught\s+/,'');
-    if(!p.metaOf){ clearTimeout(waitLoad); p.kill(); refusal({errors:[{где:'код',msg,line:str>=1&&str<=lineTotal?str:null}],warnings:[]}); }
-    else p.report_({k:'error',ошибка:{где:'песочница',msg}}); };
+    if(!p.metaOf){ clearTimeout(waitLoad); p.kill(); refusal({errors:[{where:'code',msg,line:str>=1&&str<=lineTotal?str:null}],warnings:[]}); }
+    else p.report_({k:'error',error:{where:'песочница',msg}}); };
   p.w.onmessage=e=>{ const m=e.data||{};
     if(m.k==='meta'){ clearTimeout(waitLoad); p.metaOf=m.metaOf; ok_(m.metaOf); return; }
     if(m.k==='fail'){ clearTimeout(waitLoad); p.kill(); refusal({errors:m.errors||[],warnings:m.warnings||[]}); return; }
-    if(m.k==='где'){ p.latest=m; if(p.watchdog&&p.watchdogWhat==='check'){ p.removeWatchdog(); p.setWatchdog(4000,'check'); } return; }
+    if(m.k==='where'){ p.latest=m; if(p.watchdog&&p.watchdogWhat==='check'){ p.removeWatchdog(); p.setWatchdog(4000,'check'); } return; }
     p.removeWatchdog(); p.report_(m); };
   p.post_=(m,ms)=>{ if(p.dead) return false; p.w.postMessage(m); p.setWatchdog(ms||2500,m.k); return true; };
   p.setWatchdog=(ms,whatIs)=>{ if(p.watchdog) return; p.watchdogWhat=whatIs; p.watchdog=setTimeout(()=>{ p.watchdog=null;
-    const where=p.latest?` (в ${p.latest.fn}${p.latest.набор?', набор: '+p.latest.набор:''})`:'';
-    p.kill(); p.report_({k:'error',ошибка:{где:whatIs==='check'?(p.latest&&p.latest.fn)||'проверка':whatIs,msg:`модель не отвечает дольше ${(ms/1000).toFixed(1)} с${where} — похоже на бесконечный цикл или слишком тяжёлый расчёт`,hung:true}}); },ms); };
+    const where=p.latest?` (в ${p.latest.fn}${p.latest.preset?', набор: '+p.latest.preset:''})`:'';
+    p.kill(); p.report_({k:'error',error:{where:whatIs==='check'?(p.latest&&p.latest.fn)||'проверка':whatIs,msg:`модель не отвечает дольше ${(ms/1000).toFixed(1)} с${where} — похоже на бесконечный цикл или слишком тяжёлый расчёт`,hung:true}}); },ms); };
   p.removeWatchdog=()=>{ if(p.watchdog){ clearTimeout(p.watchdog); p.watchdog=null; } };
   p.report_=m=>{ for(const f of p.listeners) try{ f(m); }catch(e){ console.error(e); } };
   p.kill=()=>{ p.removeWatchdog(); if(!p.dead){ p.dead=true; try{ p.w.terminate(); }catch(_){} } };
@@ -439,9 +439,9 @@ function checkCode(code){
     const p=createWorker(code);
     p.isReady.then(metaOf=>{
       const f=m=>{ if(m.k==='check'){ p.listeners.delete(f); p.kill(); isDone(Object.assign(m.report,{metaOf})); }
-        else if(m.k==='error'){ p.listeners.delete(f); p.kill(); isDone({errors:[m.ошибка],warnings:metaOf.warnings||[],metaOf}); } };
+        else if(m.k==='error'){ p.listeners.delete(f); p.kill(); isDone({errors:[m.error],warnings:metaOf.warnings||[],metaOf}); } };
       p.listeners.add(f); p.post_({k:'check'},6000);
-    },refusal=>isDone(Object.assign({наборов:0},refusal)));
+    },refusal=>isDone(Object.assign({presetCount:0},refusal)));
   });
 }
 
@@ -514,7 +514,7 @@ function drawHomemadeCommands(ctx,list,v){
         case 'T': { const [,x,y,s]=cmd; if(!ok_(x)||!ok_(y)) break;
           VIEW.text(ctx,s,x+(st.dx||0)*px,y+(st.dy||0)*px,homemadeColor(st.c,'ink2'),Math.max(7,st.z||11),st.al==='left'||st.al==='right'?st.al:'center',!!st.b); break; }
         case 'LB': { const [,x,y,s]=cmd; if(!ok_(x)||!ok_(y)) break; VIEW.label(ctx,s,x,y,st.dx!=null?st.dx:6,st.dy!=null?-st.dy:-8,homemadeColor(st.c,'ink2')); break; }
-        case 'B': { const [,x,y,r]=cmd; if(!ok_(x)||!ok_(y)||!ok_(r)) break; ART.шар(ctx,x,y,r,ART.rgb(homemadeColor(st.c||st.f,'accent'))); if(st.t) captions.push([st.t,x,y+r,st.c||'ink2']); break; }
+        case 'B': { const [,x,y,r]=cmd; if(!ok_(x)||!ok_(y)||!ok_(r)) break; ART.ball(ctx,x,y,r,ART.rgb(homemadeColor(st.c||st.f,'accent'))); if(st.t) captions.push([st.t,x,y+r,st.c||'ink2']); break; }
         case 'BL': { const pts=cmd[1]; if(!Array.isArray(pts)||!pts.every(pt)) break; ctx.beginPath(); ctx.moveTo(pts[0][0],pts[0][1]);
           for(const q of pts.slice(1)) ctx.lineTo(q[0],q[1]); ctx.closePath();
           ctx.fillStyle=homemadeFill(st.f&&st.f!==true?st.f:(st.c||'accent')); ctx.fill();
@@ -551,12 +551,12 @@ function drawHomemadeCommands(ctx,list,v){
         case 'VS': { const [,x0,x1,yb,yt,bottomOf]=cmd; if(![x0,x1,yb,yt].every(ok_)) break; ART.beaker(ctx,x0,x1,yb,yt,0,{bottomOf:!!bottomOf,lw:st.w||1.8}); break; }
         case 'LQ': { const [,x0,y0,x1,y1]=cmd; if(![x0,y0,x1,y1].every(ok_)) break; const tone=HOMEMADE_LIQUIDS[st.kind]||'вода';
           const s=Array.isArray(st.s)&&st.s.length>1&&st.s.every(ok_)?st.s:null;
-          ART.жидкость(ctx,x0,y0,x1,y1,{tone,topOf:s?(x=>{ const k=clamp((x-x0)/(x1-x0||1),0,1)*(s.length-1), i=Math.min(s.length-2,Math.floor(k)); return s[i]+(s[i+1]-s[i])*(k-i); }):null}); break; }
-        case 'GS': { const [,x,y,w,h,T,dn]=cmd; if(![x,y,w,h,T,dn].every(ok_)) break; ART.газ(ctx,x,y,w,h,T,dn); break; }
+          ART.liquid(ctx,x0,y0,x1,y1,{tone,topOf:s?(x=>{ const k=clamp((x-x0)/(x1-x0||1),0,1)*(s.length-1), i=Math.min(s.length-2,Math.floor(k)); return s[i]+(s[i+1]-s[i])*(k-i); }):null}); break; }
+        case 'GS': { const [,x,y,w,h,T,dn]=cmd; if(![x,y,w,h,T,dn].every(ok_)) break; ART.gas(ctx,x,y,w,h,T,dn); break; }
         case 'CY': { const o=cmd[1]; if(!o||![o.x,o.bottomPart,o.ww_,o.H,o.gasTop,o.T].every(ok_)) break; ART.cylinderOf(ctx,o,v); break; }
         case 'TH': { const [,x,y,h,k]=cmd; if(![x,y,h,k].every(ok_)) break; ART.thermometerOf(ctx,x,y,h,k); break; }
         case 'GA': { const [,x,y,r,k]=cmd; if(![x,y,r,k].every(ok_)) break; ART.meter(ctx,x,y,r,k,null,st.c?homemadeColor(st.c):null); break; }
-        case 'HT': { const [,x,y,w,on,cold_]=cmd; if(![x,y,w].every(ok_)) break; if(cold_) ART.холод(ctx,x-w/2,y-Math.max(w*0.08,4*px)*2,w,Math.max(w*0.08,4*px)*2,!!on); else ART.burner(ctx,x,y,w,0,on?1:0); break; }
+        case 'HT': { const [,x,y,w,on,cold_]=cmd; if(![x,y,w].every(ok_)) break; if(cold_) ART.cold(ctx,x-w/2,y-Math.max(w*0.08,4*px)*2,w,Math.max(w*0.08,4*px)*2,!!on); else ART.burner(ctx,x,y,w,0,on?1:0); break; }
         case 'JT': { const [,pts,w2,kind]=cmd; if(!Array.isArray(pts)||pts.length<2||!pts.every(pt)) break; ART.jetOf(ctx,pts,w2,HOMEMADE_LIQUIDS[kind]||'вода'); break; }
         case 'DR': { const [,x,y,r,kind]=cmd; if(![x,y,r].every(ok_)) break; ART.dropOf(ctx,x,y,r,HOMEMADE_LIQUIDS[kind]||'вода'); break; }
         case 'CA': { if(Array.isArray(cmd[1])) captions.push(['__пояснение',cmd[1]]); break; }
@@ -576,7 +576,7 @@ function drawHomemadeCommands(ctx,list,v){
 /* ---------- 5. Теневое определение: так SIMS видит самодельную модель ---------- */
 function homemadeDefinition(id,entry,flow0){
   let flow=flow0;
-  const m2=flow.metaOf, def={id, title:m2.title+' (самодельная)', homemadeOne:true, entry, поток: flow, schema:m2.schema, timeless:m2.static, timeUnit:m2.timeUnit,
+  const m2=flow.metaOf, def={id, title:m2.title+' (самодельная)', homemadeOne:true, entry, flow: flow, schema:m2.schema, timeless:m2.static, timeUnit:m2.timeUnit,
     outerPoints:true, presets:m2.presets, _view:null, _caption:null, _visibility:{}, _probe:{key_:'',linesOf:null,expected:false}, _requests:0, _applied:0};
   def.params=m2.params.map(q=>{ const r=Object.assign({},q); delete r.cond_; if(q.cond_) r.showIf=()=>def._visibility[q.key]!==false; return r; });
   def.graphs=m2.graphs.map((g,i)=>Object.assign({series:['']},g,{get:s=>(s.gv&&s.gv[i])||[null]}));
@@ -587,7 +587,7 @@ function homemadeDefinition(id,entry,flow0){
     const a=RT[id]; if(!a) return;
     const s=a.state;
     if(m.k==='error'){
-      const e=m.ошибка||{}; s.ошибка=`Ошибка в модели${e.где?' ('+e.где+(e.line?', строка '+e.line:'')+')':''}: ${e.msg}`; s.expected=false;
+      const e=m.error||{}; s.error=`Ошибка в модели${e.where?' ('+e.where+(e.line?', строка '+e.line:'')+')':''}: ${e.msg}`; s.expected=false;
       if(isActive()){ S.playing=false; setPlayIcon(); toast('Самодельная модель остановлена: ошибка — см. Мастерскую'); }
       return;
     }
@@ -627,25 +627,25 @@ function homemadeDefinition(id,entry,flow0){
   let reviving=false;
   function revive(){
     if(reviving) return; reviving=true;
-    const n=createWorker(flow.код);
-    n.isReady.then(()=>{ reviving=false; flow.listeners.delete(listen); flow=n; def.поток=n; n.listeners.add(listen);
+    const n=createWorker(flow.code);
+    n.isReady.then(()=>{ reviving=false; flow.listeners.delete(listen); flow=n; def.flow=n; n.listeners.add(listen);
       const a=RT[id]; if(a){ restart(a); if(!S.playing&&isActive()) drawAll(); } },()=>{ reviving=false; });
   }
   def.init=p=>{
     generation++;
     const s={t:0,gen:generation,list:[],ro:[],hs:[],gv:null,expected:true,accumulates:0};
-    if(flow.dead){ s.ошибка='Модель остановлена после ошибки — перезапускаю…'; revive(); }
+    if(flow.dead){ s.error='Модель остановлена после ошибки — перезапускаю…'; revive(); }
     else flow.post_({k:'init',gen:generation,p:JSON.parse(JSON.stringify(p))});
     return s;
   };
-  def.step=(s,dt)=>{ if(!s.ошибка&&!m2.static) s.accumulates=(s.accumulates||0)+dt; };
+  def.step=(s,dt)=>{ if(!s.error&&!m2.static) s.accumulates=(s.accumulates||0)+dt; };
   def.draw=(ctx,s,v,p)=>{
     /* скопившееся время — одним запросом за кадр; пока поток считает, рисуем прошлый кадр */
-    if(!s.ошибка&&!s.expected&&s.accumulates>0&&s.gen===generation&&!flow.dead){
+    if(!s.error&&!s.expected&&s.accumulates>0&&s.gen===generation&&!flow.dead){
       s.expected=true; flow.post_({k:'step',gen:generation,dt:s.accumulates,p}); s.accumulates=0; }
     const belt=drawHomemadeCommands(ctx,s.list,v);
     const linesOf=(belt||[]).slice();
-    if(s.ошибка) linesOf.push([s.ошибка,css('--danger'),true]);
+    if(s.error) linesOf.push([s.error,css('--danger'),true]);
     def._caption=linesOf.length?linesOf:null;
     if(linesOf.length) VIEW.explanation(ctx,linesOf);
   };

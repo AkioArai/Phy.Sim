@@ -34,7 +34,7 @@ function snowSize(){
   return true;
 }
 function newFlake(where){ return {x:Math.random()*(NY.W||1000), y:where?Math.random()*(NY.H||800):-6,
-  r:1+Math.random()*1.8, v:14+Math.random()*30, ф:Math.random()*6.28, aa_:0.45+Math.random()*0.45}; }
+  r:1+Math.random()*1.8, v:14+Math.random()*30, f:Math.random()*6.28, aa_:0.45+Math.random()*0.45}; }
 function snowFrame(now){
   const cv=NY.cv, h=document.getElementById('home');
   if(!cv||!h||h.classList.contains('hidden')||!newYearOn()){ NY.isAlive=false; if(cv&&!newYearOn()){ cv.remove(); NY.cv=null; } return; }
@@ -45,7 +45,7 @@ function snowFrame(now){
     ctx.setTransform(k,0,0,k,0,0); ctx.clearRect(0,0,NY.W,NY.H);
     ctx.fillStyle='#ffffff';
     for(const s of NY.flakes){
-      if(!quietly){ s.y+=s.v*dt; s.ф+=dt*0.8; s.x+=Math.sin(s.ф)*8*dt;
+      if(!quietly){ s.y+=s.v*dt; s.f+=dt*0.8; s.x+=Math.sin(s.f)*8*dt;
         if(s.y>NY.H+4){ Object.assign(s,newFlake(false)); s.x=Math.random()*NY.W; } }
       ctx.globalAlpha=s.aa_; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,6.283); ctx.fill();
     }

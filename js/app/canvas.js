@@ -1124,7 +1124,7 @@ function buildGraphs(){
   });
   const parse_=document.createElement('div'); parse_.className='g-an'; parse_.id='g-an';
   box.append(parse_);
-  анализ=null; lastAnalysis='';
+  analysis=null; lastAnalysis='';
   requestAnimationFrame(resize);
 }
 /* цвет и штрих ряда графика: тело 1 — сплошная, 2 — штрих, 3 — точки */
@@ -1168,7 +1168,7 @@ function drawGraphs(){
         ctx.fillStyle=css('--measure'); ctx.beginPath(); ctx.arc(X(ev.t),Y(ev.x),3.5,0,7); ctx.fill();
       }
     }
-    if(анализ) drawAnalysis(ctx,a,gi,X,Y,W,Hh);
+    if(analysis) drawAnalysis(ctx,a,gi,X,Y,W,Hh);
     ctx.fillStyle=css('--ink-3'); ctx.font='9px ui-monospace,monospace';
     ctx.fillText(fmt(hi),3,9); ctx.fillText(fmt(lo),3,Hh-3);
     // если начало истории уже не в нуле, честно показываем видимый интервал
@@ -1196,7 +1196,7 @@ function drawGraphs(){
    момента (кривая записывается с шагом 1/40 с), площадь — трапеции.
    Время касания хранится абсолютным: пауза, прокрутка и прореживание
    истории его не сбивают; после сброса симуляции разбор снимается. */
-let анализ=null, lastAnalysis='';
+let analysis=null, lastAnalysis='';
 function graphAxis(a){
   const H=a.hist, t0=H[0].t, tMax=Math.max(H[H.length-1].t,t0+1e-3);
   return {t0,tMax,span:Math.max(tMax-t0,1e-3)};
@@ -1217,11 +1217,11 @@ function attachAnalysis(c){
   c.addEventListener('pointermove',e=>{
     if(!thrust) return;
     if(Math.abs(e.clientX-thrust.x)>6) thrust.offsetBy=true;
-    if(thrust.offsetBy){ const t=timeAtPoint(c,e.clientX); if(t!==null) анализ={viewKind:'площадь',t1:thrust.t,t2:t,g:+c.dataset.g}; drawGraphs(); }
+    if(thrust.offsetBy){ const t=timeAtPoint(c,e.clientX); if(t!==null) analysis={viewKind:'площадь',t1:thrust.t,t2:t,g:+c.dataset.g}; drawGraphs(); }
   });
   const end=e=>{
     if(!thrust) return;
-    if(!thrust.offsetBy) анализ={viewKind:'касательная',t1:thrust.t,g:+c.dataset.g};
+    if(!thrust.offsetBy) analysis={viewKind:'tangent',t1:thrust.t,g:+c.dataset.g};
     thrust=null; drawGraphs();
     // сверка стоит под графиками — показываем её, но только когда палец отпущен:
     // прокрутка во время протяжки увела бы график из-под пальца
@@ -1280,7 +1280,7 @@ function areaIn(H,gi,s,t1,t2){
   return t2>=t1?S:-S;
 }
 function drawAnalysis(ctx,a,gi,X,Y,W,Hh){
-  const H=a.hist, g=a.def.graphs[gi], anion=анализ;
+  const H=a.hist, g=a.def.graphs[gi], anion=analysis;
   const color_=seriesColor;
   ctx.save();
   ctx.strokeStyle=css('--measure'); ctx.lineWidth=1; ctx.setLineDash([2,3]);
@@ -1288,7 +1288,7 @@ function drawAnalysis(ctx,a,gi,X,Y,W,Hh){
   ctx.setLineDash([]);
   for(let s=0;s<H[H.length-1].v[gi].length&&s<3;s++){
     if(H[H.length-1].v[gi][s]==null) continue;
-    if(anion.viewKind==='касательная'){
+    if(anion.viewKind==='tangent'){
       const l=locally(H,gi,s,anion.t1); if(!l) continue;
       const y=l.y, k=l.k;
       const dt=(X(anion.t1+1)-X(anion.t1))>0 ? 0.18*W/(X(anion.t1+1)-X(anion.t1)) : 0;
@@ -1326,21 +1326,21 @@ function unitMultiplier(u){
 }
 function updateAnalysis(a){
   const box=document.getElementById('g-an'); if(!box) return;
-  const H=a.hist, gs=a.def.graphs, anion=анализ;
+  const H=a.hist, gs=a.def.graphs, anion=analysis;
   let html;
   if(!anion||!H.length||(anion.t1<H[0].t-1e-9)){
-    анализ=null;
+    analysis=null;
     html='';
   } else {
     // шум счёта вроде 7·10⁻¹⁶ при нулевом наклоне показываем нулём: мерилом
     // служит размах самого графика, а не абсолютный порог
     const span2=gi=>{ let m=0; for(const h of H) for(const y of h.v[gi]) if(y!==null&&isFinite(y)) m=Math.max(m,Math.abs(y)); return m; };
     const clean=(v,gi,measureOf)=>Math.abs(v)<1e-9*span2(gi)*(measureOf||1)?0:v;
-    const t=v=>CALC?CALC.число(v,3):v.toFixed(2);
+    const t=v=>CALC?CALC.num(v,3):v.toFixed(2);
     const linesOf=[];
     const rowsOf=gi=>[0,1,2].filter(s=>H[H.length-1].v[gi][s]!=null).map(s=>({s,name_:(gs[gi].series||[])[s]}));
     const tail=(s,gi)=>rowsOf(gi).length>1?` (${gs[gi].series?gs[gi].series[s]:'тело '+(s+1)})`:'';
-    if(anion.viewKind==='касательная'){
+    if(anion.viewKind==='tangent'){
       linesOf.push(`<b>Касательная в момент ${t(anion.t1)} с.</b> Наклон касательной — производная: как быстро величина меняется именно сейчас.`);
       gs.forEach((g,gi)=>{
         for(const {s} of rowsOf(gi)){
@@ -1356,7 +1356,7 @@ function updateAnalysis(a){
             const mismatch=u!==null&&isFinite(slopeInUnits)? Math.abs(slopeInUnits-u)/Math.max(Math.abs(u),Math.abs(slopeInUnits),0.05*span2(j),1e-12) : NaN;
             linesOf.push(`Наклон графика «<i>${esc(graphName(g))}</i>»${tail(s,gi)}${signOf<0?', взятый с минусом':''}: ${t(slopeInUnits)} ${esc(gj.unit)}. `+
               `График «<i>${esc(graphName(gj))}</i>» в этот же момент: ${u===null?'—':t(u)} ${esc(gj.unit)}`+
-              (isFinite(mismatch)?(mismatch<0.03?` — <span class="g-ok">совпадает</span>${mismatch>0.001?` (расхождение ${CALC.число(mismatch*100,2)} %)`:''}.`:` — расхождение ${CALC.число(mismatch*100,2)} %: здесь кривая меняется резче, чем записываются её точки (раз в 1/40 с), и наклон по ним неточен. Возьмите соседний момент.`):'.'));
+              (isFinite(mismatch)?(mismatch<0.03?` — <span class="g-ok">совпадает</span>${mismatch>0.001?` (расхождение ${CALC.num(mismatch*100,2)} %)`:''}.`:` — расхождение ${CALC.num(mismatch*100,2)} %: здесь кривая меняется резче, чем записываются её точки (раз в 1/40 с), и наклон по ним неточен. Возьмите соседний момент.`):'.'));
           } else if(gi===anion.g) {
             // у графика нет пары — просто его наклон, и только у того, которого коснулись
             linesOf.push(`Наклон графика «<i>${esc(graphName(g))}</i>»${tail(s,gi)}: ${t(clean(k,gi,1/graphAxis(a).span))} ${esc(g.unit?g.unit+'/с':'1/с')}.`);
@@ -1379,7 +1379,7 @@ function updateAnalysis(a){
             const mismatch=Δ!==null&&isFinite(areaInUnits)? Math.abs(areaInUnits-Δ)/Math.max(Math.abs(Δ),Math.abs(areaInUnits),0.05*span2(i),1e-12) : NaN;
             linesOf.push(`Площадь под графиком «<i>${esc(graphName(g))}</i>»${tail(s,gi)}${signOf<0?', взятая с минусом':''}: ${t(areaInUnits)} ${esc(gi2.unit)}. `+
               `Изменение величины «<i>${esc(graphName(gi2))}</i>» за это время: ${Δ===null?'—':t(Δ)} ${esc(gi2.unit)}`+
-              (isFinite(mismatch)?(mismatch<0.03||Math.abs(areaInUnits-Δ)<1e-9?` — <span class="g-ok">совпадает</span>.`:` — расхождение ${CALC.число(mismatch*100,2)} %.`):'.'));
+              (isFinite(mismatch)?(mismatch<0.03||Math.abs(areaInUnits-Δ)<1e-9?` — <span class="g-ok">совпадает</span>.`:` — расхождение ${CALC.num(mismatch*100,2)} %.`):'.'));
           } else if(gi===anion.g) {
             linesOf.push(`Площадь под графиком «<i>${esc(graphName(g))}</i>»${tail(s,gi)}: ${t(clean(S,gi,graphAxis(a).span))} ${esc(g.unit?g.unit+'·с':'с')}.`);
           }
@@ -1387,12 +1387,12 @@ function updateAnalysis(a){
       });
     }
     html=linesOf.map(x=>`<div>${x}</div>`).join('')+
-      `<div class="g-act">${hasTechniques()?`<button class="op-chip" data-op="${anion.viewKind==='касательная'?'производная':'интеграл'}">${anion.viewKind==='касательная'?'что такое производная':'что такое интеграл'}</button>`:''}
+      `<div class="g-act">${hasTechniques()?`<button class="op-chip" data-op="${anion.viewKind==='tangent'?'производная':'интеграл'}">${anion.viewKind==='tangent'?'что такое производная':'что такое интеграл'}</button>`:''}
        <button class="btn g-clear">убрать</button></div>`;
   }
   if(html===lastAnalysis) return;
   lastAnalysis=html; box.innerHTML=html;
-  const x=box.querySelector('.g-clear'); if(x) x.onclick=()=>{ анализ=null; drawGraphs(); };
+  const x=box.querySelector('.g-clear'); if(x) x.onclick=()=>{ analysis=null; drawGraphs(); };
   const h2=box.querySelector('.op-chip'); if(h2) h2.onclick=e=>{ e.stopPropagation(); openTechnique(h2.dataset.op,null,h2); };
 }
 

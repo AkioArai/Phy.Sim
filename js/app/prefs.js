@@ -510,13 +510,13 @@ const ACCENTS={ink:'#2346c8',violet:'#5b48e8',blue:'#3b82f6',teal:'#0d9488',ambe
   green:'#16a34a',indigo:'#4f46e5',orange:'#ea580c',pink:'#db2777',graphite:'#475569'};
 const PRESET_PROFILES=[
   {name_:'Проектор',whatIs:'крупный текст, толстые линии, контраст',
-   н:{fs:15,density:'roomy',lineW:1.6,labelSize:14,hudScale:1.4,theme:'light',palette:'contrast',arrowScale:1.4}},
+   n:{fs:15,density:'roomy',lineW:1.6,labelSize:14,hudScale:1.4,theme:'light',palette:'contrast',arrowScale:1.4}},
   {name_:'Чтение',whatIs:'бумажная палитра, засечки, узкая колонка',
-   н:{theme:'light',palette:'sepia',serifNotes:true,fs:13,lineH:1.85,readW:'narrow'}},
+   n:{theme:'light',palette:'sepia',serifNotes:true,fs:13,lineH:1.85,readW:'narrow'}},
   {name_:'Вечер',whatIs:'тёмная северная палитра, тёплый акцент, спокойные анимации',
-   н:{theme:'dark',palette:'nord',accent:'amber',motion:'calm'}},
+   n:{theme:'dark',palette:'nord',accent:'amber',motion:'calm'}},
   {name_:'Экономия',whatIs:'для слабых устройств: без анимаций, теней и лишней чёткости',
-   н:{quality:'low',fps:30,motion:'off',ripple:false,shadows:'none',dprCap:1}}
+   n:{quality:'low',fps:30,motion:'off',ripple:false,shadows:'none',dprCap:1}}
 ];
 function currentTheme(){
   const t=prefGet('theme'), p=prefGet('palette');
@@ -547,8 +547,8 @@ function mainPrefsPage(){
     <div class="q-th-io"><label class="btn ghost">Открыть тему из файла<input type="file" id="q-th-file" accept=".json,application/json" hidden></label>
       <span class="q-help">Тему можно передать кодом: «Код темы» в конструкторе, «Вставить код» в профилях ниже.</span></div>
     <div class="q-sched">
-      <label class="chk"><input type="checkbox" id="q-sched-on"${r.вкл?' checked':''}> <span>День и ночь: менять тему по часам</span></label>
-      <div class="q-sched-row${r.вкл?'':' off'}">днём ${choice('день',r.день||'light')} ночью ${choice('ночь',r.ночь||'dark')} с ${clockOf('с',r.с==null?21:r.с)} до ${clockOf('до',r.до==null?7:r.до)}</div>
+      <label class="chk"><input type="checkbox" id="q-sched-on"${r.on?' checked':''}> <span>День и ночь: менять тему по часам</span></label>
+      <div class="q-sched-row${r.on?'':' off'}">днём ${choice('day',r.day||'light')} ночью ${choice('night',r.night||'dark')} с ${clockOf('from',r.from==null?21:r.from)} до ${clockOf('to',r.to==null?7:r.to)}</div>
     </div></section>
   <section class="q-s"><h4>Акцентный цвет</h4><div class="q-acc">${Object.keys(ACCENTS).map(k=>
     `<button class="q-sw${ac===k?' on':''}" data-acc="${k}" style="--c:${ACCENTS[k]}" title="${(PREFS.find(p=>p.key==='accent').options.find(o=>o[0]===k)||[0,k])[1]}"></button>`).join('')}
@@ -617,7 +617,7 @@ function attachMainPrefs(body){
     changeThemeSmoothly(()=>{ S.settings.theme=x.theme; S.settings.palette=x.palette;
       if(x.palette==='mine') S.settings.mine=x.seed;
       // выбрали тему руками — расписание больше не спорит с выбором
-      if(S.settings.sched&&S.settings.sched.вкл){ S.settings.sched.вкл=false; toast('Смена по часам выключена: тема выбрана вручную'); }
+      if(S.settings.sched&&S.settings.sched.on){ S.settings.sched.on=false; toast('Смена по часам выключена: тема выбрана вручную'); }
       applySettings(); });
     renderPrefs(); renderPrefsSide();
   });
@@ -634,7 +634,7 @@ function attachMainPrefs(body){
   const rad=body.querySelector('#q-rad');
   rad.oninput=()=>{ S.settings.radius=+rad.value; rad.nextElementSibling.textContent=rad.value+' px'; applySettings(); };
   rad.onchange=()=>renderPrefsSide();
-  body.querySelectorAll('[data-prof]').forEach(b=>b.onclick=()=>{ const x=PRESET_PROFILES[+b.dataset.prof]; applyProfile(x.н,x.name_); });
+  body.querySelectorAll('[data-prof]').forEach(b=>b.onclick=()=>{ const x=PRESET_PROFILES[+b.dataset.prof]; applyProfile(x.n,x.name_); });
   body.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>{ const own=LS.get('profiles',{}); if(own[b.dataset.mine]) applyProfile(own[b.dataset.mine],b.dataset.mine); });
   body.querySelectorAll('[data-mine-del]').forEach(b=>b.onclick=()=>askConfirm(`Удалить профиль «${b.dataset.mineDel}»?`,()=>{
     const own=LS.get('profiles',{}); delete own[b.dataset.mineDel]; LS.set('profiles',own); renderPrefs(); }));

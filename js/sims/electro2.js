@@ -44,7 +44,7 @@ beam:{
     }
     const y1=y;
     if(!hit_){ const n2=300, h2=D/v0/n2; for(let i=0;i<n2;i++){ y+=vy*h2; x+=v0*h2; t+=h2; path_.push([x,y,t]); } }
-    this._k={key_,путь: path_,hit_,Y:hit_?null:y,y1,tMelt:L/v0,vy,v0};
+    this._k={key_,path_: path_,hit_,Y:hit_?null:y,y1,tMelt:L/v0,vy,v0};
     return this._k;
   },
   init(p){ return {t:0,event:null,__stop:null}; },
@@ -63,7 +63,7 @@ beam:{
   },
   graphs:[
     {label:'y(t) — отклонение электрона',unit:'мм',series:['y'],get(s,p){ const tr=SIMS.beam.trajectory(p), t=s.t*1e-9;
-      let q=tr.путь[0]; for(const r of tr.путь){ if(r[2]>t) break; q=r; } return [q[1]*1000,null]; }}
+      let q=tr.path_[0]; for(const r of tr.path_){ if(r[2]>t) break; q=r; } return [q[1]*1000,null]; }}
   ],
   presets:[
     {name:'Осциллограф: пятно уходит на полтора сантиметра',values:{U0:1000,U:60,L:4,d:1.5,D:15}},
@@ -100,13 +100,13 @@ beam:{
     // траектория до текущего момента — пунктиром целиком, жирно пройденное
     const t=s.t*1e-9;
     ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1); ctx.globalAlpha=.4; ctx.beginPath();
-    tr.путь.forEach((q,i)=>i?ctx.lineTo(q[0]*k2,q[1]*k2):ctx.moveTo(q[0]*k2,q[1]*k2)); ctx.stroke(); ctx.globalAlpha=1;
+    tr.path_.forEach((q,i)=>i?ctx.lineTo(q[0]*k2,q[1]*k2):ctx.moveTo(q[0]*k2,q[1]*k2)); ctx.stroke(); ctx.globalAlpha=1;
     // поток электронов: точки с шагом по времени
-    const T=tr.путь[tr.путь.length-1][2], step_=T/10;
+    const T=tr.path_[tr.path_.length-1][2], step_=T/10;
     ctx.fillStyle=sec;
-    for(let k=0;k<10;k++){ const τ=((t+k*step_)%T+T)%T; let q=tr.путь[0]; for(const r of tr.путь){ if(r[2]>τ) break; q=r; }
+    for(let k=0;k<10;k++){ const τ=((t+k*step_)%T+T)%T; let q=tr.path_[0]; for(const r of tr.path_){ if(r[2]>τ) break; q=r; }
       ctx.beginPath(); ctx.arc(q[0]*k2,q[1]*k2,v.lw(2.6),0,7); ctx.fill(); }
-    if(p.force&&p.U!==0){ const x=Math.min(L*0.5,L); let q=tr.путь[0]; for(const r of tr.путь){ if(r[0]*k2>x) break; q=r; }
+    if(p.force&&p.U!==0){ const x=Math.min(L*0.5,L); let q=tr.path_[0]; for(const r of tr.path_){ if(r[0]*k2>x) break; q=r; }
       if(q[0]*k2<=L&&!(tr.hit_&&tr.hit_.x*k2<x)){ const z=Math.sign(p.U); v.arrow(ctx,q[0]*k2,q[1]*k2,q[0]*k2,q[1]*k2+z*Math.min(d*0.35,1.2),ok);
         v.label(ctx,'F = eE',q[0]*k2,q[1]*k2+z*Math.min(d*0.35,1.2),6,z>0?-6:10,ok); } }
     if(tr.hit_){ ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(tr.hit_.x*k2,tr.hit_.y*k2,v.lw(5),0,7); ctx.fill();

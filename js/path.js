@@ -35,13 +35,13 @@ function migrateOldMarks(){
   let n=0;
   for(const t of ALL) for(const pr of t.problems||[]){
     const id=problemId(t,pr);
-    if(S.solved&&S.solved[id]&&!log.задачи[id]){
-      LEARN.recordAttempt(log,{тема:t.id,задача:id,уровень:pr.level,ok:true,t:t0+n,whence:'старое'}); n++;
+    if(S.solved&&S.solved[id]&&!log.problems_[id]){
+      LEARN.recordAttempt(log,{topic_:t.id,problem:id,level:pr.level,ok:true,t:t0+n,whence:'старое'}); n++;
     }
   }
   log.moved_=1; saveJournal();
 }
-function pathState(){ return LEARN.состояние(journalOf(),ALL); }
+function pathState(){ return LEARN.state_(journalOf(),ALL); }
 
 const STATUS={new:'не начата',work:'в работе',done:'освоена',due:'пора повторить',stuck:'трудности'};
 const topicById=id=>ALL.find(t=>t.id===id);
@@ -64,8 +64,8 @@ function slipsForProblem(pr,params,given){
 function markAttempt(t,pr,ok,fan,whence){
   if(!hasPath()) return;
   const v=(fan&&fan[0])||null;
-  LEARN.recordAttempt(journalOf(),{тема:t.id,задача:problemId(t,pr),уровень:pr.level,ok,
-    viewKind:v?v.viewKind:'',skillOf:v?v.skillOf:'',whence:whence||'тема'});
+  LEARN.recordAttempt(journalOf(),{topic_:t.id,problem:problemId(t,pr),level:pr.level,ok,
+    viewKind:v?v.viewKind:'',skillOf:v?v.skillOf:'',whence:whence||'topic'});
   saveJournal();
   updatePathBadge();
 }
@@ -76,8 +76,8 @@ function showSlips(whereTo,fan){
   if(!fan||!fan.length){ if(box) box.remove(); return; }
   if(!box){ box=document.createElement('div'); box.className='pr-fan'; whereTo.append(box); }
   const v=fan[0], n=LEARN.SKILLS[v.skillOf];
-  box.innerHTML=`<span class="pr-fan-i">?</span><span class="pr-fan-t">Похоже, ${esc(v.текст)}.`+
-    (fan[1]?` Или: ${esc(fan[1].текст)}.`:'')+`</span>`+
+  box.innerHTML=`<span class="pr-fan-i">?</span><span class="pr-fan-t">Похоже, ${esc(v.text_)}.`+
+    (fan[1]?` Или: ${esc(fan[1].text_)}.`:'')+`</span>`+
     (n?`<button class="btn pr-fan-go" data-skill="${v.skillOf}">Починить: ${esc(n.name_.toLowerCase())}</button>`:'');
   const b=box.querySelector('.pr-fan-go');
   if(b) b.onclick=()=>openPath('skills',{skillOf:b.dataset.skill});
@@ -87,29 +87,29 @@ function showSlips(whereTo,fan){
 function topicMark(t,stateOf){
   if(!hasPath()||!(t.problems||[]).length) return null;
   stateOf=stateOf||pathState();
-  const x=stateOf.темы[t.id]; if(!x) return null;
+  const x=stateOf.topics_[t.id]; if(!x) return null;
   const m=document.createElement('span');
-  m.className='tm s-'+x.статус;
+  m.className='tm s-'+x.status;
   m.style.setProperty('--p',Math.round(x.mastery*100)+'%');
-  m.title=`${STATUS[x.статус]} · освоение ${percent(x.mastery)}`;
+  m.title=`${STATUS[x.status]} · освоение ${percent(x.mastery)}`;
   return m;
 }
 function topicStrip(t){
   const box=document.getElementById('t-path'); if(!box) return;
   if(!hasPath()||!(t.problems||[]).length){ box.innerHTML=''; box.classList.add('hidden'); return; }
-  const stateOf=pathState(), x=stateOf.темы[t.id];
+  const stateOf=pathState(), x=stateOf.topics_[t.id];
   // у нетронутой темы полоса «не начата · 0 %» ничего не сообщает
-  if(!x||x.статус==='new'){ box.innerHTML=''; box.classList.add('hidden'); return; }
+  if(!x||x.status==='new'){ box.innerHTML=''; box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
-  const bl=(x.статус==='stuck'||x.статус==='new'||x.статус==='work')?LEARN.blockers(stateOf,ALL,t.id).slice(0,3):[];
-  const dueDate=x.статус==='done'&&x.dueDate?` · повторить ${when_(x.dueDate)}`:'';
-  box.innerHTML=`<button class="tp-main s-${x.статус}" title="Открыть «Мой путь»">
+  const bl=(x.status==='stuck'||x.status==='new'||x.status==='work')?LEARN.blockers(stateOf,ALL,t.id).slice(0,3):[];
+  const dueDate=x.status==='done'&&x.dueDate?` · повторить ${when_(x.dueDate)}`:'';
+  box.innerHTML=`<button class="tp-main s-${x.status}" title="Открыть «Мой путь»">
       <span class="tp-bar"><i style="width:${Math.round(x.mastery*100)}%"></i></span>
-      <span class="tp-txt"><b>${STATUS[x.статус]}</b> · освоение ${percent(x.mastery)} · решено ${x.solvedCount} из ${x.всего}${dueDate}</span>
+      <span class="tp-txt"><b>${STATUS[x.status]}</b> · освоение ${percent(x.mastery)} · решено ${x.solvedCount} из ${x.total}${dueDate}</span>
     </button>`+
-    (bl.length?`<div class="tp-need">${x.статус==='stuck'?'Мешает':'Сначала стоит'}: ${bl.map(b=>
-      `<button class="tp-need-b s-${b.статус}" data-to="${b.id}">${esc(topicById(b.id).title)} <small>${percent(b.mastery)}</small></button>`).join('')}</div>`:'');
-  box.querySelector('.tp-main').onclick=()=>openPath('map',{тема:t.id});
+    (bl.length?`<div class="tp-need">${x.status==='stuck'?'Мешает':'Сначала стоит'}: ${bl.map(b=>
+      `<button class="tp-need-b s-${b.status}" data-to="${b.id}">${esc(topicById(b.id).title)} <small>${percent(b.mastery)}</small></button>`).join('')}</div>`:'');
+  box.querySelector('.tp-main').onclick=()=>openPath('map',{topic_:t.id});
   box.querySelectorAll('.tp-need-b').forEach(b=>b.onclick=()=>{ openTopic(b.dataset.to); if(typeof autoCloseRail==='function') autoCloseRail(); });
 }
 function updatePathBadge(){
@@ -171,7 +171,7 @@ function problemCard(o){
     if(hasCalc()){
       const r=CALC.problemAnswer(inp.value,pr.unit);
       if(r.dimensionOf){ out.innerHTML=`<div class="pc-v no">Размерность не та: ответ — в ${esc(pr.unit)} (${esc(r.needed_)}), а у вас ${esc(r.exists)}. ${esc(r.hintText)}</div>`; el.classList.add('shake'); setTimeout(()=>el.classList.remove('shake'),400); return; }
-      if(r.ошибка){ out.innerHTML=`<div class="pc-v no">${esc(inp.value.trim()?r.ошибка:'введите число')}</div>`; return; }
+      if(r.error){ out.innerHTML=`<div class="pc-v no">${esc(inp.value.trim()?r.error:'введите число')}</div>`; return; }
       u=r.u;
     } else u=parseFloat(inp.value.replace(',','.'));
     if(!isFinite(u)){ out.innerHTML='<div class="pc-v no">введите число</div>'; return; }
@@ -194,7 +194,7 @@ function problemCard(o){
 
 /* ---------------- панель ---------------- */
 const PATH_TABS=[['today','Сегодня'],['map','Карта'],['diag','Диагностика'],['skills','Навыки'],['ask','От вопроса']];
-const путь={вкладка:'today',тема:null,skillOf:null};
+const path_={tab:'today',topic_:null,skillOf:null};
 function buildPath(){
   let p=document.getElementById('path'); if(p) return p;
   p=document.createElement('div'); p.id='path'; p.className='path hidden';
@@ -217,13 +217,13 @@ function openPath(tab,opts){
   if(!hasPath()){ toast('Модуль «Мой путь» не загрузился'); return; }
   const p=buildPath();
   opts=opts||{};
-  if(opts.тема) путь.тема=opts.тема;
-  if(opts.skillOf) путь.skillOf=opts.skillOf;
+  if(opts.topic_) path_.topic_=opts.topic_;
+  if(opts.skillOf) path_.skillOf=opts.skillOf;
   if(typeof hideSceneToast==='function') hideSceneToast();
   p.classList.remove('hidden');
   document.documentElement.classList.add('path-on');
   if(typeof updateNav==='function') updateNav();
-  pathTab(tab||путь.вкладка);
+  pathTab(tab||path_.tab);
 }
 function closePathPanel(){
   const p=document.getElementById('path'); if(!p) return;
@@ -234,7 +234,7 @@ function closePathPanel(){
 }
 const pathOpen=()=>{ const p=document.getElementById('path'); return !!p&&!p.classList.contains('hidden'); };
 function pathTab(id){
-  путь.вкладка=id;
+  path_.tab=id;
   const p=buildPath(), body=p.querySelector('#path-body');
   p.querySelectorAll('[data-pt]').forEach(b=>{ const on=b.dataset.pt===id; b.classList.toggle('on',on); b.setAttribute('aria-selected',on?'true':'false'); });
   // скользящая черта под вкладкой
@@ -254,15 +254,15 @@ function problemForReview(t){
   const s=(t.problems||[]).map((pr,i)=>({pr,i})).filter(x=>x.pr.sim&&SIMS[x.pr.sim]&&x.pr.level>=2&&x.pr.level<=4);
   if(!s.length) return null;
   // сначала те, что уже решались: повторение — это возврат, а не новое
-  const wasBefore=s.filter(x=>log.задачи[problemId(t,x.pr)]);
+  const wasBefore=s.filter(x=>log.problems_[problemId(t,x.pr)]);
   const pool=wasBefore.length?wasBefore:s;
   return pool[(dayNumber()+hashOf(t.id))%pool.length];
 }
 function drawToday(body){
   const stateOf=pathState(), log=journalOf(), fixes=LEARN.skillsToFix(log);
-  const topics_=Object.keys(stateOf.темы), count_={new:0,work:0,done:0,due:0,stuck:0};
-  for(const id of topics_) count_[stateOf.темы[id].статус]++;
-  const empty=!Object.keys(log.задачи).length&&!log.диагн;
+  const topics_=Object.keys(stateOf.topics_), count_={new:0,work:0,done:0,due:0,stuck:0};
+  for(const id of topics_) count_[stateOf.topics_[id].status]++;
+  const empty=!Object.keys(log.problems_).length&&!log.diagnostic;
   const segments=['done','due','work','stuck','new'].map(s=>`<i class="s-${s}" style="flex:${count_[s]||0.0001}" title="${STATUS[s]}: ${count_[s]}"></i>`).join('');
   body.innerHTML=`<div class="pt-sum">
       <div class="pt-sum-t"><b>${count_.done+count_.due}</b> из ${topics_.length} тем освоено
@@ -286,8 +286,8 @@ function drawToday(body){
     for(const id of stateOf.review.slice(0,3)){
       const t=topicById(id), x=problemForReview(t); if(!x) continue;
       const k=problemCard({t,pr:x.pr,seedOf:dayNumber()*31+hashOf(id),markOf:'повторение',
-        isDone:(ok,fan)=>{ markAttempt(t,x.pr,ok,fan,'повтор');
-          const s=journalOf().темы[id];
+        isDone:(ok,fan)=>{ markAttempt(t,x.pr,ok,fan,'repeat');
+          const s=journalOf().topics_[id];
           k.insertAdjacentHTML('beforeend',`<div class="pc-next">${ok?`Тема отложена: следующее повторение ${when_(s.traceOf)}.`:'Вернёмся к ней завтра. Посмотрите разбор ниже или откройте тему.'}
             <button class="btn ghost" data-open="${id}">Открыть тему</button></div>`);
           k.querySelector('[data-open]').onclick=()=>{ closePathPanel(); openTopic(id); };
@@ -303,33 +303,33 @@ function drawToday(body){
       const n=LEARN.SKILLS[r.skillOf];
       const b=document.createElement('button'); b.className='pt-chip warn';
       b.innerHTML=`${esc(n.name_)} <small>${plural(r.errorCount,'промах','промаха','промахов')}</small>`;
-      b.onclick=()=>{ путь.skillOf=r.skillOf; pathTab('skills'); };
+      b.onclick=()=>{ path_.skillOf=r.skillOf; pathTab('skills'); };
       row.append(b);
     }
     d.append(row);
   }
-  if(stateOf.трудности.length){
+  if(stateOf.difficulties.length){
     const d=blockOf('Где трудно','Здесь несколько промахов подряд. Часто дело не в самой теме, а в той, на которой она стоит.');
-    for(const id of stateOf.трудности.slice(0,3)){
+    for(const id of stateOf.difficulties.slice(0,3)){
       const bl=LEARN.blockers(stateOf,ALL,id).slice(0,3), t=topicById(id);
       d.insertAdjacentHTML('beforeend',`<div class="pt-row"><button class="pt-link s-stuck" data-open="${id}">${esc(t.title)}</button>
         <span class="pt-arrow">${bl.length?'мешает:':'предпосылки в порядке — стоит перечитать разбор и ошибки темы'}</span>
-        ${bl.map(b=>`<button class="pt-link s-${b.статус}" data-open="${b.id}">${esc(topicById(b.id).title)} <small>${percent(b.mastery)}</small></button>`).join('')}</div>`);
+        ${bl.map(b=>`<button class="pt-link s-${b.status}" data-open="${b.id}">${esc(topicById(b.id).title)} <small>${percent(b.mastery)}</small></button>`).join('')}</div>`);
     }
   }
   if(stateOf.front.length){
     const d=blockOf('Дальше по курсу','Всё, на чём эти темы держатся, у вас уже освоено.');
     const row=document.createElement('div'); row.className='pt-start';
     for(const id of stateOf.front.slice(0,3)){
-      const t=topicById(id), x=stateOf.темы[id];
+      const t=topicById(id), x=stateOf.topics_[id];
       const b=document.createElement('button'); b.className='pt-card';
-      b.innerHTML=`<b>${esc(t.title)}</b><span>${esc(t.section)} · ${x.статус==='new'?'не начата':`освоение ${percent(x.mastery)}`} · ${plural(t.problems.length,'задача','задачи','задач')}</span>`;
+      b.innerHTML=`<b>${esc(t.title)}</b><span>${esc(t.section)} · ${x.status==='new'?'не начата':`освоение ${percent(x.mastery)}`} · ${plural(t.problems.length,'задача','задачи','задач')}</span>`;
       b.onclick=()=>{ closePathPanel(); openTopic(id); };
       row.append(b);
     }
     d.append(row);
   }
-  if(!empty&&!stateOf.review.length&&!fixes.length&&!stateOf.трудности.length)
+  if(!empty&&!stateOf.review.length&&!fixes.length&&!stateOf.difficulties.length)
     blockOf('На сегодня всё','Повторять пока нечего, промахов, которые стоило бы чинить, нет. Можно идти дальше по курсу или заглянуть в «От вопроса».');
   body.querySelectorAll('[data-open]').forEach(b=>{ if(!b.onclick) b.onclick=()=>{ closePathPanel(); openTopic(b.dataset.open); }; });
 }
@@ -360,15 +360,15 @@ function drawMap(body){
   for(const layer_ of layers) for(const t of layer_) for(const nid of t.needs||[]){
     const a=pos[nid], b=pos[t.id]; if(!a||!b) continue;
     const x1=a.x+w/2, y1=a.y+h, x2=b.x+w/2, y2=b.y, my=(y1+y2)/2;
-    const x=stateOf.темы[nid], isLive=x&&(x.статус==='done'||x.статус==='due');
+    const x=stateOf.topics_[nid], isLive=x&&(x.status==='done'||x.status==='due');
     edges+=`<path class="pm-e${isLive?' on':''}" data-from="${nid}" data-to="${t.id}" d="M${x1} ${y1}C${x1} ${my},${x2} ${my},${x2} ${y2}"/>`;
   }
   let nodesOf='';
   for(const layer_ of layers) for(const t of layer_){
-    const p=pos[t.id], x=stateOf.темы[t.id]||{статус:'new',mastery:0};
+    const p=pos[t.id], x=stateOf.topics_[t.id]||{status:'new',mastery:0};
     const front=stateOf.front.includes(t.id);
     const sect=typeof topicSection==='function'?topicSection(t):null;
-    nodesOf+=`<g class="pm-n s-${x.статус}${front?' front':''}${путь.тема===t.id?' sel':''}${sect?' sx':''}" style="${sect?sectionCss(sect):''}" data-id="${t.id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(t.title)}: ${STATUS[x.статус]}">
+    nodesOf+=`<g class="pm-n s-${x.status}${front?' front':''}${path_.topic_===t.id?' sel':''}${sect?' sx':''}" style="${sect?sectionCss(sect):''}" data-id="${t.id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(t.title)}: ${STATUS[x.status]}">
       <title>${esc(t.title)}</title><rect width="${w}" height="${h}" rx="4"/>${sect?`<rect class="pm-sec" x="0" y="9" width="3" height="${h-18}" rx="1.5"/>`:''}
       <rect class="pm-fill" y="${h-4}" width="${Math.max(0,w*x.mastery)}" height="4" rx="2"/>
       <text x="9" y="19" class="pm-t">${esc(clipTo(t.title,w))}</text>
@@ -381,7 +381,7 @@ function drawMap(body){
     <div class="pm-card" id="pm-card"></div>`;
   const svg=body.querySelector('svg');
   const selectIt=id=>{
-    путь.тема=id;
+    path_.topic_=id;
     svg.querySelectorAll('.pm-n').forEach(g=>g.classList.toggle('sel',g.dataset.id===id));
     svg.querySelectorAll('.pm-e').forEach(e=>e.classList.toggle('hl',e.dataset.to===id||e.dataset.from===id));
     topicMapCard(body.querySelector('#pm-card'),id,stateOf);
@@ -390,17 +390,17 @@ function drawMap(body){
     g.onclick=()=>selectIt(g.dataset.id);
     g.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); selectIt(g.dataset.id); } };
   });
-  if(путь.тема&&pos[путь.тема]) selectIt(путь.тема);
+  if(path_.topic_&&pos[path_.topic_]) selectIt(path_.topic_);
 }
 function clipTo(s,w){ const max=Math.max(8,Math.floor((w-16)/7.6)); return s.length>max?s.slice(0,max-1)+'…':s; }
 function topicMapCard(box,id,stateOf){
-  const t=topicById(id), x=stateOf.темы[id]; if(!t||!x){ box.innerHTML=''; return; }
+  const t=topicById(id), x=stateOf.topics_[id]; if(!t||!x){ box.innerHTML=''; return; }
   const bl=LEARN.blockers(stateOf,ALL,id);
   const next=ALL.filter(u=>(u.needs||[]).includes(id));
-  box.innerHTML=`<div class="pm-c-h"><b>${esc(t.title)}</b><span class="pm-st s-${x.статус}">${STATUS[x.статус]}</span></div>
+  box.innerHTML=`<div class="pm-c-h"><b>${esc(t.title)}</b><span class="pm-st s-${x.status}">${STATUS[x.status]}</span></div>
     <div class="pm-c-bar"><i style="width:${Math.round(x.mastery*100)}%"></i></div>
-    <div class="pm-c-l">Освоение ${percent(x.mastery)} · решено ${x.solvedCount} из ${x.всего} · попыток ${x.attempts}${x.dueDate&&x.stage__>=0?` · повторить ${when_(x.dueDate)}`:''}</div>
-    ${bl.length?`<div class="pm-c-l">Не освоено из того, на чём она стоит: ${bl.slice(0,4).map(b=>`<button class="pt-link s-${b.статус}" data-open="${b.id}">${esc(topicById(b.id).title)}</button>`).join(' ')}</div>`
+    <div class="pm-c-l">Освоение ${percent(x.mastery)} · решено ${x.solvedCount} из ${x.total} · попыток ${x.attempts}${x.dueDate&&x.stage__>=0?` · повторить ${when_(x.dueDate)}`:''}</div>
+    ${bl.length?`<div class="pm-c-l">Не освоено из того, на чём она стоит: ${bl.slice(0,4).map(b=>`<button class="pt-link s-${b.status}" data-open="${b.id}">${esc(topicById(b.id).title)}</button>`).join(' ')}</div>`
       :`<div class="pm-c-l ok">Всё, на чём она стоит, освоено.</div>`}
     ${next.length?`<div class="pm-c-l">Открывает дорогу к: ${next.map(u=>esc(u.title)).join(', ')}</div>`:''}
     <div class="pm-c-act"><button class="btn primary" data-open="${id}">Открыть тему</button>
@@ -415,14 +415,14 @@ let diagOf=null;
 function startDiagnostic(){
   const seedOf=Date.now()%100000;
   const preset=LEARN.chooseDiagnostic(ALL,SIMS,seeded(seedOf));
-  diagOf={seedOf,набор:preset.map((x,k)=>Object.assign({},x,{seedOf:seedOf*13+k})),k:0,results:{},begin:Date.now()};
+  diagOf={seedOf,preset:preset.map((x,k)=>Object.assign({},x,{seedOf:seedOf*13+k})),k:0,results:{},begin:Date.now()};
   LS.set('diagRun',diagOf);
 }
 function drawDiagnostic(body){
   if(!diagOf) diagOf=LS.get('diagRun',null);
   const log=journalOf();
-  if(!diagOf||diagOf.k>=diagOf.набор.length){
-    const wasBefore=log.диагн;
+  if(!diagOf||diagOf.k>=diagOf.preset.length){
+    const wasBefore=log.diagnostic;
     body.innerHTML=`<div class="dg-intro">
       <h3>Диагностика по всему курсу</h3>
       <p>Двенадцать задач — по одной из ключевых тем, от кинематики до квантов. Числа случайные, условие — как в обычной задаче курса.
@@ -434,22 +434,22 @@ function drawDiagnostic(body){
     body.querySelector('#dg-go').onclick=()=>{ startDiagnostic(); pathTab('diag'); };
     return;
   }
-  const x=diagOf.набор[diagOf.k], t=topicById(x.тема), pr=t.problems[x.i];
-  body.innerHTML=`<div class="dg-prog"><span>Задача ${diagOf.k+1} из ${diagOf.набор.length}</span>
-      <div class="dg-bar">${diagOf.набор.map((y,k)=>`<i class="${k<diagOf.k?(diagOf.results[y.тема]==='ok'?'ok':'no'):k===diagOf.k?'cur':''}"></i>`).join('')}</div>
+  const x=diagOf.preset[diagOf.k], t=topicById(x.topic_), pr=t.problems[x.i];
+  body.innerHTML=`<div class="dg-prog"><span>Задача ${diagOf.k+1} из ${diagOf.preset.length}</span>
+      <div class="dg-bar">${diagOf.preset.map((y,k)=>`<i class="${k<diagOf.k?(diagOf.results[y.topic_]==='ok'?'ok':'no'):k===diagOf.k?'cur':''}"></i>`).join('')}</div>
       <button class="btn ghost" id="dg-stop">Прервать</button></div>`;
   const k2=problemCard({t,pr,seedOf:x.seedOf,markOf:'диагностика',
     isDone:(ok,fan,skip)=>{
-      diagOf.results[x.тема]=ok?'ok':skip?'skip':'fail';
-      LEARN.recordAttempt(journalOf(),{тема:t.id,задача:problemId(t,pr),уровень:pr.level,ok,
-        viewKind:fan[0]?fan[0].viewKind:'',skillOf:fan[0]?fan[0].skillOf:'',whence:'диагн'});
+      diagOf.results[x.topic_]=ok?'ok':skip?'skip':'fail';
+      LEARN.recordAttempt(journalOf(),{topic_:t.id,problem:problemId(t,pr),level:pr.level,ok,
+        viewKind:fan[0]?fan[0].viewKind:'',skillOf:fan[0]?fan[0].skillOf:'',whence:'diagnostic'});
       saveJournal();
       LS.set('diagRun',diagOf);
       const next=document.createElement('button'); next.className='btn primary pc-nextbtn';
-      const lastOf=diagOf.k===diagOf.набор.length-1;
+      const lastOf=diagOf.k===diagOf.preset.length-1;
       next.textContent=lastOf?'Посмотреть итог':'Следующая задача';
       next.onclick=()=>{ diagOf.k++;
-        if(diagOf.k>=diagOf.набор.length){ journalOf().диагн={t:Date.now(),results:diagOf.results}; saveJournal(); LS.set('diagRun',null); diagOf=null; updatePathBadge(); }
+        if(diagOf.k>=diagOf.preset.length){ journalOf().diagnostic={t:Date.now(),results:diagOf.results}; saveJournal(); LS.set('diagRun',null); diagOf=null; updatePathBadge(); }
         else LS.set('diagRun',diagOf);
         pathTab('diag'); };
       k2.append(next); next.focus();
@@ -473,7 +473,7 @@ function diagnosticResult(d){
        <button class="btn" data-go="map">Посмотреть на карте</button></div></div>`
       :`<div class="dg-advice ok"><b>Все двенадцать — верно.</b> Основания курса держатся. Дальше — по карте или «От вопроса».</div>`}`;
   box.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{ closePathPanel(); openTopic(b.dataset.open); });
-  const m=box.querySelector('[data-go]'); if(m) m.onclick=()=>{ путь.тема=advice.begin_; pathTab('map'); };
+  const m=box.querySelector('[data-go]'); if(m) m.onclick=()=>{ path_.topic_=advice.begin_; pathTab('map'); };
   return box;
 }
 
@@ -483,28 +483,28 @@ function drawSkills(body){
   const log=journalOf(), fixes=LEARN.skillsToFix(log), errorCount={};
   for(const r of fixes) errorCount[r.skillOf]=r.errorCount;
   const ids=Object.keys(LEARN.SKILLS);
-  if(!путь.skillOf||!LEARN.SKILLS[путь.skillOf]) путь.skillOf=(fixes[0]&&fixes[0].skillOf)||ids[0];
+  if(!path_.skillOf||!LEARN.SKILLS[path_.skillOf]) path_.skillOf=(fixes[0]&&fixes[0].skillOf)||ids[0];
   body.innerHTML=`<div class="sk">
     <div class="sk-list">${ids.map(id=>{ const n=LEARN.SKILLS[id], r2=log.trainer[id];
-      return `<button class="sk-i${id===путь.skillOf?' on':''}" data-sk="${id}"><span>${esc(n.name_)}</span>
+      return `<button class="sk-i${id===path_.skillOf?' on':''}" data-sk="${id}"><span>${esc(n.name_)}</span>
         ${errorCount[id]?`<small class="warn">${plural(errorCount[id],'промах','промаха','промахов')}</small>`:r2&&r2.repaired?'<small class="ok">починен</small>':''}</button>`; }).join('')}</div>
     <div class="sk-main" id="sk-main"></div></div>`;
-  body.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{ путь.skillOf=b.dataset.sk; trainer.exercise_=null; pathTab('skills'); });
-  skillBlock(body.querySelector('#sk-main'),путь.skillOf);
+  body.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{ path_.skillOf=b.dataset.sk; trainer.exercise_=null; pathTab('skills'); });
+  skillBlock(body.querySelector('#sk-main'),path_.skillOf);
 }
 function skillBlock(box,id){
-  const n=LEARN.SKILLS[id], log=journalOf(), r=log.trainer[id]||{серия:0,всего:0,correct:0,repaired:0};
+  const n=LEARN.SKILLS[id], log=journalOf(), r=log.trainer[id]||{series:0,total:0,correct:0,repaired:0};
   // где этот промах случался: последние задачи с этим навыком
   const where=[];
-  for(const zid in log.задачи){ const z=log.задачи[zid];
-    for(const p of z.п) if(!p[1]&&p[4]===id){ where.push({тема:z.тема,t:p[0],zid}); } }
+  for(const zid in log.problems_){ const z=log.problems_[zid];
+    for(const p of z.p) if(!p[1]&&p[4]===id){ where.push({topic_:z.topic_,t:p[0],zid}); } }
   where.sort((a,b)=>b.t-a.t);
   const technique=typeof TECHNIQUES!=='undefined'&&TECHNIQUES[n.technique];
   box.innerHTML=`<h3>${esc(n.name_)}</h3>
     <p class="sk-why">${n.gist}</p>
     <div class="sk-rule"><b>Правило</b>${n.ruleOf}</div>
     ${technique?`<button class="op-chip sk-op" data-op="${n.technique}">Приём в справочнике: ${esc(technique.name_)}</button>`:''}
-    ${where.length?`<div class="sk-where"><b>Где это было у вас</b>${[...new Set(where.map(x=>x.тема))].slice(0,5).map(id2=>{ const t=topicById(id2);
+    ${where.length?`<div class="sk-where"><b>Где это было у вас</b>${[...new Set(where.map(x=>x.topic_))].slice(0,5).map(id2=>{ const t=topicById(id2);
        return t?`<button class="pt-link" data-open="${id2}">${esc(t.title)}</button>`:''; }).join('')}</div>`:''}
     <div class="sk-train" id="sk-train"></div>`;
   const h=box.querySelector('.sk-op'); if(h) h.onclick=e=>{ e.stopPropagation(); openTechnique(h.dataset.op,null,h); };
@@ -524,36 +524,36 @@ function exercise(tr,id,r){
     trainer.exercise_=n.exercise_(seeded(trainer.seedOf),hasCalc()?CALC:null);
   }
   const u2=trainer.exercise_;
-  const points=`<span class="sk-dots" title="Пять верных подряд — навык починен">${[0,1,2,3,4].map(k=>`<i class="${k<r.серия?'on':''}"></i>`).join('')}</span>`;
-  tr.innerHTML=`<div class="sk-t-h"><b>Тренажёр</b>${points}<span class="sk-stat">${r.всего?`верно ${r.correct} из ${r.всего}`:''}${r.repaired?' · починен '+new Date(r.repaired).toLocaleDateString('ru-RU'):''}</span></div>
-    <div class="sk-q">${esc(u2.вопрос)}</div>
+  const points=`<span class="sk-dots" title="Пять верных подряд — навык починен">${[0,1,2,3,4].map(k=>`<i class="${k<r.series?'on':''}"></i>`).join('')}</span>`;
+  tr.innerHTML=`<div class="sk-t-h"><b>Тренажёр</b>${points}<span class="sk-stat">${r.total?`верно ${r.correct} из ${r.total}`:''}${r.repaired?' · починен '+new Date(r.repaired).toLocaleDateString('ru-RU'):''}</span></div>
+    <div class="sk-q">${esc(u2.question)}</div>
     <div class="pc-ans"><input type="text" autocomplete="off" inputmode="decimal" placeholder="ответ${u2.unitOf?', '+u2.unitOf:''}">
       <button class="btn primary sk-check">Проверить</button><button class="btn sk-next">Другое</button></div>
     <div class="pc-out"></div>`;
   const inp=tr.querySelector('input'), out=tr.querySelector('.pc-out');
   let submitted=false;
   const check=()=>{
-    if(submitted){ trainer.exercise_=null; exercise(tr,id,journalOf().trainer[id]||{серия:0,всего:0,correct:0}); return; }
+    if(submitted){ trainer.exercise_=null; exercise(tr,id,journalOf().trainer[id]||{series:0,total:0,correct:0}); return; }
     let u;
-    if(hasCalc()&&u2.unitOf){ const q=CALC.problemAnswer(inp.value,u2.unitOf); if(q.ошибка||q.dimensionOf){ out.innerHTML=`<div class="pc-v no">${esc(q.hintText||q.ошибка||'введите число')}</div>`; return; } u=q.u; }
+    if(hasCalc()&&u2.unitOf){ const q=CALC.problemAnswer(inp.value,u2.unitOf); if(q.error||q.dimensionOf){ out.innerHTML=`<div class="pc-v no">${esc(q.hintText||q.error||'введите число')}</div>`; return; } u=q.u; }
     else u=parseFloat(String(inp.value).replace(',','.').replace(/\s/g,''));
     if(!isFinite(u)){ out.innerHTML='<div class="pc-v no">введите число</div>'; return; }
-    const ok=Math.abs(u-u2.ответ)<=Math.max(Math.abs(u2.ответ)*0.01,1e-9);
+    const ok=Math.abs(u-u2.answer)<=Math.max(Math.abs(u2.answer)*0.01,1e-9);
     const was=(journalOf().trainer[id]||{}).repaired||0;
     LEARN.recordDrill(journalOf(),id,ok); saveJournal();
     const rr2=journalOf().trainer[id];
     const repaired=rr2.repaired&&rr2.repaired!==was;
     submitted=true;
-    out.innerHTML=`<div class="pc-v ${ok?'ok':'no'}">${ok?'✓ Верно':'✗ Нет'}: ${fmtNice(u2.ответ).replace('.',',')} ${esc(u2.unitOf)}. ${esc(u2.explanation)}</div>`+
+    out.innerHTML=`<div class="pc-v ${ok?'ok':'no'}">${ok?'✓ Верно':'✗ Нет'}: ${fmtNice(u2.answer).replace('.',',')} ${esc(u2.unitOf)}. ${esc(u2.explanation)}</div>`+
       (repaired?`<div class="sk-fixed">Пять подряд — навык починен. Старые промахи с ним больше не зовут в ремонт.</div>`:'');
-    tr.querySelectorAll('.sk-dots i').forEach((d,k)=>d.classList.toggle('on',k<rr2.серия||repaired));
+    tr.querySelectorAll('.sk-dots i').forEach((d,k)=>d.classList.toggle('on',k<rr2.series||repaired));
     tr.querySelector('.sk-check').textContent='Дальше';
     tr.querySelector('.sk-check').focus();
     updatePathBadge();
   };
   tr.querySelector('.sk-check').onclick=check;
   inp.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter'){ e.preventDefault(); check(); } });
-  tr.querySelector('.sk-next').onclick=()=>{ trainer.exercise_=null; exercise(tr,id,journalOf().trainer[id]||{серия:0,всего:0,correct:0}); };
+  tr.querySelector('.sk-next').onclick=()=>{ trainer.exercise_=null; exercise(tr,id,journalOf().trainer[id]||{series:0,total:0,correct:0}); };
   if(!isNarrow()) setTimeout(()=>inp.focus(),30);
 }
 
@@ -564,7 +564,7 @@ function drawQuestions(body){
       и симуляция, в которой ответ можно увидеть своими руками.</p>
     <input type="search" id="aq-q" placeholder="Найти вопрос…" autocomplete="off"></div>
     <div class="aq">${sections.map(r=>`<section class="aq-s" data-r="${esc(r)}"><h4>${esc(r)}</h4>${LEARN.QUESTIONS.filter(v=>v.sectionOf===r).map(v=>
-      `<button class="aq-i" data-t="${v.тема}" data-s="${v.sim}"><span>${esc(v.вопрос)}</span><small>${esc(topicById(v.тема).title)} · ${esc(SIMS[v.sim].title)}</small></button>`).join('')}</section>`).join('')}</div>`;
+      `<button class="aq-i" data-t="${v.topic_}" data-s="${v.sim}"><span>${esc(v.question)}</span><small>${esc(topicById(v.topic_).title)} · ${esc(SIMS[v.sim].title)}</small></button>`).join('')}</section>`).join('')}</div>`;
   body.querySelectorAll('.aq-i').forEach(b=>b.onclick=()=>{
     closePathPanel(); openTopic(b.dataset.t); openSim(b.dataset.s);
     if(isNarrow()) openSimMobile();
@@ -598,18 +598,18 @@ function attachSelfCheck(pane,t){
 function mergeJournal(h){
   if(!hasPath()||!h) return;
   const log=journalOf(), d=LEARN.repair(h);
-  for(const id in d.задачи){
-    const a=log.задачи[id], b=d.задачи[id];
-    if(!a){ log.задачи[id]=b; continue; }
-    const all={}; for(const p of a.п.concat(b.п)) all[p[0]+':'+p[1]]=p;
-    a.п=Object.keys(all).map(k=>all[k]).sort((x,y)=>x[0]-y[0]).slice(-12);
+  for(const id in d.problems_){
+    const a=log.problems_[id], b=d.problems_[id];
+    if(!a){ log.problems_[id]=b; continue; }
+    const all={}; for(const p of a.p.concat(b.p)) all[p[0]+':'+p[1]]=p;
+    a.p=Object.keys(all).map(k=>all[k]).sort((x,y)=>x[0]-y[0]).slice(-12);
     a.isSolved=Math.max(a.isSolved||0,b.isSolved||0);
   }
   for(const k in d.questions) if(!log.questions[k]||log.questions[k][0]<d.questions[k][0]) log.questions[k]=d.questions[k];
   for(const k in d.skillsOf) log.skillsOf[k]=[...new Set((log.skillsOf[k]||[]).concat(d.skillsOf[k]))].sort((a,b)=>a-b).slice(-20);
-  for(const k in d.trainer) if(!log.trainer[k]||log.trainer[k].всего<d.trainer[k].всего) log.trainer[k]=d.trainer[k];
-  for(const k in d.темы) if(!log.темы[k]||log.темы[k].lastOne<d.темы[k].lastOne) log.темы[k]=d.темы[k];
-  if(d.диагн&&(!log.диагн||log.диагн.t<d.диагн.t)) log.диагн=d.диагн;
+  for(const k in d.trainer) if(!log.trainer[k]||log.trainer[k].total<d.trainer[k].total) log.trainer[k]=d.trainer[k];
+  for(const k in d.topics_) if(!log.topics_[k]||log.topics_[k].lastOne<d.topics_[k].lastOne) log.topics_[k]=d.topics_[k];
+  if(d.diagnostic&&(!log.diagnostic||log.diagnostic.t<d.diagnostic.t)) log.diagnostic=d.diagnostic;
   saveJournal(); updatePathBadge();
 }
 
@@ -621,5 +621,5 @@ function attachPath(){
   const d=document.getElementById('d-path'); if(d) d.onclick=()=>{ if(typeof drawer==='function') drawer(false); openPath(); };
   const mi=document.getElementById('mi-path'); if(mi) mi.onclick=()=>{ const pm=document.getElementById('pop-simmenu'); if(pm) pm.classList.add('hidden'); openPath(); };
   updatePathBadge();
-  addEventListener('resize',()=>{ if(pathOpen()&&путь.вкладка==='map') pathTab('map'); });
+  addEventListener('resize',()=>{ if(pathOpen()&&path_.tab==='map') pathTab('map'); });
 }

@@ -656,7 +656,7 @@ const EX = {
   // рамка целиком внутри: поток максимален и не меняется
   add('lenz', { scene:'loop', B, a, R:2.5, x:0, auto:false }, 2, [
     ['поток Φ', B * a * a, 1e-9, 'вся рамка в поле: Φ = B·a²'],
-    ['ЭДС',     0,         1e-9, 'Φ = const — ЭДС нет'],
+    ['ЭДС',     0,         1e-9, 'Φ = const — ЭДС no'],
   ], 'рамка целиком внутри поля');
 }
 {
@@ -790,7 +790,7 @@ const EX = {
   const Tend = 700;
   add('thermo', { proc:'isochor', n, T0, V0, Vend:V0, Tend, gamma:gam, tStop:0 }, FR, [
     ['температура T',  Tend,                                    1e-9, 'нагрев до T_кон'],
-    ['работа газа W',  0,                                       1e-9, 'V = const — работы нет'],
+    ['работа газа W',  0,                                       1e-9, 'V = const — работы no'],
     ['ΔU',             n * Cv * (Tend - T0),                    1e-4, 'ΔU = νCvΔT'],
     ['теплота Q',      n * Cv * (Tend - T0),                    1e-4, 'Q = ΔU'],
     ['P/T постоянно',  n * R / (V0 / 1000),                     1e-4, 'P/T = νR/V (закон Шарля)'],
@@ -1796,7 +1796,7 @@ const EX = {
 {
   /* Разгон постоянной силой (7.0.0): v/c = u/√(1+u²), u = eEt/mc; работа поля
      равна (γ−1)mc². */
-  const fn = `{ const S=SIMS.relforce, u=1.602176634e-19*p.E*1e6*st.t*1e-9/(S.ч(p).m*299792458);
+  const fn = `{ const S=SIMS.relforce, u=1.602176634e-19*p.E*1e6*st.t*1e-9/(S.hOf(p).m*299792458);
     out.push(['v/c из формулы', u/Math.sqrt(1+u*u)/S.β(p,st.t)]);
     const g=ro.find(r=>String(r[0]).startsWith('кинетическая'))[1], w=ro.find(r=>String(r[0]).startsWith('работа поля'))[1];
     out.push(['K / работа', g/w]); }`;
@@ -1814,9 +1814,9 @@ const EX = {
     ['ожидаемая доля', 100 * (d / 2 / 220) ** 2, 1e-9, '(b(90°)/b_max)²'],
     ['угол: опыт / формула', 1, 2e-3, 'tg(θ/2) = d/2b'],
   ], 'Резерфорд: сближение и угол рассеяния', `{ const R=SIMS.rutherford, q=Object.assign({},p,{rate:0}), b=31;
-    const s={t:0,event:null,ч:[R.старт(b,520,R.d(p),900)],binsOf:new Array(18).fill(0),всего:0,backward:0,traceOf:0,г:()=>0.5};
-    for(let i=0;i<2000&&s.ч[0].isLive;i++) R.step(s,1/120,q);
-    const z=s.ч[0]; out.push(['угол: опыт / формула', z.θ/(2*Math.atan(R.d(p)/(2*b)))]); }`);
+    const s={t:0,event:null,hOf:[R.startAt(b,520,R.d(p),900)],binsOf:new Array(18).fill(0),total:0,backward:0,traceOf:0,g:()=>0.5};
+    for(let i=0;i<2000&&s.hOf[0].isLive;i++) R.step(s,1/120,q);
+    const z=s.hOf[0]; out.push(['угол: опыт / формула', z.θ/(2*Math.atan(R.d(p)/(2*b)))]); }`);
 }
 /* ================= 9.2.0: модели под задачи Иродова =================
    Каждая проверка — классический ответ задачника, полученный прогоном модели

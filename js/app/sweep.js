@@ -17,8 +17,8 @@ function simReadings(def,params){
   try{
     const st=def.init(params);
     return (def.readouts(st,params)||[])
-      .map((r,i)=>({i,label:r[0],unit:r[2]||'',число:typeof r[1]==='number'&&isFinite(r[1])}))
-      .filter(r=>r.число);
+      .map((r,i)=>({i,label:r[0],unit:r[2]||'',num:typeof r[1]==='number'&&isFinite(r[1])}))
+      .filter(r=>r.num);
   }catch(_){ return []; }
 }
 function numericParams(def){
@@ -82,7 +82,7 @@ function graphToImage(o){
       pieces.push('</g>');
     });
     pieces.push('</svg>');
-    return {текст:pieces.join('\n'),mime:'image/svg+xml',ext:'svg'};
+    return {text_:pieces.join('\n'),mime:'image/svg+xml',ext:'svg'};
   }
   /* ПРЕДЕЛ ХОЛСТА. Браузер не отдаёт ошибку, если холст слишком велик, — он
      молча рисует пустоту. На телефоне предел заметно ниже, чем на компьютере
@@ -173,14 +173,14 @@ async function saveToFile(name_,blob){
   if('download' in a){
     a.href=url; a.download=name_; a.rel='noopener'; a.click();
     setTimeout(()=>URL.revokeObjectURL(url),8000);
-    return 'ссылка';
+    return 'link_';
   }
   /* Последний рубеж: открыть картинку, человек сохранит её сам. */
   const w=window.open(url,'_blank');
   setTimeout(()=>URL.revokeObjectURL(url),20000);
-  if(!w){ toast('Браузер не дал сохранить файл — разрешите всплывающие окна'); return 'нет'; }
+  if(!w){ toast('Браузер не дал сохранить файл — разрешите всплывающие окна'); return 'no'; }
   toast('Файл открыт в новой вкладке — сохраните его оттуда');
-  return 'вкладка';
+  return 'tab';
 }
 /* Старое имя оставлено: им пользуются снимок кадра, запись и выгрузка данных. */
 function downloadFile(name_,blob){ saveToFile(name_,blob); }
@@ -338,7 +338,7 @@ function runPlotCompile(){
       const from=graphToImage({a,row,whichOnes,W,Hsingle,format_,lightTheme,graphList});
       const name_=`${fileName}.${from.ext}`;
       let blob;
-      if(from.текст) blob=new Blob([from.текст],{type:from.mime});
+      if(from.text_) blob=new Blob([from.text_],{type:from.mime});
       else {
         if(!canvasNotEmpty(from.canvas_))
           throw new Error('картинка такого размера не поместилась в память — уменьшите размер или число графиков');
@@ -350,10 +350,10 @@ function runPlotCompile(){
       const how=await saveToFile(name_,blob);
       if(how==='отменено') return;
       const shrunk = from.scaleOf && from.scaleOf<2 ? ` · ужато до ${Math.round(from.scaleOf*100/2)} %` : '';
-      if(how!=='мост'&&how!=='вкладка'&&how!=='нет')
+      if(how!=='мост'&&how!=='tab'&&how!=='no')
         toast(row.sweepOf
           ? `Развёртка сохранена · ${row.ts.length} прогонов`+shrunk
-          : `График сохранён · шаг ${row.dt.toFixed(5)} с`+(row.stop?' · '+row.stop.текст:'')+shrunk);
+          : `График сохранён · шаг ${row.dt.toFixed(5)} с`+(row.stop?' · '+row.stop.text_:'')+shrunk);
     })
     .catch(e=>{ $('#pl-note').textContent='Не вышло: '+(e&&e.message||e); })
     .then(()=>{ btnOf.disabled=false; });          // .finally — только с Chrome 63

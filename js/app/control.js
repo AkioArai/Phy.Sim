@@ -244,7 +244,7 @@ function pushUndo(a){
   if(a.undo[a.undo.length-1]!==s){ a.undo.push(s); if(a.undo.length>60) a.undo.shift(); a.redo=[]; }
 }
 function restart(a){
-  a.state=a.def.init(a.params); a.hist=[]; a.tick=0; acc=0; анализ=null;
+  a.state=a.def.init(a.params); a.hist=[]; a.tick=0; acc=0; analysis=null;
   a.tape=[]; S.scrub=null; updateTimeline();
   /* След тоже начинаем заново: тело скачком возвращается в начало, и без
      сброса от последней точки к новой протягивалась прямая через весь

@@ -90,7 +90,7 @@ function buildRow(def, params, t0, t1, pointCount, fraction){
       take_(st.t);
       while(nextOne<=st.t+1e-12) nextOne+=gridStep;
     }
-    if(st.__stop){ stop={t:st.t,текст:String(st.__stop)}; take_(st.t); break; }
+    if(st.__stop){ stop={t:st.t,text_:String(st.__stop)}; take_(st.t); break; }
   }
   return {ts,ys,stop,dt:step_};
 }
@@ -129,7 +129,7 @@ function buildRowGradually(def, params, t0, t1, pointCount, fraction, progress){
             take_(st.t);
             while(nextOne<=st.t+1e-12) nextOne+=gridStep;
           }
-          if(st.__stop){ stop={t:st.t,текст:String(st.__stop)}; take_(st.t); break; }
+          if(st.__stop){ stop={t:st.t,text_:String(st.__stop)}; take_(st.t); break; }
           if(performance.now()>edge) break;
         }
       }catch(e){ problem(e); return; }
@@ -201,14 +201,14 @@ function drawGraph(dr, o){
   // ось X — время либо параметр развёртки; подпись приходит с рядом
   const xlab=row.xlab||'t, с';
   const C = lightTheme
-    ? {фон:'#ffffff',сетка:'#e7e3d8',ось:'#8a867b',текст:'#1c1b18',quiet:'#6f6b61',lineSeg:'#2346c8',secondOne:'#1f7a6d',thirdOne:'#8a3a9e',event_:'#b4561b'}
-    : {фон:'#141413',сетка:'#2a2a27',ось:'#8f8b80',текст:'#ebe8e0',quiet:'#8f8b80',lineSeg:'#8ea4ff',secondOne:'#59c4b3',thirdOne:'#d59ae6',event_:'#ee9a5a'};
+    ? {bg:'#ffffff',grid:'#e7e3d8',axis:'#8a867b',text_:'#1c1b18',quiet:'#6f6b61',lineSeg:'#2346c8',secondOne:'#1f7a6d',thirdOne:'#8a3a9e',event_:'#b4561b'}
+    : {bg:'#141413',grid:'#2a2a27',axis:'#8f8b80',text_:'#ebe8e0',quiet:'#8f8b80',lineSeg:'#8ea4ff',secondOne:'#59c4b3',thirdOne:'#d59ae6',event_:'#ee9a5a'};
   /* Поля: слева место числам оси Y, снизу — оси времени, сверху — заголовку
      с легендой, справа — последней подписи на оси времени. */
   const M={l:82,r:34,t:56,b:60};
   const px=M.l, py=M.t, pw=W-M.l-M.r, ph=H-M.t-M.b;
 
-  dr.rect(0,0,W,H,C.фон);
+  dr.rect(0,0,W,H,C.bg);
 
   const ts=row.ts;
   const t0=ts[0], t1=ts[ts.length-1];
@@ -226,16 +226,16 @@ function drawGraph(dr, o){
   // сетка и деления
   const stepY=axisTick(hi-lo,5), stepX=axisTick(tSpan,6);
   for(let v=Math.ceil(lo/stepY)*stepY; v<=hi+1e-9; v+=stepY){
-    dr.line(px,Y(v),px+pw,Y(v),C.сетка,1);
+    dr.line(px,Y(v),px+pw,Y(v),C.grid,1);
     dr.text(fmt(v),px-10,Y(v)+4,C.quiet,12,'end',true);
   }
   for(let v=Math.ceil(t0/stepX)*stepX; v<=t1+1e-9; v+=stepX){
-    dr.line(X(v),py,X(v),py+ph,C.сетка,1);
+    dr.line(X(v),py,X(v),py+ph,C.grid,1);
     dr.text(fmt(v),X(v),py+ph+22,C.quiet,12,'center',true);
   }
-  if(lo<0&&hi>0) dr.line(px,Y(0),px+pw,Y(0),C.ось,1.4);
-  dr.line(px,py,px,py+ph,C.ось,1.4);
-  dr.line(px,py+ph,px+pw,py+ph,C.ось,1.4);
+  if(lo<0&&hi>0) dr.line(px,Y(0),px+pw,Y(0),C.axis,1.4);
+  dr.line(px,py,px,py+ph,C.axis,1.4);
+  dr.line(px,py+ph,px+pw,py+ph,C.axis,1.4);
 
   // кривые
   const names=graphOf.series||['тело 1','тело 2','тело 3'];
@@ -250,11 +250,11 @@ function drawGraph(dr, o){
   // отметка события (падение, удар): дальше кривой просто нет
   if(row.stop && row.stop.t<=t1+1e-9){
     dr.line(X(row.stop.t),py,X(row.stop.t),py+ph,C.event_,1.4,[5,4]);
-    dr.text(row.stop.текст,X(row.stop.t)-8,py+14,C.event_,11.5,'end');
+    dr.text(row.stop.text_,X(row.stop.t)-8,py+14,C.event_,11.5,'end');
   }
 
   // заголовок, легенда и подпись под осью
-  dr.text(`${graphOf.label}, ${graphOf.unit}`,px,py-26,C.текст,17);
+  dr.text(`${graphOf.label}, ${graphOf.unit}`,px,py-26,C.text_,17);
   let lx=px;
   for(let s=0;s<row.ys[gi].length&&s<3;s++){
     const series2=row.ys[gi][s];

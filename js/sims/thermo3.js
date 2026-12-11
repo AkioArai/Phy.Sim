@@ -36,7 +36,7 @@ otto:{
   ],
   /* четыре вершины цикла: 1 — впуск (низ), 2 — после сжатия, 3 — после
      сгорания, 4 — перед выпуском */
-  точки(p){
+  pointsOf(p){
     const g=p.gam, V1=p.V1/1000, p1=p.p1*1000, V2=V1/p.eps, ν=p1*V1/(8.314462618*p.T1), Cv=8.314462618/(g-1);
     const p2=p1*Math.pow(p.eps,g), T2=p.T1*Math.pow(p.eps,g-1);
     let p3,V3,T3;
@@ -47,14 +47,14 @@ otto:{
   },
   /* путь по циклу: параметр u ∈ [0, 4) */
   on_(p,u){
-    const {g,P}=this.точки(p), k=Math.floor(u)%4, f=u-Math.floor(u), [a,b]=[P[k],P[(k+1)%4]];
+    const {g,P}=this.pointsOf(p), k=Math.floor(u)%4, f=u-Math.floor(u), [a,b]=[P[k],P[(k+1)%4]];
     if(k===0||k===2){ const V=a[0]*Math.pow(b[0]/a[0],f), pp=a[1]*Math.pow(a[0]/V,g); return [V,pp]; }   // адиабаты
     if(k===1&&p.cyc==='diesel'){ const V=a[0]+(b[0]-a[0])*f; return [V,a[1]]; }                  // изобара
     return [a[0],a[1]+(b[1]-a[1])*f];                                                         // изохоры
   },
   /* работа и теплоты — численно по участкам */
   balanceSheet(p){
-    const {g,ν,Cv,P}=this.точки(p), R=8.314462618, n=4000;
+    const {g,ν,Cv,P}=this.pointsOf(p), R=8.314462618, n=4000;
     let A=0;
     for(let k=0;k<4;k++) for(let i=0;i<n;i++){ const [Va,pa]=this.on_(p,k+i/n), [Vb,pb]=this.on_(p,k+(i+1)/n); A+=(pa+pb)/2*(Vb-Va); }
     const Q1=p.cyc==='otto'?ν*Cv*(P[2][2]-P[1][2]):ν*(Cv+R)*(P[2][2]-P[1][2]);
@@ -66,7 +66,7 @@ otto:{
   init(p){ return {t:0,u:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt; s.u=(s.u+dt*0.8)%4; },
   readouts(s,p){
-    const {P}=this.точки(p), b=this.balanceSheet(p);
+    const {P}=this.pointsOf(p), b=this.balanceSheet(p);
     const out=[['t',s.t,'с'],['работа за цикл A',b.A,'Дж'],['получено тепла Q₁',b.Q1,'Дж'],['отдано тепла Q₂',b.Q2,'Дж'],
       ['КПД = A/Q₁',100*b.η,'%'],['наибольшая температура',P[2][2],'К'],['давление в конце сжатия',P[1][1]/1e5,'атм']];
     return out;
@@ -89,7 +89,7 @@ otto:{
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'),
           ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
-    const {P}=this.точки(p), Vm=P[0][0]*1.08, pm=Math.max(P[2][1],P[1][1])*1.1;
+    const {P}=this.pointsOf(p), Vm=P[0][0]*1.08, pm=Math.max(P[2][1],P[1][1])*1.1;
     const gx=0.4, gy=0.4, gw=5.4, gh=4;
     const X=V=>gx+V/Vm*gw, Y=pp=>gy+pp/pm*gh;
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(gx,gy+gh+0.2); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw+0.2,gy); ctx.stroke();
@@ -108,7 +108,7 @@ otto:{
     // цилиндр и поршень
     const cx0=6.6, cx1=8.4, bottomPart=0.4, H=4.2, hV=0.4+3.4*V/Vm;
     ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(cx0,bottomPart+H); ctx.lineTo(cx0,bottomPart); ctx.lineTo(cx1,bottomPart); ctx.lineTo(cx1,bottomPart+H); ctx.stroke();
-    const T=pp*V/(this.точки(p).ν*8.314462618), hot=clamp((T-p.T1)/(P[2][2]-p.T1),0,1);
+    const T=pp*V/(this.pointsOf(p).ν*8.314462618), hot=clamp((T-p.T1)/(P[2][2]-p.T1),0,1);
     ctx.fillStyle=`rgba(${Math.round(80+175*hot)},${Math.round(120-40*hot)},${Math.round(220-180*hot)},0.35)`; ctx.fillRect(cx0,bottomPart,cx1-cx0,hV);
     if(k===1){ ctx.fillStyle=dang; ctx.globalAlpha=.5; ctx.beginPath(); ctx.arc((cx0+cx1)/2,bottomPart+hV*0.5,0.25+0.15*Math.sin(s.t*30),0,7); ctx.fill(); ctx.globalAlpha=1; }
     ctx.fillStyle=ink3; ctx.fillRect(cx0+0.05,bottomPart+hV,cx1-cx0-0.1,0.3);

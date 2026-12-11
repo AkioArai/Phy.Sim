@@ -13,14 +13,14 @@
 /* Два оттенка на раздел: для светлой основы и для тёмной — один и тот же
    синий на белом и на почти чёрном читается по-разному. */
 const SECTION_STYLE={
-  intro:  {с:'#5d5294',tt_:'#9184d9',iconOf:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'},
-  mech:   {с:'#2563eb',tt_:'#60a5fa',iconOf:'<path d="M3 20c2.5-9 8-13.5 16-10"/><circle cx="19.5" cy="10" r="1.8"/><path d="M3 20h18"/>'},
-  thermo: {с:'#ea580c',tt_:'#fb923c',iconOf:'<path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>'},
-  electro:{с:'#b45309',tt_:'#fbbf24',iconOf:'<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>'},
-  em:     {с:'#7c3aed',tt_:'#a78bfa',iconOf:'<path d="M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3z"/><path d="M6 7h4M14 7h4"/>'},
-  optics: {с:'#0e7490',tt_:'#22d3ee',iconOf:'<path d="M12 3c2.2 3 2.2 15 0 18-2.2-3-2.2-15 0-18z"/><path d="M2 8l10 4 10-4M2 16l10-4 10 4"/>'},
-  rel:    {с:'#4d7c0f',tt_:'#a3e635',iconOf:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M3 12h3M18 12h3"/>'},
-  quantum:{с:'#be185d',tt_:'#f472b6',iconOf:'<circle cx="12" cy="12" r="1.7" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>'}
+  intro:  {s:'#5d5294',term:'#9184d9',iconOf:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'},
+  mech:   {s:'#2563eb',term:'#60a5fa',iconOf:'<path d="M3 20c2.5-9 8-13.5 16-10"/><circle cx="19.5" cy="10" r="1.8"/><path d="M3 20h18"/>'},
+  thermo: {s:'#ea580c',term:'#fb923c',iconOf:'<path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>'},
+  electro:{s:'#b45309',term:'#fbbf24',iconOf:'<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>'},
+  em:     {s:'#7c3aed',term:'#a78bfa',iconOf:'<path d="M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3z"/><path d="M6 7h4M14 7h4"/>'},
+  optics: {s:'#0e7490',term:'#22d3ee',iconOf:'<path d="M12 3c2.2 3 2.2 15 0 18-2.2-3-2.2-15 0-18z"/><path d="M2 8l10 4 10-4M2 16l10-4 10 4"/>'},
+  rel:    {s:'#4d7c0f',term:'#a3e635',iconOf:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M3 12h3M18 12h3"/>'},
+  quantum:{s:'#be185d',term:'#f472b6',iconOf:'<circle cx="12" cy="12" r="1.7" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>'}
 };
 function topicSection(t){
   if(!t) return null;
@@ -29,7 +29,7 @@ function topicSection(t){
 }
 function sectionStyle(sec){ return SECTION_STYLE[sec&&sec.id]||SECTION_STYLE.intro; }
 /* стиль для элемента с цветом раздела: оба оттенка, CSS выберет по теме */
-function sectionCss(sec){ const v=sectionStyle(sec); return `--sec-l:${v.с};--sec-d:${v.tt_}`; }
+function sectionCss(sec){ const v=sectionStyle(sec); return `--sec-l:${v.s};--sec-d:${v.term}`; }
 function sectionIcon(sec,clOf){ return sec&&LOGOS[sec.id]?sectionLogo(sec.id,clOf||'sec-ic'):sectionDot(clOf); }
 
 /* ---------------- шапка темы ----------------
@@ -38,7 +38,7 @@ function sectionIcon(sec,clOf){ return sec&&LOGOS[sec.id]?sectionLogo(sec.id,clO
    маленькая, до того как начнёшь листать. */
 function wordsInTopic(t){
   const text_=[t.why,t.theory,(t.key||[]).join(' '),(t.explore||[]).map(e=>e.do+' '+e.see).join(' '),
-    ((typeof FACTS!=='undefined'&&FACTS[t.id])||[]).map(x=>x.tt_+' '+x.oo_).join(' ')].join(' ');
+    ((typeof FACTS!=='undefined'&&FACTS[t.id])||[]).map(x=>x.term+' '+x.definition).join(' ')].join(' ');
   return text_.replace(/<[^>]+>/g,' ').replace(/\$[^$]*\$/g,' x ').split(/\s+/).filter(Boolean).length;
 }
 /* шапка — только название и одна тихая строка под ним: раздел,
@@ -228,9 +228,9 @@ function homeFan(cv){
   cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(), x=e.clientX-r.left-W/2, y=e.clientY-r.top-H*0.5;
     const θ=Math.atan2(x,y); launch(θ,θ+0.0001); },{passive:true});
   const draw_=()=>{
-    if(!colors||th0_!==darkTheme()){ th0_=darkTheme(); colors={фон:color_('--hero-bg',[243,241,234]),aa_:color_('--accent',[35,70,200]),bb_:color_('--danger',[194,59,34]),ч:color_('--ink',[28,27,24])}; }
+    if(!colors||th0_!==darkTheme()){ th0_=darkTheme(); colors={bg:color_('--hero-bg',[243,241,234]),aa_:color_('--accent',[35,70,200]),bb_:color_('--danger',[194,59,34]),hOf:color_('--ink',[28,27,24])}; }
     const dpr=cv.width/W; ctx.setTransform(dpr,0,0,dpr,0,0);
-    const f=colors.фон; ctx.fillStyle=`rgb(${f[0]},${f[1]},${f[2]})`; ctx.fillRect(0,0,W,H);
+    const f=colors.bg; ctx.fillStyle=`rgb(${f[0]},${f[1]},${f[2]})`; ctx.fillRect(0,0,W,H);
     const ox=W/2, oy=H*0.5, L=Math.min(H*0.235,W*0.2), N=pendulums.length;
     const mixOf=k=>colors.aa_.map((v,i)=>Math.round(v+(colors.bb_[i]-v)*k));
     // насколько веер раскрылся: пока маятники идут вместе, стержни плотные;
@@ -249,7 +249,7 @@ function homeFan(cv){
       ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
       ctx.fillStyle=`rgb(${c[0]},${c[1]},${c[2]})`; ctx.beginPath(); ctx.arc(x2,y2,1.8,0,7); ctx.fill();
       m.traceOf.push([x2,y2]); if(m.traceOf.length>48) m.traceOf.shift(); });
-    const h=colors.ч; ctx.fillStyle=`rgb(${h[0]},${h[1]},${h[2]})`; ctx.beginPath(); ctx.arc(ox,oy,3,0,7); ctx.fill();
+    const h=colors.hOf; ctx.fillStyle=`rgb(${h[0]},${h[1]},${h[2]})`; ctx.beginPath(); ctx.arc(ox,oy,3,0,7); ctx.fill();
   };
   let prevRun=performance.now();
   const cycleOf=now=>{
@@ -283,8 +283,8 @@ function drawHome(h){
   const stateOf=(typeof hasPath==='function'&&hasPath())?pathState():null;
   const last_=LS.get('lastTopic',null), tLast=last_&&last_!=='intro'?ALL.find(t=>t.id===last_):null;
   const sectionTopics=sec=>sec.topics.filter(t=>t.kind!=='recap'&&t.id!=='intro');
-  const status2=id=>stateOf&&stateOf.темы[id]||null;
-  const mastered=id=>{ const x=status2(id); return !!x&&(x.статус==='done'||x.статус==='due'); };
+  const status2=id=>stateOf&&stateOf.topics_[id]||null;
+  const mastered=id=>{ const x=status2(id); return !!x&&(x.status==='done'||x.status==='due'); };
   const first=ALL.find(t=>t.id==='mech.1d')||ALL[1];
   const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const cur=tLast||first, currentSection=topicSection(cur), curStatus=status2(cur.id);
@@ -295,7 +295,7 @@ function drawHome(h){
         <div class="hm10-lbl">${tLast?'Продолжить':'Начать с первой темы'}</div>
         <h2 class="hm10-go-t">${esc(cur.title)}</h2>
         <div class="hm10-go-s">${esc(currentSection?currentSection.title:'')}${cur.ch&&cur.kind!=='recap'?` · § ${esc(cur.ch)}`:''}${problemCount?` · ${plural(problemCount,'задача','задачи','задач')}`:''}</div>
-        ${curStatus&&curStatus.статус!=='new'?`<div class="hm10-prog"><span class="hm10-bar"><i style="width:${pr2}%"></i></span><span>${pr2} %</span></div>`:''}
+        ${curStatus&&curStatus.status!=='new'?`<div class="hm10-prog"><span class="hm10-bar"><i style="width:${pr2}%"></i></span><span>${pr2} %</span></div>`:''}
         <div class="hm10-go-btns">
           <button class="btn primary hm10-open" data-topic="${cur.id}">${tLast?'Продолжить':'Начать'}${ic('<path d="M5 12h14M13 6l6 6-6 6"/>')}</button>
           ${tLast?'':'<button class="btn hm10-intro" data-topic="intro">Как устроено пособие</button>'}
@@ -319,9 +319,9 @@ function drawHome(h){
     </section>`:'';
   let path_='';
   if(stateOf){
-    const log=journalOf(), fixes=LEARN.skillsToFix(log), empty=!Object.keys(log.задачи).length&&!log.диагн;
+    const log=journalOf(), fixes=LEARN.skillsToFix(log), empty=!Object.keys(log.problems_).length&&!log.diagnostic;
     const total=ALL.filter(t=>t.kind!=='recap'&&t.id!=='intro'&&(t.problems||[]).length).length;
-    const masteredCount=Object.values(stateOf.темы).filter(x=>x.статус==='done'||x.статус==='due').length;
+    const masteredCount=Object.values(stateOf.topics_).filter(x=>x.status==='done'||x.status==='due').length;
     path_=empty
       ? `<section class="hm10-card hm10-path"><div class="hm10-lbl">Мой путь</div>
           <div class="hm10-big">Диагностика</div><p>12 задач покажут, с какой темы начать.</p>
@@ -346,7 +346,7 @@ function drawHome(h){
   h.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{
     const sec=SECTIONS.find(s=>s.id===b.dataset.sec);
     const topics_=sectionTopics(sec);
-    const t=(stateOf&&topics_.find(x=>stateOf.темы[x.id]&&stateOf.темы[x.id].статус!=='done'&&stateOf.темы[x.id].статус!=='due'))||topics_[0];
+    const t=(stateOf&&topics_.find(x=>stateOf.topics_[x.id]&&stateOf.topics_[x.id].status!=='done'&&stateOf.topics_[x.id].status!=='due'))||topics_[0];
     if(S.open&&!S.open.includes(sec.id)){ S.open.push(sec.id); LS.set('open',S.open); }
     openTopic(t.id); closeHome();
   });
@@ -394,14 +394,14 @@ function readingMode(on){
   if(on===undefined) on=!reading_;
   const sim=document.getElementById('simpane'), sb=document.getElementById('sidebar');
   if(on&&!reading_){
-    reading_={сцена:sim&&!sim.classList.contains('hidden'), темы:sb&&!sb.classList.contains('hidden')};
-    if(reading_.сцена) document.getElementById('btn-simhide').click();
-    if(reading_.темы) toggleSidebar(true);
+    reading_={scene_:sim&&!sim.classList.contains('hidden'), topics_:sb&&!sb.classList.contains('hidden')};
+    if(reading_.scene_) document.getElementById('btn-simhide').click();
+    if(reading_.topics_) toggleSidebar(true);
     toast('Режим чтения — та же кнопка вернёт сцену и список тем');
   } else if(!on&&reading_){
     const wasBefore=reading_; reading_=null;
-    if(wasBefore.сцена&&sim&&sim.classList.contains('hidden')) document.getElementById('btn-simhide').click();
-    if(wasBefore.темы) toggleSidebar(false);
+    if(wasBefore.scene_&&sim&&sim.classList.contains('hidden')) document.getElementById('btn-simhide').click();
+    if(wasBefore.topics_) toggleSidebar(false);
   }
   document.documentElement.classList.toggle('reading',!!reading_);
   const btn=document.getElementById('btn-reading'); if(btn) btn.classList.toggle('on',!!reading_);

@@ -6,7 +6,7 @@
    не знает про DOM и проверяется отдельно (npm run calc). Здесь — только
    панель: справа на компьютере, во весь экран на телефоне. */
 function hasCalc(){ return typeof CALC!=='undefined'; }
-const calcState={вкладка:'expr',formula:null,unknownOne:null,valuesOf:{},cache:null};
+const calcState={tab:'expr',formula:null,unknownOne:null,valuesOf:{},cache:null};
 
 /* Все формулы курса, которые разбираются, по равенствам: у одной строки
    «v_x = …, v_y = …» их несколько, и решать нужно каждое отдельно. */
@@ -15,7 +15,7 @@ function courseFormulas(){
   const out=[];
   for(const t of ALL) (t.formulas||[]).forEach((f,i)=>{
     let eqs; try{ eqs=CALC.fromTeX(f.tex); }catch(_){ return; }
-    eqs.forEach((eq,k)=>out.push({тема:t,ф:i,k,eq,tex:CALC.toTeX(eq),perUnit:CALC.variables(eq)}));
+    eqs.forEach((eq,k)=>out.push({topic_:t,f:i,k,eq,tex:CALC.toTeX(eq),perUnit:CALC.variables(eq)}));
   });
   return calcState.cache=out;
 }
@@ -120,7 +120,7 @@ function buildCalc(){
   return c;
 }
 function calcTab(id){
-  calcState.вкладка=id;
+  calcState.tab=id;
   const c=buildCalc();
   c.querySelectorAll('[data-ct]').forEach(b=>b.classList.toggle('on',b.dataset.ct===id));
   c.querySelectorAll('[data-cp]').forEach(p=>p.classList.toggle('hidden',p.dataset.cp!==id));
@@ -134,7 +134,7 @@ function openCalc(options){
   document.documentElement.classList.add('calc-on');
   options=options||{};
   if(options.formula){ calcState.formula=options.formula; calcState.unknownOne=null; calcTab('form'); }
-  else calcTab(options.вкладка||calcState.вкладка);
+  else calcTab(options.tab||calcState.tab);
   requestAnimationFrame(resize);
 }
 function closeCalc(){
@@ -158,13 +158,13 @@ function evalLine(){
     return;
   }
   if(r.viewKind==='равенство'){
-    out.innerHTML=`<div class="calc-verdict ${r.converges?'ok':'bad'}">${esc(r.текст)}</div>`+
+    out.innerHTML=`<div class="calc-verdict ${r.converges?'ok':'bad'}">${esc(r.text_)}</div>`+
       (r.notesList.length?`<div class="calc-note">${r.notesList.map(esc).join('<br>')}</div>`:'');
     return;
   }
-  out.innerHTML=`<div class="calc-res">${esc(r.текст)}</div>`+
+  out.innerHTML=`<div class="calc-res">${esc(r.text_)}</div>`+
     (r.otherwise?`<div class="calc-alt">= ${esc(r.otherwise)}</div>`:'')+
-    (r.relativeOne?`<div class="calc-alt">относительная погрешность ${CALC.число(r.relativeOne*100,2)} %</div>`:'')+
+    (r.relativeOne?`<div class="calc-alt">относительная погрешность ${CALC.num(r.relativeOne*100,2)} %</div>`:'')+
     (r.understood.length?`<div class="calc-note">Как понято: ${r.understood.map(p=>`<b>${esc(p.name_)}</b> — ${esc(p.whatIs)}`).join(', ')}</div>`:'')+
     (r.notesList.length?`<div class="calc-note warn">${r.notesList.map(esc).join('<br>')}</div>`:'');
 }
@@ -190,7 +190,7 @@ function showFormula(){
   if(!selected){ formulaList($('#calc-fq').value); return; }
   const f=calcState.formula;
   const ftex=$('#calc-ftex'); ftex.innerHTML=`$$${f.tex}$$`;
-  $('#calc-fwho').textContent=f.тема.title;
+  $('#calc-fwho').textContent=f.topic_.title;
   if(!calcState.unknownOne||f.perUnit.indexOf(calcState.unknownOne)<0){
     // по умолчанию — то, что стоит слева один
     calcState.unknownOne= f.eq.a.k==='var' ? f.eq.a.name_ : f.perUnit[0];
@@ -200,12 +200,12 @@ function showFormula(){
   unk.querySelectorAll('.calc-v').forEach(b=>b.onclick=()=>{ calcState.unknownOne=b.dataset.v; showFormula(); });
   const fields=$('#calc-fields');
   fields.innerHTML=f.perUnit.filter(p=>p!==calcState.unknownOne).map(p=>{
-    const pm=quantityHint(p,f.тема), post=constantFor(p,f.тема);
+    const pm=quantityHint(p,f.topic_), post=constantFor(p,f.topic_);
     if(calcState.valuesOf[p]===undefined&&post) calcState.valuesOf[p]=post;
     const value=calcState.valuesOf[p]||'';
     return `<label class="calc-row"><span class="calc-var">$${p}$</span>
       <input class="calc-val" data-v="${esc(p)}" type="text" autocomplete="off" spellcheck="false"
-        value="${esc(value)}" placeholder="${esc(pm&&pm.unitOf_&&pm.unitOf_!=='—'?'например, 2 '+pm.unitOf_.split(/[ ;(]/)[0]:'число')}">
+        value="${esc(value)}" placeholder="${esc(pm&&pm.unitOf_&&pm.unitOf_!=='—'?'например, 2 '+pm.unitOf_.split(/[ ;(]/)[0]:'num')}">
       <span class="calc-hint">${esc(pm?pm.whatIs:'')}${post?' · постоянная, подставлена':''}</span></label>`;
   }).join('');
   fields.querySelectorAll('.calc-val').forEach(i=>{
@@ -226,10 +226,10 @@ function solveFormula(){
     // формула уже решена относительно x — второй раз её не показываем
     const alreadyExpressed=f.eq.a.k==='var'&&f.eq.a.name_===x;
     res.innerHTML=(r.tex&&!alreadyExpressed?`<div class="calc-ftex">$$${r.tex}$$</div>`:'')+
-      `<div class="calc-res">$${x}$ = ${esc(r.ответ.текст)}</div>`+
-      (r.ответ.otherwise?`<div class="calc-alt">= ${esc(r.ответ.otherwise)}</div>`:'')+
-      (r.ответ.others?`<div class="calc-alt">другие корни: ${r.ответ.others.map(esc).join('; ')}</div>`:'')+
-      (r.ответ.notesList.length?`<div class="calc-note">${r.ответ.notesList.map(esc).join('<br>')}</div>`:'');
+      `<div class="calc-res">$${x}$ = ${esc(r.answer.text_)}</div>`+
+      (r.answer.otherwise?`<div class="calc-alt">= ${esc(r.answer.otherwise)}</div>`:'')+
+      (r.answer.others?`<div class="calc-alt">другие корни: ${r.answer.others.map(esc).join('; ')}</div>`:'')+
+      (r.answer.notesList.length?`<div class="calc-note">${r.answer.notesList.map(esc).join('<br>')}</div>`:'');
   }catch(e){
     if(e.fieldOf){ const i=document.querySelector(`#calc-fields .calc-val[data-v="${CSS&&CSS.escape?CSS.escape(e.fieldOf):e.fieldOf}"]`); if(i) i.classList.add('bad'); }
     res.innerHTML=`<div class="calc-err">${e.fieldOf?'$'+e.fieldOf+'$: ':''}${esc(e.message)}</div>`;
@@ -240,11 +240,11 @@ function formulaList(requestOf){
   const box=$('#calc-flist'); if(!box) return;
   const q=String(requestOf||'').trim().toLowerCase();
   const all=courseFormulas();
-  const fitsIn=f=>!q||f.тема.title.toLowerCase().indexOf(q)>=0||f.tex.toLowerCase().indexOf(q)>=0||
-    f.perUnit.some(p=>{ const pm=quantityHint(p,f.тема); return pm&&pm.whatIs.toLowerCase().indexOf(q)>=0; });
-  const ownItem=S.topic&&all.filter(f=>f.тема===S.topic&&fitsIn(f));
-  const otherItems=all.filter(f=>(!S.topic||f.тема!==S.topic)&&fitsIn(f)).slice(0,q?80:40);
-  const row=f=>`<button class="calc-frow" data-i="${all.indexOf(f)}"><span class="calc-fw">${esc(f.тема.title)}</span>$${f.tex}$</button>`;
+  const fitsIn=f=>!q||f.topic_.title.toLowerCase().indexOf(q)>=0||f.tex.toLowerCase().indexOf(q)>=0||
+    f.perUnit.some(p=>{ const pm=quantityHint(p,f.topic_); return pm&&pm.whatIs.toLowerCase().indexOf(q)>=0; });
+  const ownItem=S.topic&&all.filter(f=>f.topic_===S.topic&&fitsIn(f));
+  const otherItems=all.filter(f=>(!S.topic||f.topic_!==S.topic)&&fitsIn(f)).slice(0,q?80:40);
+  const row=f=>`<button class="calc-frow" data-i="${all.indexOf(f)}"><span class="calc-fw">${esc(f.topic_.title)}</span>$${f.tex}$</button>`;
   box.innerHTML=(ownItem&&ownItem.length?`<div class="calc-l">В этой теме</div>${ownItem.map(row).join('')}`:'')+
     (otherItems.length?`<div class="calc-l">${q?'Найдено':'Все формулы курса'}</div>${otherItems.map(row).join('')}`:'')+
     (!(ownItem&&ownItem.length)&&!otherItems.length?'<div class="calc-note">Ничего не нашлось.</div>':'')+
@@ -257,7 +257,7 @@ function formulaList(requestOf){
 }
 /* Кнопка «решить» у формулы в конспекте. */
 function solveCourseFormula(topic_,i){
-  const f=courseFormulas().find(x=>x.тема===topic_&&x.ф===i);
+  const f=courseFormulas().find(x=>x.topic_===topic_&&x.f===i);
   if(f) openCalc({formula:f});
 }
 document.addEventListener('keydown',e=>{

@@ -784,8 +784,8 @@ const MENU_TABS=[['scene','Сцена'],['data','Данные'],['build','Кон
 /* Вкладку помним отдельно для обычной сцены и для конструктора: в конструктор
    заходят за деталями, на обычной сцене — за снимком, и подсовывать одно
    вместо другого каждый раз было бы навязчиво. */
-const menuTab={обычная:'scene',конструктор:'build'};
-let menuMode='обычная';
+const menuTab={regular:'scene',builder:'build'};
+let menuMode='regular';
 function setMenuTab(id){
   menuTab[menuMode]=id;
   document.querySelectorAll('#pop-simmenu .mt-page')
@@ -815,7 +815,7 @@ function buildSceneMenu(){
   }
   const tabs=$('#simmenu-tabs');
   tabs.innerHTML='';
-  menuMode=builder?'конструктор':'обычная';
+  menuMode=builder?'builder':'regular';
   const visibleOnes=MENU_TABS.filter(([id])=>id!=='build'||builder);
   for(const [id,name] of visibleOnes){
     const b=document.createElement('button');

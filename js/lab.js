@@ -90,14 +90,14 @@ function labShort(label){
 }
 
 /* ---------------- страница ---------------- */
-let lab={sim:null, точки:[], rnd:Math.random};
+let lab={sim:null, pointsOf:[], rnd:Math.random};
 
 function labSources(a){
-  const par=numericParams(a.def).map(p=>({v:'p:'+p.key, t:`параметр: ${p.label}`, unit:p.unit||'', к:labShort(p.label)}));
+  const par=numericParams(a.def).map(p=>({v:'p:'+p.key, t:`параметр: ${p.label}`, unit:p.unit||'', k:labShort(p.label)}));
   // показание «t» дублирует время — его в списке нет
   const pok=simReadings(a.def,a.params).filter(r=>r.label!=='t')
-    .map(r=>({v:'r:'+r.i, t:r.label, unit:r.unit, к:labShort(r.label)}));
-  const time=a.def.timeless?[]:[{v:'t', t:'время t', unit:a.def.timeUnit||'с', к:'t'}];
+    .map(r=>({v:'r:'+r.i, t:r.label, unit:r.unit, k:labShort(r.label)}));
+  const time=a.def.timeless?[]:[{v:'t', t:'время t', unit:a.def.timeUnit||'с', k:'t'}];
   return {x:time.concat(par,pok), y:pok};
 }
 function labValue(a,src,st,params){
@@ -117,9 +117,9 @@ function openLab(){
   if(a.def.homemadeOne){ toast('Лаборатория пока работает только со встроенными симуляциями'); return; }
   const src=labSources(a);
   if(!src.y.length){ toast('У этой симуляции нет числовых показаний — измерять нечего'); return; }
-  if(lab.sim!==S.active) lab={sim:S.active, точки:[], rnd:Math.random};
+  if(lab.sim!==S.active) lab={sim:S.active, pointsOf:[], rnd:Math.random};
   const opts=(sel,list,value2)=>{
-    const el=$(sel); el.innerHTML=list.map(o=>`<option value="${o.v}" data-k="${esc(o.к)}">${esc(o.t)}${o.unit?', '+esc(o.unit):''}</option>`).join('');
+    const el=$(sel); el.innerHTML=list.map(o=>`<option value="${o.v}" data-k="${esc(o.k)}">${esc(o.t)}${o.unit?', '+esc(o.unit):''}</option>`).join('');
     if(value2 && list.some(o=>o.v===value2)) el.value=value2;
   };
   const x0=src.x.find(o=>o.v.startsWith('p:'))||src.x[0];
@@ -153,7 +153,7 @@ function labTake(){
   /* параметр выставлен точно — это ручка прибора; показания — с разбросом */
   if(!xs.startsWith('p:')) x=labJitter(x,σ);
   y=labJitter(y,σ);
-  lab.точки.push({x,y});
+  lab.pointsOf.push({x,y});
   labRefresh();
 }
 
@@ -176,7 +176,7 @@ function labSeries(){
       while((st.t||0)<tBefore-1e-12 && guard++<2e6){ a.def.step(st,DT,p); if(st.__stop) break; }
     }
     const y=labValue(a,ys,st,p);
-    if(isFinite(y)){ lab.точки.push({x:v,y:labJitter(y,σ)}); taken_++; }
+    if(isFinite(y)){ lab.pointsOf.push({x:v,y:labJitter(y,σ)}); taken_++; }
   }
   toast(taken_?`Снято точек: ${taken_}`:'Ни одной точки: значение не определено');
   labRefresh();
@@ -185,7 +185,7 @@ function labSeries(){
 /* преобразованные ряды и подписи осей */
 function labRows(){
   const tx=LAB_TRANSFORMS[$('#lab-tx').value]||LAB_TRANSFORMS.x, ty=LAB_TRANSFORMS[$('#lab-ty').value]||LAB_TRANSFORMS.x;
-  const X=lab.точки.map(q=>tx.f(q.x)), Y=lab.точки.map(q=>ty.f(q.y));
+  const X=lab.pointsOf.map(q=>tx.f(q.x)), Y=lab.pointsOf.map(q=>ty.f(q.y));
   const name_=(sel,reserve)=>{ const o=$(sel).selectedOptions&&$(sel).selectedOptions[0]; return o?(o.dataset.k||o.textContent):reserve; };
   const nameX=name_('#lab-x','x'), nameY=name_('#lab-y','y');
   const wrapper=(t,name_2)=>t==='x'?name_2:t.replace('x','('+name_2+')');
@@ -196,16 +196,16 @@ function labRefresh(){
   lab.x=$('#lab-x').value; lab.y=$('#lab-y').value;
   const R=labRows(), m=labLSQ(R.X,R.Y,$('#lab-zero').checked);
   // таблица
-  $('#lab-rows').innerHTML=lab.точки.map((q,i)=>`<tr><td>${i+1}</td><td>${labNumber(q.x)}</td><td>${labNumber(q.y)}</td>
+  $('#lab-rows').innerHTML=lab.pointsOf.map((q,i)=>`<tr><td>${i+1}</td><td>${labNumber(q.x)}</td><td>${labNumber(q.y)}</td>
     <td>${labNumber(R.X[i])}</td><td>${labNumber(R.Y[i])}</td>
     <td><button class="lab-del" data-i="${i}" aria-label="Удалить точку ${i+1}">×</button></td></tr>`).join('')
     || '<tr><td colspan="6" class="lab-empty">Точек пока нет. Нажмите «Снять точку» или «Серия».</td></tr>';
-  $('#lab-rows').querySelectorAll('.lab-del').forEach(b=>b.onclick=()=>{ lab.точки.splice(+b.dataset.i,1); labRefresh(); });
+  $('#lab-rows').querySelectorAll('.lab-del').forEach(b=>b.onclick=()=>{ lab.pointsOf.splice(+b.dataset.i,1); labRefresh(); });
   $('#lab-th-x').textContent=R.tx.name_==='x'?'X':R.tx.name_.replace('x','X');
   $('#lab-th-y').textContent=R.ty.name_==='x'?'Y':R.ty.name_.replace('x','Y');
   // итог
   const out=$('#lab-fit');
-  if(!m){ out.textContent=lab.точки.length<2?'Нужно хотя бы две точки.':'По этим точкам прямую не провести.'; }
+  if(!m){ out.textContent=lab.pointsOf.length<2?'Нужно хотя бы две точки.':'По этим точкам прямую не провести.'; }
   else {
     out.innerHTML=`<b>прямая:</b> ${esc(R.captionY)} = (${labWithErr(m.a,m.σa)})·${esc(R.captionX)}`+
       ($('#lab-zero').checked?'':` + (${labWithErr(m.b,m.σb)})`)+
@@ -249,7 +249,7 @@ function labCSV(){
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   const full=sel=>{ const o=$(sel).selectedOptions&&$(sel).selectedOptions[0]; return o?o.textContent.replace(/^параметр: /,''):''; };
   const linesOf=[['№',full('#lab-x'),full('#lab-y'),R.captionX,R.captionY].map(q).join(';')];
-  lab.точки.forEach((p,i)=>linesOf.push([i+1,p.x,p.y,R.X[i],R.Y[i]].map(v=>typeof v==='number'?String(v).replace('.',','):v).join(';')));
+  lab.pointsOf.forEach((p,i)=>linesOf.push([i+1,p.x,p.y,R.X[i],R.Y[i]].map(v=>typeof v==='number'?String(v).replace('.',','):v).join(';')));
   const m=labLSQ(R.X,R.Y,$('#lab-zero').checked);
   if(m) linesOf.push('', `${q('наклон a')};${String(m.a).replace('.',',')};${q('±')};${String(m.σa).replace('.',',')}`,
                          `${q('сдвиг b')};${String(m.b).replace('.',',')};${q('±')};${String(m.σb).replace('.',',')}`,
@@ -270,14 +270,14 @@ function attachLab(){
   on_('#lab-zero','onchange',labRefresh);
   on_('#lab-take','onclick',labTake);
   on_('#lab-series','onclick',labSeries);
-  on_('#lab-clear','onclick',()=>{ lab.точки=[]; labRefresh(); });
+  on_('#lab-clear','onclick',()=>{ lab.pointsOf=[]; labRefresh(); });
   on_('#lab-csv','onclick',()=>{
-    if(!lab.точки.length){ toast('Таблица пуста'); return; }
+    if(!lab.pointsOf.length){ toast('Таблица пуста'); return; }
     const a=A(), name_=`лаборатория-${(a&&S.active)||'сцена'}.csv`;
     saveToFile(name_,new Blob([labCSV()],{type:'text/csv;charset=utf-8'}));
   });
   on_('#lab-copy','onclick',()=>{
-    if(!lab.точки.length){ toast('Таблица пуста'); return; }
+    if(!lab.pointsOf.length){ toast('Таблица пуста'); return; }
     const t=labCSV().replace(/^﻿/,'').replace(/;/g,'\t');
     try{ navigator.clipboard.writeText(t).then(()=>toast('Таблица скопирована — вставьте в таблицу или отчёт'),()=>toast('Не удалось скопировать')); }
     catch(_){ toast('Не удалось скопировать'); }

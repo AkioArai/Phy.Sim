@@ -42,7 +42,7 @@ const LAB={
      мёртвое — мёртвое время τ (с): непродлевающийся счётчик видит
      n/(1 + nτ) из n. */
   count_(s,rate,dt,d){
-    d=d||{}; const eff=d.eff==null?1:d.eff, bg=d.фон||0, τ=d.deadTime||0;
+    d=d||{}; const eff=d.eff==null?1:d.eff, bg=d.bg||0, τ=d.deadTime||0;
     let n=Math.max(0,rate)*eff+bg;
     if(τ>0) n=n/(1+n*τ);
     return this.poisson(s,n*dt);
@@ -113,7 +113,7 @@ const LAB={
   meter(ctx,v,x,y,w,h,name_,opts){
     const c=this.colOf(v); opts=opts||{};
     this.rectOf(ctx,x,y,w,h,this.px(4));
-    ctx.fillStyle=opts.фон||c.panel; ctx.fill();
+    ctx.fillStyle=opts.bg||c.panel; ctx.fill();
     ctx.strokeStyle=opts.lineSeg||c.line; ctx.lineWidth=v.lw(1.2); ctx.stroke();
     if(name_) v.text(ctx,name_,x+this.px(8),y+h-this.px(10),c.ink3,opts.fontPx||9.5,'left',true);
   },
@@ -135,18 +135,18 @@ const LAB={
     const c=this.colOf(v); opts=opts||{};
     const fresh=this._pressed===text_ && performance.now()-this._pressedT<220;
     this.rectOf(ctx,x,y,w,h,this.px(4));
-    ctx.fillStyle=fresh?c.acc:(opts.вкл?c.acc:c.canvas); ctx.fill();
+    ctx.fillStyle=fresh?c.acc:(opts.on?c.acc:c.canvas); ctx.fill();
     ctx.strokeStyle=c.acc; ctx.lineWidth=v.lw(1.4); ctx.stroke();
-    v.text(ctx,text_,x+w/2,y+h/2,(fresh||opts.вкл)?(v.c('--on-accent')||'#fff'):c.acc,opts.fontPx||10,'center',true);
+    v.text(ctx,text_,x+w/2,y+h/2,(fresh||opts.on)?(v.c('--on-accent')||'#fff'):c.acc,opts.fontPx||10,'center',true);
     if(typeof toScreen==='function'){
       const [x0,y0]=toScreen(x,y+h), [x1,y1]=toScreen(x+w,y);
-      this._buttons.push({x0:Math.min(x0,x1)-4,x1:Math.max(x0,x1)+4,y0:Math.min(y0,y1)-4,y1:Math.max(y0,y1)+4,текст: text_,actionOf});
+      this._buttons.push({x0:Math.min(x0,x1)-4,x1:Math.max(x0,x1)+4,y0:Math.min(y0,y1)-4,y1:Math.max(y0,y1)+4,text_: text_,actionOf});
     }
   },
   _pressed:null, _pressedT:0,
   onPress(s,p,wx,wy,px,py){
     for(let i=this._buttons.length-1;i>=0;i--){ const b=this._buttons[i];
-      if(px>=b.x0&&px<=b.x1&&py>=b.y0&&py<=b.y1){ this._pressed=b.текст; this._pressedT=performance.now(); try{ b.actionOf(s,p); }catch(e){ console.warn(e); } return true; } }
+      if(px>=b.x0&&px<=b.x1&&py>=b.y0&&py<=b.y1){ this._pressed=b.text_; this._pressedT=performance.now(); try{ b.actionOf(s,p); }catch(e){ console.warn(e); } return true; } }
     return false;
   },
   /* луч — путь пучка тонким пунктиром: где летит частица, мы не видим */
@@ -172,7 +172,7 @@ const LAB={
     if(name_) v.text(ctx,name_,x-w/2,y-h/2-this.px(10),c.ink3,9.5,'center');
   },
   /* детектор: корпус с окном, повёрнут окном к углу ang; вкл — подсвечен */
-  детектор(ctx,v,x,y,ang,opts){
+  detector(ctx,v,x,y,ang,opts){
     const c=this.colOf(v); opts=opts||{};
     const L=opts.L||0.9, Wd=opts.W||0.42;
     ctx.save(); ctx.translate(x,y); ctx.rotate(ang||0);
@@ -231,7 +231,7 @@ const LAB={
   },
   insideOf(M,X,Y){ return X>=M.x-1e-9&&X<=M.x+M.w+1e-9&&Y>=M.y-1e-9&&Y<=M.y+M.h*1.05; },
   /* точки {x, y, σ} с усами погрешности */
-  точки(ctx,v,M,pts,color_,r){
+  pointsOf(ctx,v,M,pts,color_,r){
     const c=color_||this.colOf(v).acc, R=this.px(r||3.2), cap=this.px(3);
     ctx.strokeStyle=c; ctx.fillStyle=c; ctx.lineWidth=v.lw(1.3);
     for(const q of pts){ const X=M.X(q.x), Y=M.Y(q.y); if(!isFinite(X)||!isFinite(Y)) continue;
@@ -261,7 +261,7 @@ const LAB={
     ctx.globalAlpha=1;
   },
   /* прямая МНК по журналу: рисует, подписывает наклон */
-  прямая(ctx,v,M,R,x0,x1,color_){
+  line_(ctx,v,M,R,x0,x1,color_){
     if(!R) return;
     this.curveOf(ctx,v,M,x0,x1,t=>R.a*t+R.b,color_,false,400);
   },

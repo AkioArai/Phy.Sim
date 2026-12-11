@@ -36,7 +36,7 @@ vdw:{
   SUB:{co2:{Tc:304.13,pc:7.377e6,name_:'CO₂'},water:{Tc:647.1,pc:22.064e6,name_:'H₂O'},
        n2:{Tc:126.19,pc:3.396e6,name_:'N₂'},he:{Tc:5.195,pc:0.2275e6,name_:'He'}},
   R:8.314462618,
-  в(p){ return this.SUB[p.sub]||this.SUB.co2; },
+  vOf(p){ return this.SUB[p.sub]||this.SUB.co2; },
   pv(τ,φ){ return 8*τ/(3*φ-1)-3/(φ*φ); },
   /* площадь под изотермой Ван-дер-Ваальса от a до b */
   integral(τ,a,b){ return 8*τ/3*Math.log((3*b-1)/(3*a-1))+3*(1/b-1/a); },
@@ -86,7 +86,7 @@ vdw:{
         :`Сжатие окончено: жидкости ${(100*x).toFixed(0)} % по массе`; }
   },
   readouts(s,p){
-    const v=this.в(p), φ=this.φ(p,s.t), π=this.piR(p.tau,φ), m=this.maxwellOn(p.tau), x=this.liquidShare(p.tau,φ);
+    const v=this.vOf(p), φ=this.φ(p,s.t), π=this.piR(p.tau,φ), m=this.maxwellOn(p.tau), x=this.liquidShare(p.tau,φ);
     const out=[['t',s.t,'с'],['объём V / V_кр',φ,''],['давление p / p_кр',π,''],['давление p',π*v.pc/1e6,'МПа'],
       ['температура T',p.tau*v.Tc,'К']];
     if(m) out.push(['давление насыщенного пара',m.piN*v.pc/1e6,'МПа'],['доля жидкости по массе',100*x,'%']);
@@ -94,7 +94,7 @@ vdw:{
   },
   graphs:[
     {label:'p(t) — давление при сжатии: горизонталь — кипение наоборот',unit:'МПа',series:['p'],
-     get(s,p){ const S=SIMS.vdw; return [S.piR(p.tau,S.φ(p,s.t))*S.в(p).pc/1e6,null]; }},
+     get(s,p){ const S=SIMS.vdw; return [S.piR(p.tau,S.φ(p,s.t))*S.vOf(p).pc/1e6,null]; }},
     {label:'Доля жидкости',unit:'%',series:['жидкость'],get(s,p){ const S=SIMS.vdw; return [100*S.liquidShare(p.tau,S.φ(p,s.t)),null]; }}
   ],
   presets:[
@@ -114,7 +114,7 @@ vdw:{
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'),
           ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
-    const X=φ=>this.X(φ), Y=π=>this.Y(π), τ=p.tau, v2=this.в(p);
+    const X=φ=>this.X(φ), Y=π=>this.Y(π), τ=p.tau, v2=this.vOf(p);
     // оси
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(0.4,4.5); ctx.lineTo(0.4,0.3); ctx.lineTo(6.1,0.3); ctx.stroke();
     v.label(ctx,'p / p_кр',0.4,4.5,6,0,ink3); v.label(ctx,'V / V_кр',6.1,0.3,-50,14,ink3);

@@ -403,16 +403,16 @@ kin1d:{
     const ring=(o,t,i,colOf,thick)=>{ const [x,y]=bodyScreen(t,i); const [wx,wy]=toWorld(x,y);
       o.strokeStyle=colOf; o.lineWidth=VIEW.lw(thick); o.beginPath(); o.arc(wx,wy,VIEW.lw(13),0,7); o.stroke(); };
     const arrowTool=(t,i,clOf,scl,dd)=>({
-      down(t2){ const i=closest(t2); if(i<0) return false; t2.выбор.i=i; t2.выбор.clOf=clOf(t2.p,i); return true; },
-      move(t2){ const i=t2.выбор.i, b=t2.s.b[i], [ex,ey]=bodyScreen(t2,i), offsetBy=axis2(t2.p)?(ey-t2.py):(t2.px-ex);
-        t2.set(t2.выбор.clOf, offsetBy/scl); },
-      key(k,t2){ const i=t2.выбор.i; if(i==null) return false; const key_=clOf(t2.p,i), step_=t2.shift?5:0.5, sign={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[k];
+      down(t2){ const i=closest(t2); if(i<0) return false; t2.choice.i=i; t2.choice.clOf=clOf(t2.p,i); return true; },
+      move(t2){ const i=t2.choice.i, b=t2.s.b[i], [ex,ey]=bodyScreen(t2,i), offsetBy=axis2(t2.p)?(ey-t2.py):(t2.px-ex);
+        t2.set(t2.choice.clOf, offsetBy/scl); },
+      key(k,t2){ const i=t2.choice.i; if(i==null) return false; const key_=clOf(t2.p,i), step_=t2.shift?5:0.5, sign={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[k];
         if(!sign) return false; t2.set(key_,(+t2.p[key_]||0)+sign*step_); return true; } });
     const spd=arrowTool(null,0,(p,i)=>i?'v02':'v01',this.STR.v);
     const acc=arrowTool(null,0,keyA,this.STR.a);
     const drawing=(t,o,whichOne)=>{ const n=t.p.bodies==='2'?2:1, under=t.px!=null?closest(t):-1;
-      for(let i=0;i<n;i++){ if(i===t.выбор.i) ring(o,t,i,css('--accent'),2); else if(i===under) ring(o,t,i,css('--ink-3'),1.2); }
-      const i=t.выбор.i; if(i==null||i>=n) return;
+      for(let i=0;i<n;i++){ if(i===t.choice.i) ring(o,t,i,css('--accent'),2); else if(i===under) ring(o,t,i,css('--ink-3'),1.2); }
+      const i=t.choice.i; if(i==null||i>=n) return;
       const [x,y]=bodyScreen(t,i), [wx,wy]=toWorld(x,y);
       const caption_=whichOne==='x'?`x₀ = ${t.p[i?'x02':'x01']} м`:whichOne==='v'?`v₀ = ${t.p[i?'v02':'v01']} м/с`:`a = ${t.p[keyA(t.p,i)]} м/с²`;
       VIEW.label(o,caption_,wx,wy,16,i?30:-30,css('--accent')); };
@@ -420,9 +420,9 @@ kin1d:{
       {id:'pos', name:'Положение тела', cursor:'ew-resize',
        icon:'<circle cx="12" cy="12" r="3.2"/><path d="M3 12h4.5M16.5 12H21M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5"/>',
        hint:'щёлкните тело и ведите вдоль оси; стрелки клавиатуры сдвигают выделенное (с Shift — крупнее)',
-       down(t){ const i=closest(t); if(i<0){ t.выбор.i=null; return false; } t.выбор.i=i; return true; },
-       move(t){ const i=t.выбор.i; t.set(i?'x02':'x01',onAxis(t)); },
-       key(k,t){ const i=t.выбор.i; if(i==null) return false; const clOf=i?'x02':'x01', step_=t.shift?5:0.5;
+       down(t){ const i=closest(t); if(i<0){ t.choice.i=null; return false; } t.choice.i=i; return true; },
+       move(t){ const i=t.choice.i; t.set(i?'x02':'x01',onAxis(t)); },
+       key(k,t){ const i=t.choice.i; if(i==null) return false; const clOf=i?'x02':'x01', step_=t.shift?5:0.5;
          const sign=axis2(t.p)?{ArrowUp:1,ArrowDown:-1}[k]:{ArrowRight:1,ArrowLeft:-1}[k]; if(!sign) return false;
          t.set(clOf,(+t.p[clOf]||0)+sign*step_); return true; },
        overlay(o,t){ drawing(t,o,'x'); }},
@@ -687,7 +687,7 @@ proj2d:{
       return ray; };
     const rings=(o,t)=>{ const under=t.px!=null?nearest(t):-1;
       for(let i=0;i<S1.n(t.p);i++){ const b=S1.bodyP(t.p,i);
-        if(i===t.выбор.i||i===under){ o.strokeStyle=i===t.выбор.i?css('--accent'):css('--ink-3'); o.lineWidth=VIEW.lw(i===t.выбор.i?2:1.2);
+        if(i===t.choice.i||i===under){ o.strokeStyle=i===t.choice.i?css('--accent'):css('--ink-3'); o.lineWidth=VIEW.lw(i===t.choice.i?2:1.2);
           o.beginPath(); o.arc(b.x0,b.y0,VIEW.lw(12),0,7); o.stroke(); } } };
     // пунктир будущей траектории тела i по текущим параметрам
     const dashed=(o,t,i)=>{ const b=S1.bodyP(t.p,i); const tl=S1.posOf(t.p,i,0).tLand, T=isFinite(tl)?tl:8;
@@ -698,24 +698,24 @@ proj2d:{
       {id:'start', name:'Старт тела', cursor:'move',
        icon:'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v4.5M12 16.5V21M3 12h4.5M16.5 12H21"/>',
        hint:'возьмите тело за точку старта и перенесите; высота не опустится ниже земли',
-       down(t){ const i=nearest(t); t.выбор.i=i<0?null:i; return i>=0; },
-       move(t){ const k=S1.keysOf(t.выбор.i); t.set(k[0],t.wx); t.set(k[1],Math.max(0,t.wy)); },
-       key(k,t){ const i=t.выбор.i; if(i==null) return false; const k2=S1.keysOf(i), w=t.shift?5:0.5;
+       down(t){ const i=nearest(t); t.choice.i=i<0?null:i; return i>=0; },
+       move(t){ const k=S1.keysOf(t.choice.i); t.set(k[0],t.wx); t.set(k[1],Math.max(0,t.wy)); },
+       key(k,t){ const i=t.choice.i; if(i==null) return false; const k2=S1.keysOf(i), w=t.shift?5:0.5;
          const d={ArrowLeft:[-w,0],ArrowRight:[w,0],ArrowUp:[0,w],ArrowDown:[0,-w]}[k]; if(!d) return false;
          t.set(k2[0],t.p[k2[0]]+d[0]); t.set(k2[1],Math.max(0,t.p[k2[1]]+d[1])); return true; },
-       overlay(o,t){ rings(o,t); const i=t.выбор.i; if(i==null||i>=S1.n(t.p)) return; const b=S1.bodyP(t.p,i);
+       overlay(o,t){ rings(o,t); const i=t.choice.i; if(i==null||i>=S1.n(t.p)) return; const b=S1.bodyP(t.p,i);
          VIEW.label(o,`x₀ = ${b.x0} м, y₀ = ${b.y0} м`,b.x0,b.y0,14,-18,css('--accent')); }},
       {id:'aim', name:'Бросок стрелкой', cursor:'crosshair',
        icon:'<circle cx="5" cy="19" r="2.4"/><path d="M7 17 19 5M13 5h6v6"/>',
        hint:'потяните от точки старта: длина — скорость, направление — угол; ←/→ меняют угол, ↑/↓ — скорость',
-       down(t){ const i=nearest(t); t.выбор.i=i<0?null:i; return i>=0; },
-       move(t){ const i=t.выбор.i, [sx,sy]=screen_(t,i), dx=t.px-sx, dy=sy-t.py, k=S1.keysOf(i);
+       down(t){ const i=nearest(t); t.choice.i=i<0?null:i; return i>=0; },
+       move(t){ const i=t.choice.i, [sx,sy]=screen_(t,i), dx=t.px-sx, dy=sy-t.py, k=S1.keysOf(i);
          t.set(k[2],Math.hypot(dx,dy)/S1.PIXELS); t.set(k[3],((Math.atan2(dy,dx)*180/Math.PI)+360)%360); },
-       key(k,t){ const i=t.выбор.i; if(i==null) return false; const k2=S1.keysOf(i), w=t.shift?5:1;
+       key(k,t){ const i=t.choice.i; if(i==null) return false; const k2=S1.keysOf(i), w=t.shift?5:1;
          if(k==='ArrowLeft'||k==='ArrowRight'){ t.set(k2[3],(t.p[k2[3]]+(k==='ArrowRight'?-w:w)+360)%360); return true; }
          if(k==='ArrowUp'||k==='ArrowDown'){ t.set(k2[2],Math.max(0,t.p[k2[2]]+(k==='ArrowUp'?w*0.5:-w*0.5))); return true; }
          return false; },
-       overlay(o,t){ rings(o,t); const i=t.выбор.i; if(i==null||i>=S1.n(t.p)) return; const b=S1.bodyP(t.p,i);
+       overlay(o,t){ rings(o,t); const i=t.choice.i; if(i==null||i>=S1.n(t.p)) return; const b=S1.bodyP(t.p,i);
          const th=b.ang*Math.PI/180, L=b.v0*S1.PIXELS/t.ppm;
          VIEW.arrow(o,b.x0,b.y0,b.x0+L*Math.cos(th),b.y0+L*Math.sin(th),css('--accent'));
          dashed(o,t,i);
@@ -914,11 +914,11 @@ dims:{
   ],
   /* показатели размерности правой части при метре, килограмме, секунде;
      [g] = м·с⁻², поэтому g даёт и метры, и секунды */
-  степени(p){ return {м:p.a+p.c, кг:p.b, с:-2*p.c}; },
-  converges(p){ const d=this.степени(p); return Math.abs(d.м)<1e-9&&Math.abs(d.кг)<1e-9&&Math.abs(d.с-1)<1e-9; },
+  powers(p){ return {m:p.a+p.c, kg:p.b, s:-2*p.c}; },
+  converges(p){ const d=this.powers(p); return Math.abs(d.m)<1e-9&&Math.abs(d.kg)<1e-9&&Math.abs(d.s-1)<1e-9; },
   guess(p){ return Math.pow(p.L,p.a)*Math.pow(p.m,p.b)*Math.pow(p.g,p.c); },
-  unitOf_(p){ const d=this.степени(p), h=x=>String(x).replace('.',',').replace('-','−'), out=[];
-    for(const [k,v] of [['м',d.м],['кг',d.кг],['с',d.с]]) if(Math.abs(v)>1e-9) out.push(v===1?k:`${k}^${h(v)}`);
+  unitOf_(p){ const d=this.powers(p), h=x=>String(x).replace('.',',').replace('-','−'), out=[];
+    for(const [k,v] of [['м',d.m],['кг',d.kg],['с',d.s]]) if(Math.abs(v)>1e-9) out.push(v===1?k:`${k}^${h(v)}`);
     return out.join('·')||'безразмерно'; },
   init(p){ return {t:0,th:p.th0*Math.PI/180,w:0,intersections:[],T:NaN,event:null}; },
   step(s,dt,p){ const n=4, h=dt/n, k=p.g/p.L;
@@ -960,17 +960,17 @@ dims:{
     v.label(ctx,`L = ${p.L} м`,bx/2,y0-p.L/2,12,0,ink3);
     v.label(ctx,`m = ${p.m} кг`,bx,by,14,14,ink3);
     // весы размерностей
-    const w=22*pk, X0=Math.max(p.L*1.1,0.8)*0.55+0.25, Y0=y0-1.4*w, d=this.степени(p), ok_=this.converges(p);
+    const w=22*pk, X0=Math.max(p.L*1.1,0.8)*0.55+0.25, Y0=y0-1.4*w, d=this.powers(p), ok_=this.converges(p);
     const txt=(t,x,y,col,px,al,b)=>v.text(ctx,t,x,y,col,px,al,b);
     txt('Размерности',X0,Y0,ink2,12,'left',true);
     txt('[T]',X0+7*w,Y0-w*1.1,ink2,12,'center',true); txt('[Lᵃ mᵇ gᶜ]',X0+11*w,Y0-w*1.1,ink2,12,'center',true);
     const h=x=>(Math.abs(x)<1e-9?'0':String(x).replace('.',',').replace('-','−'));
-    [['метр, м',0,d.м],['килограмм, кг',0,d.кг],['секунда, с',1,d.с]].forEach(([name_,l,pr],i)=>{
+    [['метр, м',0,d.m],['килограмм, кг',0,d.kg],['секунда, с',1,d.s]].forEach(([name_,l,pr],i)=>{
       const y=Y0-w*(2.2+i*1.15), equals=Math.abs(l-pr)<1e-9;
       txt(name_,X0,y,ink2,12,'left'); txt(h(l),X0+7*w,y,ink,13,'center',true);
       txt(equals?'=':'≠',X0+9*w,y,equals?ok:dang,14,'center',true); txt(h(pr),X0+11*w,y,equals?ok:dang,13,'center',true); });
     const yK=Y0-w*6;
-    txt(`a + c = ${h(d.м)},   b = ${h(d.кг)},   −2c = ${h(d.с)}`,X0,yK,ink3,11,'left');
+    txt(`a + c = ${h(d.m)},   b = ${h(d.kg)},   −2c = ${h(d.s)}`,X0,yK,ink3,11,'left');
     if(ok_){ txt(Number.isFinite(s.T)?`k = T / (Lᵃmᵇgᶜ) = ${(s.T/this.guess(p)).toFixed(3)}`:'k — после второго прохода нижней точки',X0,yK-w*1.3,ok,13,'left',true);
       txt('меняйте L, m и g — k останется прежним',X0,yK-w*2.4,ink3,11,'left'); }
     else txt('догадка неверна: подберите a, b, c',X0,yK-w*1.3,dang,13,'left',true);
@@ -1352,14 +1352,14 @@ newton2:{
   Fv(p,t){ return p.Flaw==='ramp'?(p.Fa||0)*Math.max(0,t):p.F; },
   /* к какому телу приложена сила: номер больше числа тел — последнее тело,
      иначе при n = 1 и «телу 2» сила молча пропадала бы */
-  цель(p){ return Math.min(this.N(p),Math.max(1,p.applyTo|0)); },
+  targetOf(p){ return Math.min(this.N(p),Math.max(1,p.applyTo|0)); },
   rough(p,i){ return [p.r1,p.r2,p.r3][i]; },
   mass(p,i){ return [p.m1,p.m2,p.m3][i]; },
   half(p,i){ return 0.25+0.12*Math.cbrt(this.mass(p,i)/10); },
   warn(p){
     if(p.mud>p.mus) return 'μd > μs: трение скольжения не может быть больше трения покоя.';
     const al=p.alpha*Math.PI/180;
-    if(p.F*Math.sin(al)>=this.mass(p,this.цель(p)-1)*p.g && p.F>0)
+    if(p.F*Math.sin(al)>=this.mass(p,this.targetOf(p)-1)*p.g && p.F>0)
       return 'Вертикальная составляющая силы больше веса: тело отрывается от поверхности.';
     if(this.N(p)>1){
       const xs=[p.x1,p.x2,p.x3].slice(0,this.N(p));
@@ -1388,7 +1388,7 @@ newton2:{
       /* --- независимые тела на поверхности + удары --- */
       for(let i=0;i<n;i++){
         const b=s.b[i], m=this.mass(p,i);
-        const mine=(this.цель(p)===i+1);
+        const mine=(this.targetOf(p)===i+1);
         const fx=mine?Fx:0, fy=mine?Fy:0;
         const N=Math.max(0,m*g-fy);
         const muS=this.rough(p,i)?p.mus:0, muD=this.rough(p,i)?p.mud:0;
@@ -1545,7 +1545,7 @@ newton2:{
           v.label(ctx,`s${'₁₂₃'[i]} = ${b.path.toFixed(2)} м`+(same?'':` (смещение ${dx.toFixed(2)} м)`),
             (b.x0+b.x)/2,yd,-30,-9,cols[i%3]);
         }
-        if(p.fbd && this.цель(p)===i+1){
+        if(p.fbd && this.targetOf(p)===i+1){
           const F=[{fx:0,fy:-this.mass(p,i)*p.g,label:'Fg',color:v.c('--ink-2')},
                    {fx:0,fy:b.N,label:'N',color:v.c('--second')},
                    {fx:b.fr,fy:0,label:'Fтр',color:v.c('--measure')}];
@@ -1784,10 +1784,10 @@ loop:{
   center(p){ return p.mode==='loop'?[this.D(p),p.R]:[0,0]; },
   /* положение и единичная касательная по координате q (опыт с петлёй) */
   loopPoint(p,q){ const R=p.R, β=this.β, D=this.D(p);
-    if(q<0){ const d=-q; return {x:-d*Math.cos(β),y:d*Math.sin(β),tx:Math.cos(β),ty:-Math.sin(β),learner:'горка'}; }
-    if(q<D) return {x:q,y:0,tx:1,ty:0,learner:'пол'};
+    if(q<0){ const d=-q; return {x:-d*Math.cos(β),y:d*Math.sin(β),tx:Math.cos(β),ty:-Math.sin(β),learner:'slope'}; }
+    if(q<D) return {x:q,y:0,tx:1,ty:0,learner:'floor'};
     if(q<=D+2*Math.PI*R){ const f=(q-D)/R; return {x:D+R*Math.sin(f),y:R-R*Math.cos(f),tx:Math.cos(f),ty:Math.sin(f),learner:'петля',f}; }
-    return {x:q-2*Math.PI*R,y:0,tx:1,ty:0,learner:'пол'}; },
+    return {x:q-2*Math.PI*R,y:0,tx:1,ty:0,learner:'floor'}; },
   init(p){
     const s={t:0,flight:null,event:null,__stop:null,E0:0};
     if(p.mode==='loop'){ s.q=-p.h/Math.sin(this.β); s.w=p.v0; }
@@ -1796,12 +1796,12 @@ loop:{
     const st=this.stateOf(s,p); s.E0=p.m*(st.v*st.v/2+p.g*st.y); return s; },
   /* положение, скорость, сила реакции в текущем состоянии */
   stateOf(s,p){ const R=p.R, g=p.g, m=p.m;
-    if(s.flight){ const f=s.flight; return {x:f.x,y:f.y,vx:f.vx,vy:f.vy,v:Math.hypot(f.vx,f.vy),N:0,угол:NaN,где:'в полёте'}; }
+    if(s.flight){ const f=s.flight; return {x:f.x,y:f.y,vx:f.vx,vy:f.vy,v:Math.hypot(f.vx,f.vy),N:0,angle:NaN,where:'в полёте'}; }
     if(p.mode==='loop'){ const t=this.loopPoint(p,s.q), v=s.w;
-      const N=t.learner==='петля'?m*(v*v/R+g*Math.cos(t.f)):t.learner==='горка'?m*g*Math.cos(this.β):m*g;
-      return {x:t.x,y:t.y,vx:t.tx*v,vy:t.ty*v,v:Math.abs(v),N,угол:t.learner==='петля'?t.f*180/Math.PI:NaN,где:t.learner}; }
-    if(p.mode==='sphere'){ const f=s.f, v=R*s.w; return {x:R*Math.sin(f),y:R*Math.cos(f),vx:v*Math.cos(f),vy:-v*Math.sin(f),v:Math.abs(v),N:m*(g*Math.cos(f)-v*v/R),угол:f*180/Math.PI,где:'на сфере'}; }
-    const f=s.f, v=R*s.w; return {x:R*Math.sin(f),y:-R*Math.cos(f),vx:v*Math.cos(f),vy:v*Math.sin(f),v:Math.abs(v),N:m*(v*v/R+g*Math.cos(f)),угол:f*180/Math.PI,где:'на нити'}; },
+      const N=t.learner==='петля'?m*(v*v/R+g*Math.cos(t.f)):t.learner==='slope'?m*g*Math.cos(this.β):m*g;
+      return {x:t.x,y:t.y,vx:t.tx*v,vy:t.ty*v,v:Math.abs(v),N,angle:t.learner==='петля'?t.f*180/Math.PI:NaN,where:t.learner}; }
+    if(p.mode==='sphere'){ const f=s.f, v=R*s.w; return {x:R*Math.sin(f),y:R*Math.cos(f),vx:v*Math.cos(f),vy:-v*Math.sin(f),v:Math.abs(v),N:m*(g*Math.cos(f)-v*v/R),angle:f*180/Math.PI,where:'на сфере'}; }
+    const f=s.f, v=R*s.w; return {x:R*Math.sin(f),y:-R*Math.cos(f),vx:v*Math.cos(f),vy:v*Math.sin(f),v:Math.abs(v),N:m*(v*v/R+g*Math.cos(f)),angle:f*180/Math.PI,where:'на нити'}; },
   accelOf(p,s,q,w){ const g=p.g, R=p.R;
     if(p.mode==='loop'){ const D=this.D(p); if(q<0) return g*Math.sin(this.β); if(q<D) return 0; if(q<=D+2*Math.PI*R) return -g*Math.sin((q-D)/R); return 0; }
     if(p.mode==='sphere') return g/R*Math.sin(q);
@@ -1829,20 +1829,20 @@ loop:{
         const D=this.D(p), re=p.mode==='loop'?(f0<D&&f1>=D)||(f0<D+2*Math.PI*R&&f1>=D+2*Math.PI*R):(Math.sign(f0)!==Math.sign(f1)&&f0!==0);
         if(re){ s.event={type:'bottom',t:s.t}; s.__stop=`Нижняя точка: v = ${stt.v.toFixed(2)} м/с, ${p.mode==='thread'?'натяжение':'реакция'} ${stt.N.toFixed(2)} Н`; return; } }
       // отрыв: сила реакции стала отрицательной (на петле — только в её верхней половине)
-      const allowed=p.mode==='sphere'||p.mode==='thread'||(stt.где==='петля');
+      const allowed=p.mode==='sphere'||p.mode==='thread'||(stt.where==='петля');
       if(allowed&&stt.N<0){ // уточняем момент линейно по N
         const d=wasBefore.N/(wasBefore.N-stt.N), xs=x+(x1-x)*d, ws=w+(w1-w)*d; s[key]=xs; s.w=ws; s.t-=h*(1-d);
-        const o=this.stateOf(s,p); s.flight={x:o.x,y:o.y,vx:o.vx,vy:o.vy}; s.detachAt={x:o.x,y:o.y,v:o.v,угол:o.угол,t:s.t};
+        const o=this.stateOf(s,p); s.flight={x:o.x,y:o.y,vx:o.vx,vy:o.vy}; s.detachAt={x:o.x,y:o.y,v:o.v,angle:o.angle,t:s.t};
         if(p.stopDetach){ s.event={type:'detach',t:s.t};
           const hgt=p.mode==='loop'?o.y:p.mode==='sphere'?o.y:o.y;
-          s.__stop=`Отрыв: t = ${s.t.toFixed(3)} с, высота ${hgt.toFixed(3)} м, скорость ${o.v.toFixed(3)} м/с, угол ${o.угол.toFixed(1)}°`; return; }
+          s.__stop=`Отрыв: t = ${s.t.toFixed(3)} с, высота ${hgt.toFixed(3)} м, скорость ${o.v.toFixed(3)} м/с, угол ${o.angle.toFixed(1)}°`; return; }
       }
     }
     if(p.tStop>0&&s.t>=p.tStop-1e-9){ s.event={type:'time',t:s.t}; s.__stop=`Остановка по времени: t = ${s.t.toFixed(2)} с`; } },
   readouts(s,p){ const s2=this.stateOf(s,p), E=p.m*(s2.v*s2.v/2+p.g*s2.y);
     return [['t',s.t,'с'],['скорость v',s2.v,'м/с'],['высота y',s2.y,'м'],
       [p.mode==='thread'?'натяжение нити T':'сила реакции N',s2.N,'Н'],[p.mode==='thread'?'T / mg':'N / mg',s2.N/(p.m*p.g),''],
-      [p.mode==='sphere'?'угол от вершины':'угол от нижней точки',s2.угол,'°'],['полная энергия',E,'Дж'],['где тело',s2.где,'']]; },
+      [p.mode==='sphere'?'угол от вершины':'угол от нижней точки',s2.angle,'°'],['полная энергия',E,'Дж'],['где тело',s2.where,'']]; },
   graphs:[
     {label:'Сила реакции (натяжение)',unit:'Н',series:['N'],get(s,p){ return [SIMS.loop.stateOf(s,p).N,null]; }},
     {label:'Скорость',unit:'м/с',series:['v'],get(s,p){ return [SIMS.loop.stateOf(s,p).v,null]; }}
@@ -1888,7 +1888,7 @@ loop:{
     // скорость и сила реакции
     const k=Math.min(0.35*R/Math.max(s2.v,1e-9),8*pk*10);
     if(s2.v>1e-6) v.arrow(ctx,s2.x,s2.y,s2.x+s2.vx*k,s2.y+s2.vy*k,meas);
-    if(!s.flight&&Math.abs(s2.N)>1e-9&&s2.где!=='горка'&&s2.где!=='пол'){ const nx=(C[0]-s2.x)/R, ny=(C[1]-s2.y)/R, kN=0.3*R/(p.m*p.g)*Math.sign(p.mode==='sphere'?-1:1);
+    if(!s.flight&&Math.abs(s2.N)>1e-9&&s2.where!=='slope'&&s2.where!=='floor'){ const nx=(C[0]-s2.x)/R, ny=(C[1]-s2.y)/R, kN=0.3*R/(p.m*p.g)*Math.sign(p.mode==='sphere'?-1:1);
       v.arrow(ctx,s2.x,s2.y,s2.x+nx*s2.N*kN,s2.y+ny*s2.N*kN,sec); v.label(ctx,`${p.mode==='thread'?'T':'N'} = ${s2.N.toFixed(1)} Н`,s2.x+nx*s2.N*kN,s2.y+ny*s2.N*kN,8,10,sec); }
     ctx.fillStyle=acc; ctx.beginPath(); ctx.arc(s2.x,s2.y,Math.max(0.07*R,v.lw(6)),0,7); ctx.fill();
   },
@@ -2565,7 +2565,7 @@ cmass:{
     {key:'tStop',label:'В момент t (0 — выкл)',unit:'с',min:0,max:600,step:0.1,default:0}
   ],
   /* ---- снаряд ---- */
-  снаряд(p){ const th=p.th*Math.PI/180, vx=p.v0*Math.cos(th), vy=p.v0*Math.sin(th), tt=vy/p.g, H=vy*vy/(2*p.g), xt=vx*tt;
+  projectile(p){ const th=p.th*Math.PI/180, vx=p.v0*Math.cos(th), vy=p.v0*Math.sin(th), tt=vy/p.g, H=vy*vy/(2*p.g), xt=vx*tt;
     const v1=p.k1*vx, v2=(vx-p.fr*v1)/(1-p.fr), tf=Math.sqrt(2*H/p.g);
     return {vx,vy,tt,H,xt,v1,v2,tf,T:tt+tf}; },
   /* ---- маятник ---- */
@@ -2574,8 +2574,8 @@ cmass:{
     if(p.mode==='pend'){ s.th=0; s.w=0; s.hit_=false; s.max=0; }
     return s; },
   step(s,dt,p){ if(s.event) return; let t=s.t+dt; if(p.tStop>0) t=Math.min(t,p.tStop);
-    if(p.mode==='boat'){ const T=p.Lb/p.u; if(p.stopEnd&&t>=T&&s.t<T){ s.t=T; s.event={type:'end',t:T}; s.__stop=`Человек дошёл до конца лодки: t = ${T.toFixed(2)} с, лодка сместилась на ${this.лодка(p,T).X.toFixed(3)} м`; return; } }
-    if(p.mode==='shell'){ const K_=this.снаряд(p); if(p.stopEnd&&t>=K_.T&&s.t<K_.T){ s.t=K_.T; s.event={type:'land',t:K_.T};
+    if(p.mode==='boat'){ const T=p.Lb/p.u; if(p.stopEnd&&t>=T&&s.t<T){ s.t=T; s.event={type:'end',t:T}; s.__stop=`Человек дошёл до конца лодки: t = ${T.toFixed(2)} с, лодка сместилась на ${this.boat(p,T).X.toFixed(3)} м`; return; } }
+    if(p.mode==='shell'){ const K_=this.projectile(p); if(p.stopEnd&&t>=K_.T&&s.t<K_.T){ s.t=K_.T; s.event={type:'land',t:K_.T};
       s.__stop=`Осколки упали: t = ${K_.T.toFixed(2)} с; первый в ${(K_.xt+K_.v1*K_.tf).toFixed(1)} м, второй в ${(K_.xt+K_.v2*K_.tf).toFixed(1)} м`; return; } }
     if(p.mode==='pend'){ const U_=this.hit_(p), n=20, h=(t-s.t)/n;
       for(let k=0;k<n;k++){ const tk=s.t+h*(k+1);
@@ -2586,17 +2586,17 @@ cmass:{
           s.event={type:'max',t:s.t}; s.__stop=`Наибольшее отклонение: ${(s.th*180/Math.PI).toFixed(2)}°, подъём ${(p.Lp*(1-Math.cos(s.th))).toFixed(4)} м`; return; }
         s.th=th1; s.w=w1; s.max=Math.max(s.max,s.th); } }
     s.t=t; if(p.tStop>0&&t>=p.tStop){ s.event={type:'time',t}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; } },
-  лодка(p,t){ const sp=Math.min(p.u*t,p.Lb), X=-p.mh*sp/(p.mh+p.M); return {sp,X,xh:X+sp,v:t<p.Lb/p.u?-p.mh*p.u/(p.mh+p.M):0}; },
+  boat(p,t){ const sp=Math.min(p.u*t,p.Lb), X=-p.mh*sp/(p.mh+p.M); return {sp,X,xh:X+sp,v:t<p.Lb/p.u?-p.mh*p.u/(p.mh+p.M):0}; },
   readouts(s,p){ const out=[['t',s.t,'с']];
-    if(p.mode==='boat'){ const L_=this.лодка(p,s.t), cm=(p.M*(L_.X+p.Lb/2)+p.mh*L_.xh)/(p.M+p.mh);
+    if(p.mode==='boat'){ const L_=this.boat(p,s.t), cm=(p.M*(L_.X+p.Lb/2)+p.mh*L_.xh)/(p.M+p.mh);
       out.push(['смещение лодки',L_.X,'м'],['смещение человека относительно земли',L_.xh,'м'],['скорость лодки',L_.v,'м/с'],['центр масс системы x',cm,'м']); }
-    else if(p.mode==='shell'){ const K_=this.снаряд(p), t=s.t, oc=[this.fragment(p,0,t),this.fragment(p,1,t)], cmx=p.fr*oc[0].x+(1-p.fr)*oc[1].x, cmy=p.fr*oc[0].y+(1-p.fr)*oc[1].y;
+    else if(p.mode==='shell'){ const K_=this.projectile(p), t=s.t, oc=[this.fragment(p,0,t),this.fragment(p,1,t)], cmx=p.fr*oc[0].x+(1-p.fr)*oc[1].x, cmy=p.fr*oc[0].y+(1-p.fr)*oc[1].y;
       out.push(['центр масс x',cmx,'м'],['центр масс y',cmy,'м'],['осколок 1: x',oc[0].x,'м'],['осколок 2: x',oc[1].x,'м'],['высота разрыва',t>=K_.tt?K_.H:NaN,'м']); }
     else { const U_=this.hit_(p), M=p.mb+p.Mb, v=s.hit_?Math.abs(s.w)*p.Lp:0, h=p.Lp*(1-Math.cos(s.th));
       out.push(['угол нити',s.th*180/Math.PI,'°'],['высота подъёма бруска',h,'м'],['скорость бруска',v,'м/с'],
         ['энергия пули до удара',p.mb*p.vb*p.vb/2,'Дж'],['механическая энергия после удара',s.hit_?M*v*v/2+M*p.g*h:NaN,'Дж']); }
     return out; },
-  fragment(p,i,t){ const K_=this.снаряд(p);
+  fragment(p,i,t){ const K_=this.projectile(p);
     if(t<=K_.tt) return {x:K_.vx*t,y:K_.vy*t-p.g*t*t/2};
     const τ=Math.min(t-K_.tt,K_.tf), v=i?K_.v2:K_.v1; return {x:K_.xt+v*τ,y:Math.max(0,K_.H-p.g*τ*τ/2)}; },
   graphs:[{label:'Центр масс по горизонтали',unit:'м',series:['x ЦМ'],get(s,p){ const r=SIMS.cmass.readouts(s,p).find(q=>/центр масс/.test(q[0])); return [r?r[1]:null,null]; }}],
@@ -2609,14 +2609,14 @@ cmass:{
   ],
   fit(p,vp){ const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320; let x0,x1,y0,y1;
     if(p.mode==='boat'){ x0=-p.Lb*0.6; x1=p.Lb*1.6; y0=-p.Lb*0.3; y1=p.Lb*0.5; }
-    else if(p.mode==='shell'){ const K_=this.снаряд(p), xs=[0,K_.xt+K_.v1*K_.tf,K_.xt+K_.v2*K_.tf,2*K_.xt]; x0=Math.min(...xs); x1=Math.max(...xs); y0=0; y1=K_.H*1.2; const d=(x1-x0)*0.08; x0-=d; x1+=d; }
+    else if(p.mode==='shell'){ const K_=this.projectile(p), xs=[0,K_.xt+K_.v1*K_.tf,K_.xt+K_.v2*K_.tf,2*K_.xt]; x0=Math.min(...xs); x1=Math.max(...xs); y0=0; y1=K_.H*1.2; const d=(x1-x0)*0.08; x0-=d; x1+=d; }
     else { x0=-p.Lp*1.3; x1=p.Lp*1.3; y0=-p.Lp*1.25; y1=p.Lp*0.3; }
     const scale=clamp(Math.min((W-60)/((x1-x0)*PX_PER_M),(H-60)/((y1-y0)*PX_PER_M)),0.0005,40); return {x:(x0+x1)/2,y:(y0+y1)/2,scale}; },
   anchors(s,p){ return [{x:0,y:0}]; },
   draw(ctx,s,v,p){
     const ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'), pk=1/ppm();
     const cm2=(x,y)=>{ ctx.fillStyle=meas; ctx.beginPath(); ctx.moveTo(x,y+6*pk); ctx.lineTo(x-6*pk,y-5*pk); ctx.lineTo(x+6*pk,y-5*pk); ctx.closePath(); ctx.fill(); };
-    if(p.mode==='boat'){ const L_=this.лодка(p,s.t), L=p.Lb, h=L*0.12, cm=(p.M*(L_.X+L/2)+p.mh*L_.xh)/(p.M+p.mh);
+    if(p.mode==='boat'){ const L_=this.boat(p,s.t), L=p.Lb, h=L*0.12, cm=(p.M*(L_.X+L/2)+p.mh*L_.xh)/(p.M+p.mh);
       ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); for(let x=-L;x<=2*L;x+=L/30){ const y=0.012*L*Math.sin(x*12/L+s.t*2); x>-L?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
       ctx.fillStyle=ink2; ctx.beginPath(); ctx.moveTo(L_.X-L*0.03,h); ctx.lineTo(L_.X+L*1.03,h); ctx.lineTo(L_.X+L*0.92,-h*0.4); ctx.lineTo(L_.X+L*0.08,-h*0.4); ctx.closePath(); ctx.fill();
       const hx=L_.xh, ph=L*0.22; ctx.strokeStyle=acc; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(hx,h); ctx.lineTo(hx,h+ph); ctx.stroke();
@@ -2625,7 +2625,7 @@ cmass:{
       cm2(cm,h*0.4); v.label(ctx,'центр масс стоит',cm,0.45*L,6,-4,meas);
       ctx.strokeStyle=ink3; ctx.setLineDash([v.lw(2),v.lw(3)]); ctx.beginPath(); ctx.moveTo(0,-0.2*L); ctx.lineTo(0,h); ctx.stroke(); ctx.setLineDash([]);
       if(Math.abs(L_.X)>1e-6){ v.arrow(ctx,0,-0.2*L,L_.X,-0.2*L,ink2); v.label(ctx,`лодка ${L_.X.toFixed(2)} м`,L_.X/2,-0.2*L,0,14,ink2); } }
-    else if(p.mode==='shell'){ const K_=this.снаряд(p);
+    else if(p.mode==='shell'){ const K_=this.projectile(p);
       ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(1.6); ctx.beginPath(); ctx.moveTo(-1e5,0); ctx.lineTo(1e5,0); ctx.stroke();
       ctx.strokeStyle=meas; ctx.globalAlpha=.55; ctx.setLineDash([v.lw(4),v.lw(4)]); ctx.lineWidth=v.lw(1.2); ctx.beginPath();
       for(let k=0;k<=80;k++){ const τ=2*K_.tt*k/80; const x=K_.vx*τ, y=K_.vy*τ-p.g*τ*τ/2; k?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
@@ -2681,15 +2681,15 @@ rotor:{
     if(p.mode==='unwind'){ const a=p.m1*g/(p.m1+k*p.m0); return {a,T1:p.m1*(g-a),T2:NaN,rad:p.R}; }
     const a=g/(1+k*p.R*p.R/(p.r*p.r)); return {a,T1:p.m0*(g-a),T2:NaN,rad:p.r}; },
   init(p){ return {t:0,event:null,__stop:null}; },
-  путь(p,t){ const d=this.dyn(p); return {s:d.a*t*t/2, v:d.a*t, φ:d.a*t*t/2/d.rad, ω:d.a*t/d.rad}; },
+  path_(p,t){ const d=this.dyn(p); return {s:d.a*t*t/2, v:d.a*t, φ:d.a*t*t/2/d.rad, ω:d.a*t/d.rad}; },
   step(s,dt,p){ if(s.event) return; let t=s.t+dt; if(p.tStop>0) t=Math.min(t,p.tStop);
     const d=this.dyn(p);
-    if(p.stopH&&Math.abs(d.a)>1e-12){ const th=Math.sqrt(2*p.h/Math.abs(d.a)); if(t>=th&&s.t<th){ s.t=th; const P_=this.путь(p,th);
+    if(p.stopH&&Math.abs(d.a)>1e-12){ const th=Math.sqrt(2*p.h/Math.abs(d.a)); if(t>=th&&s.t<th){ s.t=th; const P_=this.path_(p,th);
       s.event={type:'h',t:th}; s.__stop=`Груз прошёл ${p.h} м: t = ${th.toFixed(3)} с, v = ${Math.abs(P_.v).toFixed(3)} м/с`; return; } }
     s.t=t; if(p.tStop>0&&t>=p.tStop){ s.event={type:'time',t}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; } },
-  readouts(s,p){ const P_=this.путь(p,s.t);
+  readouts(s,p){ const P_=this.path_(p,s.t);
     return [['t',s.t,'с'],['путь груза',Math.abs(P_.s),'м'],['скорость груза',Math.abs(P_.v),'м/с'],['угловая скорость блока',Math.abs(P_.ω),'рад/с'],['обороты блока',Math.abs(P_.φ)/(2*Math.PI),'']]; },
-  graphs:[{label:'Скорость груза',unit:'м/с',series:['v'],get(s,p){ return [Math.abs(SIMS.rotor.путь(p,s.t).v),null]; }}],
+  graphs:[{label:'Скорость груза',unit:'м/с',series:['v'],get(s,p){ return [Math.abs(SIMS.rotor.path_(p,s.t).v),null]; }}],
   presets:[
     {name:'Блок-диск и грузы 3 и 1 кг',values:{mode:'atwood',shape:'disk',m0:2,R:0.2,m1:3,m2:1,g:9.8,h:2,stopH:true,tStop:0}},
     {name:'Лёгкий блок: обычная машина Атвуда',values:{mode:'atwood',shape:'disk',m0:0,R:0.2,m1:3,m2:1,g:9.8,h:2,stopH:true,tStop:0}},
@@ -2704,7 +2704,7 @@ rotor:{
     return {x:0,y:(top+bot)/2,scale}; },
   anchors(s,p){ return [{x:0,y:0}]; },
   draw(ctx,s,v,p){
-    const R=p.R, d=this.dyn(p), P_=this.путь(p,s.t), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), pk=1/ppm();
+    const R=p.R, d=this.dyn(p), P_=this.path_(p,s.t), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), pk=1/ppm();
     const wheel=(x,y,rr,φ,rays)=>{ ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.arc(x,y,rr,0,7); ctx.stroke();
       ctx.fillStyle=v.c('--panel-2'); ctx.globalAlpha=.6; ctx.fill(); ctx.globalAlpha=1;
       ctx.lineWidth=v.lw(1.2); for(let k=0;k<rays;k++){ const a=φ+k*2*Math.PI/rays; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+rr*Math.cos(a),y+rr*Math.sin(a)); ctx.stroke(); }
@@ -3976,7 +3976,7 @@ buoyancy:{
     {key:'press', label:'Эпюра давления',type:'check',default:true}
   ],
   RHO:{water:1000, oil:900, sea:1025, merc:13546},
-  nameOf:{water:'вода', oil:'масло', sea:'морская вода', merc:'ртуть', custom:'жидкость'},
+  nameOf:{water:'вода', oil:'масло', sea:'морская вода', merc:'ртуть', custom:'liquid'},
   rhoL(p){ return p.liq==='custom'?(p.rhoC||1000):this.RHO[p.liq]; },
   vol(p){ return p.shape==='cube'? Math.pow(p.a,3) : (4/3)*Math.PI*Math.pow(p.a,3); },
   mass(p){ return p.rho*this.vol(p); },
@@ -4085,11 +4085,11 @@ buoyancy:{
     const tone={water:'вода',oil:'масло',sea:'вода',merc:'ртуть'}[p.liq]||'вода';
     const H=this.height(p), yc=-s.d+H/2, am=p.mode==='scale'?0:Math.min(0.03,Math.abs(s.v)*0.05);
     const topOf=x=>{ const r=Math.abs(x)-p.a*(p.shape==='cube'?0.5:1); return r>0?am*Math.sin(r*14-s.t*9)*Math.exp(-r*1.6):0; };
-    ART.жидкость(ctx,-W,-D,W,0,{tone,topOf});
+    ART.liquid(ctx,-W,-D,W,0,{tone,topOf});
     v.label(ctx,`${this.nameOf[p.liq]}, ρж = ${rl} кг/м³`,-W,0,4,-12,ink);
     if(p.press){
       const pmax=rl*p.g*D, sc=0.9/Math.max(pmax,1), x0=W+0.08;
-      ctx.fillStyle=ART.cc_(ART.tt_('--measure'),0.08); ctx.beginPath(); ctx.moveTo(x0,0); ctx.lineTo(x0+pmax*sc,-D); ctx.lineTo(x0,-D); ctx.closePath(); ctx.fill();
+      ctx.fillStyle=ART.cc_(ART.term('--measure'),0.08); ctx.beginPath(); ctx.moveTo(x0,0); ctx.lineTo(x0+pmax*sc,-D); ctx.lineTo(x0,-D); ctx.closePath(); ctx.fill();
       ctx.strokeStyle=meas; ctx.globalAlpha=.65; ctx.lineWidth=v.lw(1.2);
       ctx.beginPath(); ctx.moveTo(x0,0); ctx.lineTo(x0+pmax*sc,-D); ctx.lineTo(x0,-D); ctx.stroke();
       for(let i=1;i<=5;i++){ const h=D*i/5; ctx.beginPath(); ctx.moveTo(x0,-h); ctx.lineTo(x0+rl*p.g*h*sc,-h); ctx.stroke(); }
@@ -4099,7 +4099,7 @@ buoyancy:{
     const mat=p.rho<300?'пенопласт':p.rho<880?'дерево':p.rho<960?'лёд':p.rho<1600?'пластик':p.rho<3500?'камень':p.rho<9500?'сталь':'свинец';
     const body_=()=>{ ctx.beginPath(); if(p.shape==='cube') ctx.rect(-p.a/2,yc-p.a/2,p.a,p.a); else ctx.arc(0,yc,p.a,0,7); };
     // тело непрозрачно: сначала фон, сверху тон акцента
-    body_(); ctx.fillStyle=v.c('--canvas'); ctx.fill(); ctx.fillStyle=ART.cc_(ART.tt_('--accent'),0.28); ctx.fill();
+    body_(); ctx.fillStyle=v.c('--canvas'); ctx.fill(); ctx.fillStyle=ART.cc_(ART.term('--accent'),0.28); ctx.fill();
     ctx.save(); body_(); ctx.clip(); ctx.fillStyle=ART.liquidFill(tone,1.4); ctx.fillRect(-p.a*1.2,-D,p.a*2.4,D+topOf(0)); ctx.restore();
     body_(); ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.6); ctx.stroke();
     ART.beaker(ctx,-W,W,-D,0.7);
@@ -4108,7 +4108,7 @@ buoyancy:{
     if(p.mode==='scale'){ const mg=this.mass(p)*p.g, F=mg-this.FA(p,s.d), yt=yc+H/2, ys=0.95, w=0.14, h=0.6;
       ctx.strokeStyle=ink; ctx.lineWidth=1.2*px; ctx.beginPath(); ctx.moveTo(0,yt); ctx.lineTo(0,ys); ctx.stroke();
       ctx.strokeRect(-w,ys,2*w,h);
-      ctx.fillStyle=ART.cc_(ART.tt_('--accent'),0.8); ctx.fillRect(-w*0.5,ys+h*(1-clamp(F/Math.max(mg,1e-9),0,1)),w,h*clamp(F/Math.max(mg,1e-9),0,1));
+      ctx.fillStyle=ART.cc_(ART.term('--accent'),0.8); ctx.fillRect(-w*0.5,ys+h*(1-clamp(F/Math.max(mg,1e-9),0,1)),w,h*clamp(F/Math.max(mg,1e-9),0,1));
       ctx.beginPath(); for(let k=0;k<=10;k++){ ctx.moveTo(w*0.55,ys+h*k/10); ctx.lineTo(w*(k%5?0.8:1),ys+h*k/10); } ctx.stroke();
       v.label(ctx,`динамометр: ${F.toFixed(1)} Н (в воздухе ${mg.toFixed(1)} Н)`,w,ys+h,8,0,acc); }
     if(p.forces){
@@ -4399,31 +4399,31 @@ lift:{
     let vpk=vm, t1=vm/a, d1=vm*vm/(2*a), tc=(d-2*d1)/vm;
     if(tc<0){ vpk=Math.sqrt(a*d); t1=vpk/a; d1=d/2; tc=0; }
     const T=2*t1+tc;
-    if(t<=0) return {s:0,v:0,acc:a,фаза:'разгон',T,t1,tc,d1,vpk};
-    if(t<t1) return {s:a*t*t/2,v:a*t,acc:a,фаза:'разгон',T,t1,tc,d1,vpk};
-    if(t<t1+tc) return {s:d1+vpk*(t-t1),v:vpk,acc:0,фаза:'равномерный ход',T,t1,tc,d1,vpk};
-    if(t<T){ const τ=t-t1-tc; return {s:d1+vpk*tc+vpk*τ-a*τ*τ/2,v:vpk-a*τ,acc:-a,фаза:'торможение',T,t1,tc,d1,vpk}; }
-    return {s:d,v:0,acc:0,фаза:'приехали',T,t1,tc,d1,vpk};
+    if(t<=0) return {s:0,v:0,acc:a,phase:'разгон',T,t1,tc,d1,vpk};
+    if(t<t1) return {s:a*t*t/2,v:a*t,acc:a,phase:'разгон',T,t1,tc,d1,vpk};
+    if(t<t1+tc) return {s:d1+vpk*(t-t1),v:vpk,acc:0,phase:'равномерный ход',T,t1,tc,d1,vpk};
+    if(t<T){ const τ=t-t1-tc; return {s:d1+vpk*tc+vpk*τ-a*τ*τ/2,v:vpk-a*τ,acc:-a,phase:'торможение',T,t1,tc,d1,vpk}; }
+    return {s:d,v:0,acc:0,phase:'приехали',T,t1,tc,d1,vpk};
   },
   /* Кинематика кабины по оси «вверх»: высота, скорость, ускорение, фаза. */
   cabin(p,t){
     if(p.mode==='break'){
       const H=Math.max(0,p.H), tb=Math.max(0,p.tBreak);
-      if(t<tb) return {y:H,v:0,a:0,фаза:'трос держит',freedom:false};
+      if(t<tb) return {y:H,v:0,a:0,phase:'трос держит',freedom:false};
       const τ=t-tb, y=H-p.g*τ*τ/2;
-      if(y<=0) return {y:0,v:0,a:0,фаза:'удар о дно шахты',freedom:false,bottomOf:true};
-      return {y,v:-p.g*τ,a:-p.g,фаза:'свободное падение',freedom:true};
+      if(y<=0) return {y:0,v:0,a:0,phase:'удар о дно шахты',freedom:false,bottomOf:true};
+      return {y,v:-p.g*τ,a:-p.g,phase:'свободное падение',freedom:true};
     }
     const σ=p.dir==='down'?-1:1, y0=p.dir==='down'?p.H:0, pr=this.profileOf(p,t);
-    return {y:y0+σ*pr.s,v:σ*pr.v,a:σ*pr.acc,фаза:pr.фаза,T:pr.T};
+    return {y:y0+σ*pr.s,v:σ*pr.v,a:σ*pr.acc,phase:pr.phase,T:pr.T};
   },
-  вес(p,k){ return Math.max(0,p.m*(p.g+k.a)); },
+  weight(p,k){ return Math.max(0,p.m*(p.g+k.a)); },
   init(p){ const s={t:0,event:null,__stop:null}; Object.assign(s,this.cabin(p,0)); return s; },
   step(s,dt,p){
     if(s.event) return;
     const t=s.t+dt, k=this.cabin(p,t);
     Object.assign(s,k); s.t=t;
-    if(p.mode==='trip'&&k.фаза==='приехали'){
+    if(p.mode==='trip'&&k.phase==='приехали'){
       s.event={t,type:'arrive'};
       if(p.stopEnd) s.__stop=`Лифт приехал: ${p.H} м за ${k.T.toFixed(2)} с`;
     }
@@ -4434,9 +4434,9 @@ lift:{
     }
   },
   readouts(s,p){
-    const P=this.вес(p,s);
+    const P=this.weight(p,s);
     return [['t',s.t,'с'],
-      ['фаза',s.фаза,''],
+      ['фаза',s.phase,''],
       ['высота кабины h',s.y,'м'],
       ['скорость v (ось вверх)',s.v,'м/с'],
       ['ускорение a (ось вверх)',s.a,'м/с²'],
@@ -4449,7 +4449,7 @@ lift:{
     {label:'h(t) — высота кабины',unit:'м',series:['h'],get:s=>[s.y,null]},
     {label:'v(t) — скорость (наклон h(t))',unit:'м/с',slope_:0,series:['v'],get:s=>[s.v,null]},
     {label:'a(t) — ускорение (наклон v(t))',unit:'м/с²',slope_:1,series:['a'],get:s=>[s.a,null]},
-    {label:'Вес P и сила тяжести mg',unit:'Н',series:['P','mg'],get(s,p){ return [SIMS.lift.вес(p,s),p.m*p.g]; }}
+    {label:'Вес P и сила тяжести mg',unit:'Н',series:['P','mg'],get(s,p){ return [SIMS.lift.weight(p,s),p.m*p.g]; }}
   ],
   presets:[
     {name:'Скоростной лифт небоскрёба',values:{mode:'trip',dir:'up',H:240,a:1.2,vmax:10,m:70}},
@@ -4469,7 +4469,7 @@ lift:{
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'),
           ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line'), ok=v.c('--ok'), panel=v.c('--panel');
-    const P=this.вес(p,s), mg=p.m*p.g, Hs=Math.max(3,p.H);
+    const P=this.weight(p,s), mg=p.m*p.g, Hs=Math.max(3,p.H);
     /* ---- шахта целиком: 8 единиц схемы на весь путь ---- */
     const sx0=6.2, sx1=7.8, sy0=0, sy1=8.2, k=(sy1-sy0)/Hs;
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.4);
@@ -4548,7 +4548,7 @@ lift:{
       v.arrow(ctx,ax,ay,ax,ay+La,meas);
       v.label(ctx,`a = ${Math.abs(s.a).toFixed(1)} м/с² ${s.a>0?'вверх':'вниз'}`,ax,ay+La,-118,s.a>0?-10:12,meas);
     }
-    v.label(ctx,s.фаза+(s.v?` · v = ${Math.abs(s.v).toFixed(1)} м/с ${s.v>0?'вверх':'вниз'}`:''),bx0,by1,0,-12,ink2);
+    v.label(ctx,s.phase+(s.v?` · v = ${Math.abs(s.v).toFixed(1)} м/с ${s.v>0?'вверх':'вниз'}`:''),bx0,by1,0,-12,ink2);
     // что значит вес здесь и сейчас
     let meaning;
     if(relOf<0.02) meaning='невесомость: весы ничего не показывают, хотя сила тяжести та же';

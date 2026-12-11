@@ -1601,7 +1601,7 @@ refraction:{
     v.text(ctx,`${nm[p.mat1]}, n₁ = ${n1.toFixed(3)}`,-4.85,3.72,ink3,10,'left',true);
     v.text(ctx,`${nm[p.mat2]}, n₂ = ${n2.toFixed(3)}`,-4.85,-3.72,ink3,10,'left',true);
     if(p.norm){
-      QS.пунктир(ctx,v,0,-3.9,0,3.9,ink3,.6);
+      QS.dashed(ctx,v,0,-3.9,0,3.9,ink3,.6);
       v.text(ctx,'нормаль',0.1,3.75,ink3,9.5,'left');
     }
     // волновые фронты: цвет — цвет самой волны; в плотной среде они теснее (λ/n)
@@ -1639,7 +1639,7 @@ refraction:{
       if(t2!==null){ const r2=t2*Math.PI/180; arc(0,-1,Math.sin(r2),-Math.cos(r2),1.0,acc,`θ₂ = ${t2.toFixed(1)}°`); }
       if(cr!==null){
         const cx2=-L*Math.sin(cr*Math.PI/180), cy2=L*Math.cos(cr*Math.PI/180);
-        QS.пунктир(ctx,v,0,0,cx2,cy2,dang,.45);
+        QS.dashed(ctx,v,0,0,cx2,cy2,dang,.45);
         v.label(ctx,`предельный ${cr.toFixed(1)}°`,cx2,cy2,-30,-6,dang);
       }
     }
@@ -2042,7 +2042,7 @@ grating:{
       let lastItem=-1e9;
       for(const q of qs.slice().sort((a,b)=>yOf(a.th)-yOf(b.th))){
         const y=yOf(q.th); if(Math.abs(y)>HH) continue;
-        if(p.mode==='grating'){ QS.пунктир(ctx,v,XS,0,XSCR,y,sec,.45); }
+        if(p.mode==='grating'){ QS.dashed(ctx,v,XS,0,XSCR,y,sec,.45); }
         ctx.fillStyle=p.mode==='grating'?sec:ink3; ctx.beginPath(); ctx.arc(XSCR,y,v.lw(2.6),0,7); ctx.fill();
         if((y-lastItem)*px>13 && Math.abs(q.m)<=6){ v.text(ctx,p.mode==='grating'?`m=${q.m}`:`мин ${q.m}`,XSCR-0.15,y,p.mode==='grating'?sec:ink3,9.5,'right'); lastItem=y; }
       }

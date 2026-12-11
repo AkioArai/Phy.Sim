@@ -46,7 +46,7 @@ const WAVES7={
   rng(seedOf){ let s=(seedOf>>>0)||1; return ()=>{ s^=s<<13; s>>>=0; s^=s>>17; s^=s<<5; s>>>=0; return s/4294967296; }; },
   _points:{},
   /* n точек, равномерно рассыпанных по прямоугольнику, — один раз на ключ */
-  точки(key_,n,x0,x1,y0,y1){ const k=key_+n+x0+x1+y0+y1; if(this._points[k]) return this._points[k];
+  pointsOf(key_,n,x0,x1,y0,y1){ const k=key_+n+x0+x1+y0+y1; if(this._points[k]) return this._points[k];
     const g=this.rng(n*7919+key_.length), out=[]; for(let i=0;i<n;i++) out.push([x0+(x1-x0)*g(),y0+(y1-y0)*g()]);
     return this._points[k]=out; },
   /* светящаяся точка: ореол и ядро; r — в пикселях */
@@ -81,10 +81,10 @@ sound:{
   ],
   MED:{air:{v:343,ρ:1.204,name_:'воздух'},water:{v:1482,ρ:998,name_:'вода'},steel:{v:5960,ρ:7850,name_:'сталь'},he:{v:1007,ρ:0.166,name_:'гелий'}},
   I0:1e-12,
-  м(p){ return this.MED[p.med]||this.MED.air; },
+  m(p){ return this.MED[p.med]||this.MED.air; },
   I(p){ return this.I0*Math.pow(10,p.L/10); },
-  pa(p){ const m=this.м(p); return Math.sqrt(2*m.ρ*m.v*this.I(p)); },
-  ξa(p){ const m=this.м(p); return this.pa(p)/(m.ρ*m.v*2*Math.PI*p.f); },
+  pa(p){ const m=this.m(p); return Math.sqrt(2*m.ρ*m.v*this.I(p)); },
+  ξa(p){ const m=this.m(p); return this.pa(p)/(m.ρ*m.v*2*Math.PI*p.f); },
   INTERVALS:[[1,'унисон'],[2,'октава'],[3/2,'квинта'],[4/3,'кварта'],[5/4,'большая терция'],[6/5,'малая терция'],[5/3,'большая секста'],[16/15,'малая секунда'],[45/32,'тритон']],
   interval(p){
     const r=Math.max(p.f,p.f2)/Math.min(p.f,p.f2); let better=null;
@@ -95,7 +95,7 @@ sound:{
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt){ s.t+=dt; },
   readouts(s,p){
-    const m=this.м(p), out=[['длина волны λ = v/f',m.v/p.f,'м'],['период T = 1/f',1000/p.f,'мс'],['скорость звука v',m.v,'м/с'],
+    const m=this.m(p), out=[['длина волны λ = v/f',m.v/p.f,'м'],['период T = 1/f',1000/p.f,'мс'],['скорость звука v',m.v,'м/с'],
       ['интенсивность I',this.I(p),'Вт/м²'],['амплитуда давления p₀',this.pa(p),'Па'],['амплитуда смещения ξ₀',this.ξa(p)*1e9,'нм'],
       ['на слух',p.f<20?'инфразвук — не слышен':p.f>20000?'ультразвук — не слышен':this.loudness(p.L),'']];
     if(p.two){ const i=this.interval(p); out.push(['частота биений |f₁ − f₂|',Math.abs(p.f-p.f2),'Гц'],
@@ -112,14 +112,14 @@ sound:{
   ],
   /* Показ замедлен и сжат, но порядок сохранён: длина полос растёт с λ = v/f
      (как корень, чтобы и 20 Гц, и 20 кГц помещались в кадр), частота мелькания — с f. */
-  VIEWMODE(p){ const m=this.м(p); return {λ:clamp(4*Math.sqrt(m.v/p.f/0.78),1.2,9), f:clamp(0.55*Math.pow(p.f/440,0.3),0.22,1.3)}; },
+  VIEWMODE(p){ const m=this.m(p); return {λ:clamp(4*Math.sqrt(m.v/p.f/0.78),1.2,9), f:clamp(0.55*Math.pow(p.f/440,0.3),0.22,1.3)}; },
   beats(p){ const Δ=Math.abs(p.f-p.f2); return p.two&&Δ>0&&Δ<=12&&Math.abs(p.f2/p.f-1)<0.08; },
   ξ(p,x,t){ const B_=this.VIEWMODE(p), k=2*Math.PI/B_.λ, ω=2*Math.PI*B_.f, f3=ω*t-k*x;
     if(!p.two) return Math.sin(f3);
     if(this.beats(p)){ const dUp=clamp(Math.abs(p.f-p.f2)*0.12,0.12,0.8);    // огибающая бежит вместе с волной
       return Math.cos(Math.PI*dUp*(t-x/(B_.λ*B_.f)))*Math.sin(f3); }
     const r=p.f2/p.f; return 0.5*(Math.sin(f3)+Math.sin(r*f3)); },
-  explanations(p){ const m=this.м(p);
+  explanations(p){ const m=this.m(p);
     if(p.two){ const Δ=Math.abs(p.f-p.f2), i=this.interval(p);
       return [[this.beats(p)?`биения: громкость пульсирует ${numberOnScene(Δ,3)} раз в секунду`:`два тона: ${i.name_}, f₂/f₁ = ${numberOnScene(p.f2/p.f,3)}`,css('--ink-2'),true]]; }
     return [[`${m.name_}: λ = v/f = ${numberOnScene(m.v/p.f,3)} м · ${p.f<20?'инфразвук':p.f>20000?'ультразвук':this.loudness(p.L)}`,css('--ink-2'),true]]; },
@@ -139,7 +139,7 @@ sound:{
     ctx.globalAlpha=1;
     // частицы воздуха
     ctx.fillStyle=ink2;
-    for(const [x0,y0] of WAVES7.точки('snd',620,0,X,-H,H)){ const x=x0+a*this.ξ(p,x0,t); if(x<0||x>X) continue;
+    for(const [x0,y0] of WAVES7.pointsOf('snd',620,0,X,-H,H)){ const x=x0+a*this.ξ(p,x0,t); if(x<0||x>X) continue;
       ctx.beginPath(); ctx.arc(x,y0,v.lw(1.5),0,7); ctx.fill(); }
     // три помеченные частицы: качаются на месте
     for(const x0 of [2.2,5,7.8]) WAVES7.spark(ctx,v,x0+a*this.ξ(p,x0,t),0.05,3.2,dang);
@@ -230,7 +230,7 @@ pipe:{
       ctx.globalAlpha=1; }
     // частицы воздуха
     ctx.fillStyle=ink2;
-    for(const [x0,y0] of WAVES7.точки('pipe',360,X0+0.05,X1-0.05,-h+0.12,h-0.12)){ const u=(x0-X0)/W;
+    for(const [x0,y0] of WAVES7.pointsOf('pipe',360,X0+0.05,X1-0.05,-h+0.12,h-0.12)){ const u=(x0-X0)/W;
       const x=clamp(x0+0.33*this.offset_(p,u)*c,X0+0.05,X1+0.3); ctx.beginPath(); ctx.arc(x,y0,v.lw(1.4),0,7); ctx.fill(); }
     // стоячая волна смещения: качается, узлы стоят
     if(p.disp){ const A_=0.72*h;
@@ -423,16 +423,16 @@ mirror:{
   explanations(p){ const f=this.f(p), Γ=this.Γ(p);
     return [[!isFinite(f)?'предмет в фокусе: после отражения лучи параллельны — изображения нет'
       :`1/d + 1/f = 1/F: f = ${numberOnScene(f,3)} см, Γ = ${numberOnScene(Γ,3)} — ${f>0?'действительное':'мнимое'}`,css('--ink-2'),true]]; },
-  рамка(p){ const f=this.f(p), Γ=this.Γ(p);
+  frame_(p){ const f=this.f(p), Γ=this.Γ(p);
     const leftOf=-(Math.max(p.d,isFinite(f)&&f>0?f:0,2*p.F)+6), rightOf=Math.max(10,isFinite(f)&&f<0?-f+6:10);
     const Hm=Math.max(10,p.h*1.6,isFinite(Γ)?Math.min(40,Math.abs(Γ)*p.h)*1.15:0);
     return {leftOf,rightOf,Hm}; },
-  fit(p,vp){ const r=this.рамка(p); return fitWithCaption(vp,r.rightOf-r.leftOf,2*r.Hm+4,(r.rightOf+r.leftOf)/2,0,this.explanations(p),30); },
+  fit(p,vp){ const r=this.frame_(p); return fitWithCaption(vp,r.rightOf-r.leftOf,2*r.Hm+4,(r.rightOf+r.leftOf)/2,0,this.explanations(p),30); },
   anchors(s,p){ return [{x:0,y:0},{x:-p.d,y:p.h},{x:-this.Fs(p),y:0}]; },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger');
     const linesOf=this.explanations(p); v.takeBottom(linesOf);
-    const F=this.Fs(p), R=2*F, f=this.f(p), Γ=this.Γ(p), d=p.d, h=p.h, {leftOf,rightOf,Hm}=this.рамка(p);
+    const F=this.Fs(p), R=2*F, f=this.f(p), Γ=this.Γ(p), d=p.d, h=p.h, {leftOf,rightOf,Hm}=this.frame_(p);
     // ось
     ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(leftOf,0); ctx.lineTo(rightOf,0); ctx.stroke(); ctx.globalAlpha=1;
     // зеркало: дуга с мягким отблеском, без штриховки
@@ -509,11 +509,11 @@ blackbody:{
     for(let i=0;i<400;i++){ const l=(i+0.5)*step_; s+=this.Mλ(T,l)*l; L.push(l); F.push(s); }
     return this._t={T,L,F:F.map(x=>x/s)}; },
   selectIt(T,u){ const t=this.table_(T); let a=0,b=t.F.length-1; while(a<b){ const m=(a+b)>>1; if(t.F[m]<u) a=m+1; else b=m; } return t.L[a]; },
-  init(p){ return {t:0,event:null,__stop:null,phot:[],traceOf:0,г:WAVES7.rng(5800)}; },
+  init(p){ return {t:0,event:null,__stop:null,phot:[],traceOf:0,g:WAVES7.rng(5800)}; },
   step(s,dt,p){ s.t+=dt; if(!s.phot) return;
     const frequency=4+46*clamp(Math.log10(this.M(p)/400+1)/5.2,0,1);
     s.traceOf+=dt*frequency;
-    while(s.traceOf>=1){ s.traceOf-=1; const a=s.г()*2*Math.PI; s.phot.push({x:Math.cos(a)*1.05,y:Math.sin(a)*1.05,ux:Math.cos(a),uy:Math.sin(a),λ:this.selectIt(p.T,s.г()),ascending:0}); }
+    while(s.traceOf>=1){ s.traceOf-=1; const a=s.g()*2*Math.PI; s.phot.push({x:Math.cos(a)*1.05,y:Math.sin(a)*1.05,ux:Math.cos(a),uy:Math.sin(a),λ:this.selectIt(p.T,s.g()),ascending:0}); }
     for(const f of s.phot){ f.x+=f.ux*2.4*dt; f.y+=f.uy*2.4*dt; f.ascending+=dt; }
     s.phot=s.phot.filter(f2=>f2.ascending<1.6);
     if(s.phot.length>400) s.phot.splice(0,s.phot.length-400);

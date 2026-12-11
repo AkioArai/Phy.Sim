@@ -15,9 +15,9 @@ const ICONS6={
   notesText:'<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5M9 12h7M9 15.5h7M9 19h4"/>',
   parameters:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.3"/><circle cx="9" cy="17" r="2.3"/>',
   undoOne:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-  повтор:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  repeat:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   resetOne:'<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/>',
-  карандаш:'<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M13.5 7l3 3"/>',
+  pencil:'<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M13.5 7l3 3"/>',
   moreOf:'<circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
   play:'<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
   stopAt:'<rect x="7" y="5.5" width="3.6" height="13" rx="1" fill="currentColor" stroke="none"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1" fill="currentColor" stroke="none"/>',
@@ -46,11 +46,11 @@ function m6Build(){
   d.innerHTML=`<div class="m6-tl" id="m6-tl"></div><div class="m6-ro" id="m6-ro"></div>
     <div class="m6-row">
       <button class="m6b" id="m6-undo" title="Отменить">${svg6(ICONS6.undoOne)}</button>
-      <button class="m6b" id="m6-redo" title="Повторить">${svg6(ICONS6.повтор)}</button>
+      <button class="m6b" id="m6-redo" title="Повторить">${svg6(ICONS6.repeat)}</button>
       <button class="m6b m6-speed" id="m6-speed" title="Скорость времени">1×</button>
       <button class="m6-play" id="m6-play" title="Пуск / стоп">${svg6(ICONS6.play,'m6-ip')}${svg6(ICONS6.stopAt,'m6-is')}</button>
       <button class="m6b" id="m6-reset" title="Сбросить">${svg6(ICONS6.resetOne)}</button>
-      <button class="m6b" id="m6-tools" title="Инструменты">${svg6(ICONS6.карандаш)}</button>
+      <button class="m6b" id="m6-tools" title="Инструменты">${svg6(ICONS6.pencil)}</button>
       <button class="m6b" id="m6-more" title="Масштаб и кадры" aria-label="Масштаб и кадры">${svg6(ICONS6.frame)}</button>
     </div>`;
   sp.appendChild(d);
