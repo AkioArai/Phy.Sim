@@ -19,9 +19,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readIt = p => readFileSync(join(ROOT, p), 'utf8');
+const topicsSource = () => [...readIt('index.html').matchAll(/src="(js\/topics\/[^"]+)"/g)].map(m => readIt(m[1])).join('\n;\n');
 const B_ = new Function(readIt('js/calc.js') + ';return CALC;')();
 globalThis.document = { querySelector: () => null };
-const { ALL } = new Function(readIt('js/core.js') + readIt('js/topics.js') + '; return {ALL};')();
+const { ALL } = new Function(readIt('js/core.js') + topicsSource() + '; return {ALL};')();
 
 const problemsOf = [];
 const ok = (name_, cond_, info) => {

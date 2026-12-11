@@ -62,7 +62,7 @@ function checkContentEscaping(topicsSrc){
   const TAGS='div|p|ul|ol|li|strong|em|h2|h3|span|br|sup|sub|code|kbd|b|i|article|table|tr|td|th';
   const bad=new RegExp('<(?!\\/?(?:'+TAGS+')[\\s>/])','g');
   const hits=[];
-  // все $...$ в topics.js — формулы KaTeX
+  // все $...$ в js/topics/*.js — формулы KaTeX
   const re=/\$([^$\n]*)\$/g; let m;
   while((m=re.exec(topicsSrc))){
     if(m[1].includes('<'))
@@ -107,7 +107,7 @@ function checkSingleBackslash(topicsSrc){
 
 const JS_FILES = jsFilesFromHtml(read('index.html'));
 // Статьи о приёмах выводов (js/ops.js) — такой же учебный текст с формулами.
-for (const f of ['js/topics.js', 'js/ops.js']) {
+for (const f of [...JS_FILES.filter(f => f.startsWith('js/topics/')), 'js/ops.js']) {
   checkContentEscaping(read(f));
   checkSingleBackslash(read(f));
 }

@@ -24,12 +24,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readIt = p => readFileSync(join(ROOT, p), 'utf8');
+const topicsSource = () => [...readIt('index.html').matchAll(/src="(js\/topics\/[^"]+)"/g)].map(m => readIt(m[1])).join('\n;\n');
 globalThis.document = { querySelector: () => null };
 const kernel = new Function(readIt('js/core.js') + ';return {SIMS, problemId};')();
 globalThis.SIMS = kernel.SIMS; globalThis.problemId = kernel.problemId;
 for (const f of readdirSync(join(ROOT, 'js/sims')).filter(f => f.endsWith('.js')).sort())
   new Function(readIt('js/sims/' + f))();
-const { ALL } = new Function(readIt('js/topics.js') + ';return {ALL};')();
+const { ALL } = new Function(topicsSource() + ';return {ALL};')();
 const B_ = new Function(readIt('js/calc.js') + ';return CALC;')();
 const U_ = new Function(readIt('js/learn.js') + ';return LEARN;')();
 const SIMS = kernel.SIMS, problemId = kernel.problemId;

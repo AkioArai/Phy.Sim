@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readIt = p => readFileSync(join(ROOT, p), 'utf8');
+const topicsSource = () => [...readIt('index.html').matchAll(/src="(js\/topics\/[^"]+)"/g)].map(m => readIt(m[1])).join('\n;\n');
 
 /* Симуляции и темы поднимаем тем же способом, что и браузер: обычные скрипты
    в общей области видимости. Так проверяется ровно то, что поедет в сборку. */
@@ -40,7 +41,7 @@ globalThis.PX_PER_M = 40;
 globalThis.document = { querySelector: () => null };
 const { problemId } = new Function(readIt('js/core.js') + '; return {problemId};')();
 for (const f of readdirSync(join(ROOT, 'js/sims'))) (0, eval)(readIt('js/sims/' + f));
-const { ALL, SECTIONS } = new Function(readIt('js/topics.js') + '; return {ALL,SECTIONS};')();
+const { ALL, SECTIONS } = new Function(topicsSource() + '; return {ALL,SECTIONS};')();
 const { TECHNIQUES, TECHNIQUE_GROUPS } = new Function(readIt('js/ops.js') + '; return {TECHNIQUES,TECHNIQUE_GROUPS};')();
 
 const badly = [];
