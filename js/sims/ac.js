@@ -91,110 +91,55 @@ rlc:{
     {name:'Резонанс напряжений: U_C больше U₀',values:{U0:10,f:50,R:5,L:500,C:20}},
     {name:'Большое R — пологая кривая',values:{U0:10,f:50,R:150,L:100,C:100}}
   ],
-  fit(p,vp){
-    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-30)/(12.4*PX_PER_M),(H-30)/(8.6*PX_PER_M)),0.002,30);
-    return {x:0,y:0,scale};
-  },
-  /* зигзаг резистора, витки катушки, пластины конденсатора — вдоль горизонтали */
-  part(ctx,v,kind,x1,x2,y,col){
-    const L=x2-x1, a=x1+L*0.2, b=x2-L*0.2;
-    ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.8); ctx.beginPath(); ctx.moveTo(x1,y); ctx.lineTo(a,y);
-    if(kind==='R'){ const n=6; for(let i=1;i<=n;i++) ctx.lineTo(a+(b-a)*i/n - (b-a)/(2*n), y+(i%2?0.18:-0.18)); ctx.lineTo(b,y); }
-    else if(kind==='L'){ const n=4, r=(b-a)/(2*n);
-      for(let i=0;i<n;i++){ const cx=a+r+2*r*i; for(let k=0;k<=12;k++){ const th=Math.PI-Math.PI*k/12; ctx.lineTo(cx+r*Math.cos(th),y+r*1.4*Math.sin(th)); } } ctx.lineTo(b,y); }
-    else { const m=(a+b)/2; ctx.lineTo(m-0.08,y); ctx.moveTo(m+0.08,y); ctx.lineTo(b,y);
-      ctx.moveTo(m-0.08,y-0.3); ctx.lineTo(m-0.08,y+0.3); ctx.moveTo(m+0.08,y-0.3); ctx.lineTo(m+0.08,y+0.3); ctx.moveTo(b,y); }
-    ctx.lineTo(x2,y); ctx.stroke();
-  },
+  textRef:34,
+  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'), ok=v.c('--ok'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
-    const m=this.inst(p,s.t*1e-3), k=m.k, f0=this.f0(p);
-
-    /* ---- схема: генератор слева, R, L, C сверху ---- */
-    const X0=-5.8, X1=-0.6, Yb=0.6, Yt=3.4;
-    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.8);
-    ctx.beginPath(); ctx.moveTo(X0,Yt); ctx.lineTo(X0,Yb); ctx.lineTo(X1,Yb); ctx.lineTo(X1,Yt); ctx.stroke();
-    const seg=(X1-X0)/3;
-    this.part(ctx,v,'R',X0,X0+seg,Yt,ink);
-    this.part(ctx,v,'L',X0+seg,X0+2*seg,Yt,ink);
-    this.part(ctx,v,'C',X0+2*seg,X1,Yt,ink);
-    // генератор ~
-    const gy=(Yb+Yt)/2;
-    ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=ink; ctx.beginPath(); ctx.arc(X0,gy,0.42,0,7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); for(let q=0;q<=20;q++){ const xx=X0-0.26+0.52*q/20, yy=gy+0.16*Math.sin(q/20*2*Math.PI); q?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy); } ctx.stroke();
-    v.label(ctx,'R',X0+seg/2,Yt,-4,-20,ink); v.label(ctx,'L',X0+1.5*seg,Yt,-4,-22,ink); v.label(ctx,'C',X0+2.5*seg,Yt,-4,-24,ink);
-    v.label(ctx,`U₀ = ${p.U0} В, f = ${p.f} Гц`,X0,Yb,-10,16,ink3);
-    // бегущие точки: смещение пропорционально прошедшему заряду
-    if(p.flow){
-      /* Переменный ток качает заряды туда-обратно, а не гонит по кругу.
-         Сдвиг точек — прошедший заряд, отнесённый к его размаху за
-         полпериода: точки качаются на восьмую часть контура. В 3.0.0 здесь
-         стоял множитель, при котором точки пробегали десятки кругов за
-         полпериода, и казалось, что ток просто несётся. */
-      const Tscene=1/(p.f*this.SLOW*1e-3), qa=Math.max(1e-12,k.I0*Tscene/Math.PI);
-      const per=2*((X1-X0)+(Yt-Yb)), n=16, sh=0.25*s.q/qa;        // q/qa в пределах ±½
-      const at=d=>{ d=((d%per)+per)%per;
-        if(d<(Yt-Yb)) return [X0,Yb+d]; d-=(Yt-Yb);
-        if(d<(X1-X0)) return [X0+d,Yt]; d-=(X1-X0);
-        if(d<(Yt-Yb)) return [X1,Yt-d]; d-=(Yt-Yb); return [X1-d,Yb]; };
-      ctx.fillStyle=meas; ctx.globalAlpha=.35+0.65*Math.min(1,Math.abs(m.i)/Math.max(1e-9,k.I0));
-      for(let j=0;j<n;j++){ const q=at((j/n+sh)*per); ctx.beginPath(); ctx.arc(q[0],q[1],v.lw(3),0,7); ctx.fill(); }
-      ctx.globalAlpha=1;
+    const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'), ok=v.c('--ok'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
+    const m=this.inst(p,s.t*1e-3), k=m.k, f0=this.f0(p), fmt=(x,d)=>numberOnScene(x,d==null?3:d).replace('.',',');
+    const UR=p.R*k.I0, UL=k.XL*k.I0, UC=k.XC*k.I0;
+    /* ---- схема ---- */
+    const X0=-9.4, X1=-3.2, Yb=0.9, Yt=3.5;
+    if(p.flow){ // переменный ток качает заряды туда-обратно
+      const Tscene=1/(p.f*this.SLOW*1e-3), qa=Math.max(1e-12,k.I0*Tscene/Math.PI), per=2*((X1-X0)+(Yt-Yb));
+      ctx.globalAlpha=.4+0.6*Math.min(1,Math.abs(m.i)/Math.max(1e-9,k.I0));
+      ART.flowDots(ctx,v,[[X0,Yb],[X0,Yt],[X1,Yt],[X1,Yb],[X0,Yb]],0.25*s.q/qa*per,meas,per/14); ctx.globalAlpha=1;
     }
-
-    /* ---- векторная диаграмма ---- */
+    ART.sourceAC(ctx,v,X0,Yb+0.2,X0,Yt-0.2,{side:-1});
+    ART.wire(ctx,v,[[X0,Yt-0.2],[X0,Yt],[X0+0.5,Yt]]); ART.wire(ctx,v,[[X0,Yb+0.2],[X0,Yb],[X1,Yb],[X1,Yt],[X1-0.4,Yt]]);
+    const sg=(X1-0.4-(X0+0.5))/3, xa=X0+0.5;
+    ART.resistor(ctx,v,xa,Yt,xa+sg,Yt,{color:ink});
+    ART.coil(ctx,v,xa+sg,Yt,xa+2*sg,Yt,{color:sec,turns:4,len:1.3});
+    ART.capacitorSym(ctx,v,xa+2*sg,Yt,xa+3*sg,Yt,{color:ok});
+    v.text(ctx,'R',xa+sg/2,Yt+0.5,ink,11,'center',true); v.text(ctx,'L',xa+1.5*sg,Yt+0.55,sec,11,'center',true); v.text(ctx,'C',xa+2.5*sg,Yt+0.62,ok,11,'center',true);
+    v.text(ctx,`U_R = ${fmt(UR,2)} В`,xa+sg/2,Yt-0.62,ink,9.5,'center');
+    v.text(ctx,`U_L = ${fmt(UL,2)} В`,xa+1.5*sg,Yt-1.05,sec,9.5,'center');
+    v.text(ctx,`U_C = ${fmt(UC,2)} В`,xa+2.5*sg,Yt-0.62,ok,9.5,'center');
+    v.text(ctx,`R = ${p.R} Ом   L = ${p.L} мГн   C = ${p.C} мкФ`,(X0+X1)/2,Yb-0.45,ink3,9.5,'center');
+    v.text(ctx,`генератор: U₀ = ${p.U0} В, f = ${p.f} Гц`,(X0+X1)/2,Yb-0.9,ink3,9.5,'center');
+    /* ---- u(t) и i(t): два периода, ток сдвинут на φ ---- */
+    const T=1000/p.f, tt=s.t%(2*T), Im=Math.max(k.I0,1e-9);
+    ART.plot(ctx,v,{x:-9.0,y:-3.9,w:5.6,h:2.5,x0:0,x1:2*T,y0:-1.15,y1:1.15,nx:2,ny:2,xl:'t, мс',title:'напряжение и ток во времени',
+      series:[{f:t=>Math.sin(k.w*t*1e-3),color:acc,label:'u'},{f:t=>Math.sin(k.w*t*1e-3-k.phi),color:dang,label:'i'}],
+      marks:[{x:tt,color:ink3}],dots:[{x:tt,y:Math.sin(k.w*tt*1e-3),color:acc},{x:tt,y:Math.sin(k.w*tt*1e-3-k.phi),color:dang}]});
+    /* ---- векторная диаграмма: ток — по горизонтали ---- */
     if(p.phasor){
-      const cx=3.3, cy=1.9, Um=Math.max(p.U0,k.XL*k.I0,k.XC*k.I0,1e-9), sc=2.1/Um;
-      const ph=k.w*s.t*1e-3, a=ph-k.phi;                       // фаза тока
-      ctx.strokeStyle=line; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.arc(cx,cy,p.U0*sc,0,7); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx-2.3,cy); ctx.lineTo(cx+2.3,cy); ctx.moveTo(cx,cy-2.3); ctx.lineTo(cx,cy+2.3); ctx.stroke();
-      const ur=p.R*k.I0*sc, ul=k.XL*k.I0*sc, uc=k.XC*k.I0*sc;
-      const P=(r,th)=>[r*Math.cos(th),r*Math.sin(th)];
-      const vR=P(ur,a), vL=P(ul,a+Math.PI/2), vC=P(uc,a-Math.PI/2);
-      // цепочка U_R → U_L → U_C, в сумме — U генератора
-      let x=cx, y=cy;
-      v.arrow(ctx,x,y,x+vR[0],y+vR[1],ink); x+=vR[0]; y+=vR[1];
-      v.arrow(ctx,x,y,x+vL[0],y+vL[1],sec); const xL=x+vL[0], yL=y+vL[1]; x=xL; y=yL;
-      v.arrow(ctx,x,y,x+vC[0],y+vC[1],ok); x+=vC[0]; y+=vC[1];
-      v.arrow(ctx,cx,cy,x,y,acc);
-      // направление тока: вдоль U на R
-      const vi=P(1.1,a);
-      ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); v.arrow(ctx,cx,cy,cx+vi[0],cy+vi[1],meas); ctx.restore();
-      // подпись у вектора: сбоку от середины (side = ±1) или за кончиком
-      const mid=(t,x0,y0,vx,vy,col,side)=>{ const L=Math.hypot(vx,vy); if(L<0.15) return; v.text(ctx,t,x0+vx/2-vy/L*side*0.34,y0+vy/2+vx/L*side*0.34,col,11,'center'); };
-      const tip=(t,x0,y0,vx,vy,col)=>{ const L=Math.hypot(vx,vy)||1; v.text(ctx,t,x0+vx+vx/L*0.32,y0+vy+vy/L*0.32,col,11,'center',true); };
-      tip('I',cx,cy,vi[0],vi[1],meas);
-      // проекции на вертикаль — это и есть мгновенные значения
-      ctx.strokeStyle=acc; ctx.globalAlpha=.4; ctx.setLineDash([v.lw(2),v.lw(3)]);
-      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(cx+2.4,y); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); ctx.globalAlpha=1;
-      tip('U₀',cx,cy,x-cx,y-cy,acc);
-      mid('U_R',cx,cy,vR[0],vR[1],ink,-1);
-      mid('U_L',cx+vR[0],cy+vR[1],vL[0],vL[1],sec,1);
-      mid('U_C',xL,yL,vC[0],vC[1],ok,1);
-      v.text(ctx,`φ = ${(k.phi*180/Math.PI).toFixed(1)}°`,cx+2.3,cy+2.25,ink3,11,'right');
-      v.text(ctx,'проекция на вертикаль — мгновенное значение',cx,cy-2.6,ink3,10,'center');
+      const cx=-1.6, cy=0.0, sc=2.9/Math.max(p.U0,UL,UC,UR,1e-9);
+      v.text(ctx,'векторная диаграмма амплитуд',cx-0.4,3.95,ink,11,'left',true);
+      ctx.strokeStyle=v.c('--line'); ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(cx-0.3,cy); ctx.lineTo(cx+3.6,cy); ctx.stroke();
+      const tipTxt=(t,x,y,dx,dy,col,al)=>v.text(ctx,t,x+dx,y+dy,col,11,al||'center',true);
+      const ex=cx+UR*sc, eL=cy+UL*sc, eC=cy-UC*sc, eU=cy+(UL-UC)*sc;
+      ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); v.arrow(ctx,cx,cy,cx+3.4,cy,dang); ctx.restore(); tipTxt('I',cx+3.4,cy,0.15,0.3,dang,'left');
+      v.arrow(ctx,ex,cy,ex,eL,sec); tipTxt(`U_L = ${fmt(UL,2)} В`,ex,eL,0.15,0.1,sec,'left');
+      v.arrow(ctx,ex,cy,ex,eC,ok); tipTxt(`U_C = ${fmt(UC,2)} В`,ex,eC,0.15,-0.1,ok,'left');
+      v.arrow(ctx,cx,cy,ex,cy,ink); tipTxt('U_R',cx+UR*sc*0.5,cy,0,((UL-UC)>=0)?-0.4:0.4,ink);
+      v.arrow(ctx,cx,cy,ex,eU,acc); { const up=(UL-UC)>=0; tipTxt(`U₀ = ${p.U0} В`,cx,cy,-0.25,up?0.35:-0.35,acc,'right'); }
+      v.text(ctx,`φ = ${fmt(k.phi*180/Math.PI,2)}° — ${Math.abs(k.phi)<0.01?'ток в фазе с U':(k.phi>0?'ток отстаёт':'ток опережает')}`,cx-0.4,-3.95,ink,10,'left',true);
     }
-
     /* ---- резонансная кривая ---- */
     if(p.curve){
-      const gx=-5.8, gy=-3.6, gw=11.2, gh=2.4, fmax=200;
-      const Imax=p.U0/p.R, F=f=>gx+gw*f/fmax, Y=I=>gy+gh*Math.min(1,I/Imax);
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(gx,gy+gh+0.2); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke();
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let q=1;q<=240;q++){ const f=fmax*q/240, I=this.calc(p,f).I0; q>1?ctx.lineTo(F(f),Y(I)):ctx.moveTo(F(f),Y(I)); }
-      ctx.stroke();
-      if(f0<=fmax){
-        ctx.strokeStyle=dang; ctx.globalAlpha=.6; ctx.setLineDash([v.lw(3),v.lw(3)]);
-        ctx.beginPath(); ctx.moveTo(F(f0),gy); ctx.lineTo(F(f0),gy+gh); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); ctx.globalAlpha=1;
-        v.text(ctx,'f₀',F(f0),gy-0.3,dang,11,'center',true);
-      }
-      ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(F(p.f),Y(k.I0),v.lw(4),0,7); ctx.fill();
-      v.text(ctx,'I₀',gx-0.15,gy+gh,ink3,11,'right');
-      v.text(ctx,`f, Гц  0 … ${fmax}`,gx+gw,gy-0.3,ink3,10,'right');
-      v.text(ctx,'резонанс: ток максимален, когда X_L = X_C',gx,gy-0.75,ink3,10,'left');
+      const fmax=200, Imax=p.U0/p.R;
+      ART.plot(ctx,v,{x:3.9,y:-3.3,w:5.4,h:6.1,x0:0,x1:fmax,y0:0,y1:Imax*1.1,nx:4,ny:2,xl:'f, Гц',yl:'I₀, А',title:'резонанс: ток наибольший при X_L = X_C',
+        series:[{f:f=>this.calc(p,Math.max(f,0.5)).I0,color:acc}],marks:f0<=fmax?[{x:f0,label:`f₀ = ${fmt(f0)} Гц`,color:dang}]:[],dots:[{x:p.f,y:k.I0,color:meas}]});
     }
   }
 }

@@ -263,6 +263,98 @@ globalThis.ART={
   fitBox(vp,w,h,cx,cy){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
     return {x:cx||0,y:cy||0,scale:clamp(Math.min((W-16)/(w*PX_PER_M),(H-16)/(h*PX_PER_M)),0.002,30)};
+  },
+
+  /* ---------- схемы цепей ----------
+     Элемент рисуется вдоль отрезка (x1,y1)–(x2,y2): провод подводится к его
+     краям сам. Цвета — токены темы. Размеры в единицах сцены; сцены-схемы
+     задают textRef, поэтому подписи ужимаются вместе с рисунком. */
+  seg(x1,y1,x2,y2,len){ const L=Math.hypot(x2-x1,y2-y1)||1, ux=(x2-x1)/L, uy=(y2-y1)/L, h=Math.min(len,L)/2, cx=(x1+x2)/2, cy=(y1+y2)/2;
+    return {L,ux,uy,nx:-uy,ny:ux,cx,cy,a:[cx-ux*h,cy-uy*h],b:[cx+ux*h,cy+uy*h]}; },
+  wire(ctx,v,pts,col){ ctx.strokeStyle=col||v.c('--ink-2'); ctx.lineWidth=v.lw(2); ctx.lineJoin='round'; ctx.beginPath(); pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke(); },
+  node(ctx,v,x,y,col){ ctx.fillStyle=col||v.c('--ink-2'); ctx.beginPath(); ctx.arc(x,y,v.lw(3.6),0,7); ctx.fill(); },
+  // подпись элемента сбоку от него: side = +1 слева по ходу, −1 справа
+  elLabel(ctx,v,g,txt,col,side,off){ if(!txt) return; const d=(off||0.55)*(side||1); v.text(ctx,txt,g.cx+g.nx*d,g.cy+g.ny*d,col,11,Math.abs(g.nx)>0.7?(g.nx*(side||1)>0?'left':'right'):'center',true); },
+  resistor(ctx,v,x1,y1,x2,y2,o){ o=o||{}; const g=this.seg(x1,y1,x2,y2,1.2), w=0.36, col=o.color||v.c('--accent');
+    this.wire(ctx,v,[[x1,y1],g.a]); this.wire(ctx,v,[g.b,[x2,y2]]);
+    const c=[[g.a[0]+g.nx*w/2,g.a[1]+g.ny*w/2],[g.b[0]+g.nx*w/2,g.b[1]+g.ny*w/2],[g.b[0]-g.nx*w/2,g.b[1]-g.ny*w/2],[g.a[0]-g.nx*w/2,g.a[1]-g.ny*w/2]];
+    ctx.beginPath(); c.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.closePath();
+    ctx.fillStyle=v.c('--canvas'); ctx.fill(); ctx.strokeStyle=col; ctx.lineWidth=v.lw(2); ctx.stroke();
+    this.elLabel(ctx,v,g,o.label,col,o.side,0.5); return g; },
+  capacitorSym(ctx,v,x1,y1,x2,y2,o){ o=o||{}; const g=this.seg(x1,y1,x2,y2,0.26), pl=o.plate||0.45, col=o.color||v.c('--second');
+    this.wire(ctx,v,[[x1,y1],g.a]); this.wire(ctx,v,[g.b,[x2,y2]]);
+    ctx.strokeStyle=col; ctx.lineWidth=v.lw(3); ctx.beginPath();
+    for(const q of [g.a,g.b]){ ctx.moveTo(q[0]+g.nx*pl,q[1]+g.ny*pl); ctx.lineTo(q[0]-g.nx*pl,q[1]-g.ny*pl); } ctx.stroke();
+    this.elLabel(ctx,v,g,o.label,col,o.side,0.7); return g; },
+  // батарея: длинная черта — «+», со стороны (x1,y1)
+  cell(ctx,v,x1,y1,x2,y2,o){ o=o||{}; const g=this.seg(x1,y1,x2,y2,0.3), col=o.color||v.c('--ink-2');
+    this.wire(ctx,v,[[x1,y1],g.a]); this.wire(ctx,v,[g.b,[x2,y2]]);
+    ctx.strokeStyle=col; ctx.lineWidth=v.lw(2.4); ctx.beginPath(); ctx.moveTo(g.a[0]+g.nx*0.5,g.a[1]+g.ny*0.5); ctx.lineTo(g.a[0]-g.nx*0.5,g.a[1]-g.ny*0.5); ctx.stroke();
+    ctx.lineWidth=v.lw(4.5); ctx.beginPath(); ctx.moveTo(g.b[0]+g.nx*0.25,g.b[1]+g.ny*0.25); ctx.lineTo(g.b[0]-g.nx*0.25,g.b[1]-g.ny*0.25); ctx.stroke();
+    const sgn=o.side||1;
+    v.text(ctx,'+',g.a[0]-g.ux*0.25+g.nx*0.75*sgn,g.a[1]-g.uy*0.25+g.ny*0.75*sgn,v.c('--ink-3'),11,'center',true);
+    v.text(ctx,'−',g.b[0]+g.ux*0.25+g.nx*0.75*sgn,g.b[1]+g.uy*0.25+g.ny*0.75*sgn,v.c('--ink-3'),11,'center',true);
+    this.elLabel(ctx,v,g,o.label,o.labelColor||v.c('--danger'),-sgn,0.75); return g; },
+  coil(ctx,v,x1,y1,x2,y2,o){ o=o||{}; const g=this.seg(x1,y1,x2,y2,o.len||1.4), n=o.turns||4, col=o.color||v.c('--second'), r=g.L>0?Math.min(g.L,o.len||1.4)/(2*n):0.15;
+    this.wire(ctx,v,[[x1,y1],g.a]); this.wire(ctx,v,[g.b,[x2,y2]]);
+    ctx.strokeStyle=col; ctx.lineWidth=v.lw(2); ctx.beginPath();
+    for(let k=0;k<n;k++){ const cx=g.a[0]+g.ux*r*(2*k+1), cy=g.a[1]+g.uy*r*(2*k+1);
+      for(let i=0;i<=16;i++){ const t=Math.PI*(1-i/16), px=cx+g.ux*r*Math.cos(t)+g.nx*r*Math.sin(t)*(o.side||1), py=cy+g.uy*r*Math.cos(t)+g.ny*r*Math.sin(t)*(o.side||1); (k===0&&i===0)?ctx.moveTo(px,py):ctx.lineTo(px,py); } }
+    ctx.stroke(); this.elLabel(ctx,v,g,o.label,col,o.side,0.6); return g; },
+  sourceAC(ctx,v,x1,y1,x2,y2,o){ o=o||{}; const g=this.seg(x1,y1,x2,y2,0.9), r=0.45, col=o.color||v.c('--ink-2');
+    this.wire(ctx,v,[[x1,y1],g.a]); this.wire(ctx,v,[g.b,[x2,y2]]);
+    ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=col; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.arc(g.cx,g.cy,r,0,7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); for(let i=0;i<=24;i++){ const t=i/24, px=g.cx-r*0.6+t*r*1.2, py=g.cy+0.18*Math.sin(t*2*Math.PI); i?ctx.lineTo(px,py):ctx.moveTo(px,py); } ctx.stroke();
+    this.elLabel(ctx,v,g,o.label,o.labelColor||col,o.side,0.8); return g; },
+  // прибор: кружок с буквой (A, V) и показанием под ним
+  meterSym(ctx,v,x,y,letter,reading,o){ o=o||{}; const r=o.r||0.42, col=o.color||v.c('--ink-2');
+    ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=col; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); ctx.stroke();
+    v.text(ctx,letter,x,y,col,12,'center',true);
+    if(reading) v.text(ctx,reading,x+(o.rx||0),y+(o.ry!=null?o.ry:-r-0.32),o.readColor||v.c('--measure'),11,o.align||'center',true); },
+  lamp(ctx,v,x,y,glow,o){ o=o||{}; const r=o.r||0.4, col=v.c('--ink-2'), w=v.c('--measure');
+    if(glow>0.02){ ctx.fillStyle=w; ctx.globalAlpha=Math.min(0.85,glow*0.85); ctx.beginPath(); ctx.arc(x,y,r*(1+0.6*glow),0,7); ctx.fill(); ctx.globalAlpha=1; }
+    ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=col; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x-r*0.7,y-r*0.7); ctx.lineTo(x+r*0.7,y+r*0.7); ctx.moveTo(x-r*0.7,y+r*0.7); ctx.lineTo(x+r*0.7,y-r*0.7); ctx.stroke(); },
+  /* ток: точки бегут по ломаной; phase растёт со временем пропорционально
+     току, поэтому скорость точек — это и есть сила тока */
+  flowDots(ctx,v,pts,phase,col,step){ step=step||1.15; let total=0; const seg=[];
+    for(let i=0;i<pts.length-1;i++){ const d=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]); seg.push(d); total+=d; }
+    if(total<=0) return; ctx.fillStyle=col||v.c('--danger');
+    const off=((phase%step)+step)%step;
+    for(let d0=off; d0<total; d0+=step){ let dist=d0;
+      for(let i=0;i<seg.length;i++){ if(dist<=seg[i]){ const t=dist/seg[i]; ctx.beginPath(); ctx.arc(pts[i][0]+(pts[i+1][0]-pts[i][0])*t,pts[i][1]+(pts[i+1][1]-pts[i][1])*t,v.lw(2.4),0,7); ctx.fill(); break; } dist-=seg[i]; } } },
+
+  /* ---------- график прямо на сцене ----------
+     o = {x, y, w, h — рамка в единицах сцены; x0, x1, y0, y1 — пределы;
+          xl, yl — подписи осей; title; nx, ny — сколько делений;
+          series: [{f(x) | pts:[[x,y]…], color, dash, width, label}];
+          marks: [{x, color, label}] — вертикальные отметки;
+          dots: [{x, y, color}]}
+     Без рамки-панели: оси, несколько делений и подписи у концов осей. */
+  plot(ctx,v,o){
+    const ink3=v.c('--ink-3'), line=v.c('--line'), X=t=>o.x+o.w*(t-o.x0)/((o.x1-o.x0)||1), Y=t=>o.y+o.h*(t-o.y0)/((o.y1-o.y0)||1);
+    const clipY=t=>Math.max(o.y,Math.min(o.y+o.h,t));
+    ctx.strokeStyle=line; ctx.lineWidth=v.lw(1);
+    const tk=(a,b,n)=>{ const span=Math.abs(b-a)||1, s0=span/(n||4), m=Math.pow(10,Math.floor(Math.log10(s0))), k=s0/m, st=(k<1.5?1:k<3.5?2:k<7.5?5:10)*m, out=[];
+      for(let t=Math.ceil(Math.min(a,b)/st)*st;t<=Math.max(a,b)+st*1e-9;t+=st) out.push(Math.abs(t)<st*1e-9?0:t); return out; };
+    const fmt=t=>{ const a=Math.abs(t); return a===0?'0':(a>=1e4||a<1e-2?numberOnScene(t,2):String(+t.toFixed(3)).replace('.',',')); };
+    for(const t of tk(o.y0,o.y1,o.ny||3)){ const yy=Y(t); ctx.globalAlpha=.5; ctx.beginPath(); ctx.moveTo(o.x,yy); ctx.lineTo(o.x+o.w,yy); ctx.stroke(); ctx.globalAlpha=1;
+      v.text(ctx,fmt(t),o.x-0.12,yy,ink3,9,'right'); }
+    for(const t of tk(o.x0,o.x1,o.nx||4)){ const xx=X(t); v.text(ctx,fmt(t),xx,o.y-0.28,ink3,9,'center'); }
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(o.x,o.y+o.h); ctx.lineTo(o.x,o.y); ctx.lineTo(o.x+o.w,o.y); ctx.stroke();
+    if(o.yl) v.text(ctx,o.yl,o.x,o.y+o.h+0.3,ink3,10,'left');
+    if(o.xl) v.text(ctx,o.xl,o.x+o.w,o.y-0.62,ink3,10,'right');
+    if(o.title) v.text(ctx,o.title,o.x,o.y+o.h+0.72,v.c('--ink-2'),11,'left',true);
+    for(const m of o.marks||[]){ if(m.x<o.x0||m.x>o.x1) continue; ctx.save(); ctx.strokeStyle=m.color||ink3; ctx.globalAlpha=.7; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.lineWidth=v.lw(1.2);
+      ctx.beginPath(); ctx.moveTo(X(m.x),o.y); ctx.lineTo(X(m.x),o.y+o.h); ctx.stroke(); ctx.restore(); if(m.label) v.text(ctx,m.label,X(m.x)+0.08,o.y+o.h-0.2,m.color||ink3,10,'left',true); }
+    for(const sr of o.series||[]){ ctx.save(); ctx.strokeStyle=sr.color||v.c('--accent'); ctx.lineWidth=v.lw(sr.width||2); if(sr.dash) ctx.setLineDash([v.lw(5),v.lw(4)]);
+      ctx.beginPath(); let started=false;
+      const pts=sr.pts||Array.from({length:161},(_,i)=>{ const t=o.x0+(o.x1-o.x0)*i/160; return [t,sr.f(t)]; });
+      for(const [a,b] of pts){ if(!isFinite(b)){ started=false; continue; } const xx=X(a), yy=clipY(Y(b)); started?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy); started=true; }
+      ctx.stroke(); ctx.restore();
+      if(sr.label){ const last=pts.filter(q=>isFinite(q[1])).pop(); if(last) v.text(ctx,sr.label,X(last[0])+0.1,clipY(Y(last[1])),sr.color,10,'left',true); } }
+    for(const d of o.dots||[]){ if(!isFinite(d.y)||d.x<o.x0||d.x>o.x1) continue; ctx.fillStyle=d.color||v.c('--measure'); ctx.beginPath(); ctx.arc(X(d.x),clipY(Y(d.y)),v.lw(4.2),0,7); ctx.fill(); }
+    return {X,Y};
   }
 };
 

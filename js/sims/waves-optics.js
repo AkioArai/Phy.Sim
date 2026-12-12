@@ -466,8 +466,8 @@ tir:{
       const a=p.angIn*Math.PI/180, X0=-5.6;
       return [{x:X0-2.2, y:2.2*Math.tan(a)}];
     }
-    const a=p.ang*Math.PI/180, L=4.2;
-    return [{x:-L*Math.sin(a), y:-L*Math.cos(a)}];
+    const a=p.ang*Math.PI/180, L=3.4;
+    return [{x:-5.1-L*Math.sin(a), y:-L*Math.cos(a)}];
   },
   dragMove(p,idx,x,y){
     if(p.mode==='fiber'){
@@ -476,9 +476,9 @@ tir:{
       return;
     }
     // угол от нормали, отсчитанной вниз: луч живёт в нижней полуплоскости
-    p.ang=clamp(Math.round(Math.atan2(-x,-y)*180/Math.PI*2)/2,0,89);
+    p.ang=clamp(Math.round(Math.atan2(-(x+5.1),-y)*180/Math.PI*2)/2,0,89);
   },
-  anchors(s,p){ return [{x:0,y:0}]; },
+  anchors(s,p){ return [{x:p.mode==='fiber'?0:-5.1,y:0}]; },
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt; },
   readouts(s,p){
@@ -554,10 +554,85 @@ tir:{
   },
   fit(p,vp){
     if(p.mode==='fiber'){ const L=p.len; return fitWithCaption(vp,L+4.8,6.4,-1.2,0.6,this.explanations(p)); }
-    return fitWithCaption(vp,12.4,8.8,0,0,this.explanations(p));
+    return fitWithCaption(vp,19.4,8.8,0,0,[],14);
+  },
+  /* ----- общий рисунок границы двух сред и графики к нему (и для «преломления») -----
+     o: {cx,cy,R, from:+1 — свет приходит сверху, −1 — снизу, n1,n2,name1,name2,
+         a1 — угол падения (°), a2 — угол преломления (°) или null, Rf — доля отражения 0…1,
+         crit — предельный угол или null, refl, arcs, norm, fronts, lam, ph} */
+  fresnel(n1,n2,a1){
+    const t1=a1*Math.PI/180, sn=n1*Math.sin(t1)/n2;
+    if(Math.abs(sn)>1) return 1;
+    const c1=Math.cos(t1), c2=Math.sqrt(1-sn*sn);
+    const rs=(n1*c1-n2*c2)/(n1*c1+n2*c2), rp=(n1*c2-n2*c1)/(n1*c2+n2*c1);
+    return (rs*rs+rp*rp)/2;
+  },
+  boundary(ctx,v,o){
+    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
+    const {cx,cy,R}=o, f=o.from, Lr=R*0.9, rad=Math.PI/180, d1=x=>String(+x.toFixed(1)).replace('.',','), d2=x=>x.toFixed(2).replace('.',',');
+    const tint=n=>clamp(0.05+(n-1)*0.17,0.05,0.32);
+    ctx.fillStyle=sec;
+    ctx.globalAlpha=tint(o.n1); ctx.fillRect(cx-R,f>0?cy:cy-R,2*R,R);
+    ctx.globalAlpha=tint(o.n2); ctx.fillRect(cx-R,f>0?cy-R:cy,2*R,R); ctx.globalAlpha=1;
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(cx-R,cy); ctx.lineTo(cx+R,cy); ctx.stroke();
+    v.text(ctx,`${o.name1} · n₁ = ${d2(o.n1)}`,cx-R+0.18,cy+f*(R-0.36),ink,10,'left',true);
+    v.text(ctx,`${o.name2} · n₂ = ${d2(o.n2)}`,cx-R+0.18,cy-f*(R-0.36),ink3,10,'left',true);
+    if(o.norm!==false){ ART.dashed(ctx,v,cx,cy-R*0.94,cx,cy+R*0.94,ink3,.55); v.text(ctx,'нормаль',cx+0.12,cy+R-0.36,ink3,9,'left'); }
+    const S1=Math.sin(o.a1*rad), C1=Math.cos(o.a1*rad);
+    const dI=[-S1,f*C1], dR=[S1,f*C1], dT=o.a2===null?null:[Math.sin(o.a2*rad),-f*Math.cos(o.a2*rad)];
+    if(o.fronts){
+      const col=ART.colorLambda(o.lam||550), Λ=0.8*(o.lam||550)/550, u=((o.ph%1)+1)%1, hw=0.22;
+      const fr=(d,k)=>{ const x=cx+d[0]*k, y=cy+d[1]*k; ctx.beginPath(); ctx.moveTo(x-d[1]*hw,y+d[0]*hw); ctx.lineTo(x+d[1]*hw,y-d[0]*hw); ctx.stroke(); };
+      ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.1); ctx.globalAlpha=.45;
+      for(let k=Λ/o.n1*(1-u)+1e-6;k<Lr;k+=Λ/o.n1) fr(dI,k);
+      if(dT){ ctx.globalAlpha=.5*clamp(1-o.Rf,0.3,1); for(let k=Λ/o.n2*u;k<Lr;k+=Λ/o.n2) fr(dT,k); }
+      if(o.refl){ ctx.globalAlpha=.5*clamp(Math.sqrt(o.Rf),0.15,1); for(let k=Λ/o.n1*u;k<Lr;k+=Λ/o.n1) fr(dR,k); }
+      ctx.globalAlpha=1;
+    }
+    if(o.crit!=null){
+      const dc=[-Math.sin(o.crit*rad),f*Math.cos(o.crit*rad)];
+      ART.dashed(ctx,v,cx,cy,cx+dc[0]*Lr,cy+dc[1]*Lr,meas,.55);
+      v.text(ctx,`θпр = ${d1(o.crit)}°`,cx+dc[0]*Lr*0.98-0.1,cy+dc[1]*Lr*0.98+f*0.3,meas,10,'right',true);
+    }
+    const ray=(d,col,w,al,inward,txt,side)=>{
+      const ex=cx+d[0]*Lr, ey=cy+d[1]*Lr;
+      ctx.save(); ctx.globalAlpha=al; ctx.strokeStyle=col; ctx.lineWidth=v.lw(w); ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ex,ey); ctx.stroke();
+      const a=inward?0.62:0.42, b=inward?0.42:0.62;
+      v.arrow(ctx,cx+d[0]*Lr*a,cy+d[1]*Lr*a,cx+d[0]*Lr*b,cy+d[1]*Lr*b,col); ctx.restore();
+      if(txt){ const sx=d[0]===0?side:Math.sign(d[0]); let px=d[1], py=-d[0]; if(Math.sign(px)!==sx){ px=-px; py=-py; }
+        v.text(ctx,txt,cx+d[0]*Lr*0.78+px*0.34,cy+d[1]*Lr*0.78+py*0.34,col,10,px>=0?'left':'right',true); }
+    };
+    ray(dI,dang,2.4,1,true,'падающий',-1);
+    if(o.refl||o.Rf>=1) ray(dR,meas,0.9+2*Math.sqrt(o.Rf),clamp(0.3+o.Rf,0.3,1),false,o.Rf>=1?'отражено 100 %':`отражено ${d1(o.Rf*100)} %`,1);
+    if(dT) ray(dT,acc,0.9+1.6*(1-o.Rf),1,false,`прошло ${d1((1-o.Rf)*100)} %`,1);
+    if(o.arcs!==false){
+      const arc=SIMS.tir.arcBetween.bind(SIMS.tir);
+      arc(ctx,v,0,f,dI[0],dI[1],1.05,dang,'θ₁',cx,cy);
+      if(o.refl||o.Rf>=1) arc(ctx,v,0,f,dR[0],dR[1],1.05,meas,'',cx,cy);
+      if(dT) arc(ctx,v,0,-f,dT[0],dT[1],1.05,acc,'θ₂',cx,cy);
+    }
+    v.text(ctx,`θ₁ = ${d1(o.a1)}°`,cx+R-0.18,cy+f*(R-0.36),dang,11,'right',true);
+    v.text(ctx,dT?`θ₂ = ${d1(o.a2)}°`:'преломлённого луча нет',cx+R-0.18,cy-f*(R-0.36),dT?acc:meas,11,'right',true);
+    ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(cx,cy,v.lw(3.2),0,7); ctx.fill();
+  },
+  /* два графика справа: θ₂(θ₁) и доля отражения R(θ₁) — вся зависимость, точка — где мы сейчас */
+  angleCharts(ctx,v,o){
+    const acc=v.c('--accent'), meas=v.c('--measure'), ink3=v.c('--ink-3'), dang=v.c('--danger');
+    const rad=Math.PI/180, th2=t=>{ const q=o.n1*Math.sin(t*rad)/o.n2; return Math.abs(q)<=1?Math.asin(q)/rad:NaN; };
+    const marks=o.crit!=null?[{x:o.crit,color:meas,label:'θпр'}]:[];
+    ART.plot(ctx,v,{x:o.x,y:o.y+o.h*0.56,w:o.w,h:o.h*0.44-0.75,x0:0,x1:90,y0:0,y1:90,nx:3,ny:2,
+      title:'закон Снеллиуса: n₁ sin θ₁ = n₂ sin θ₂',yl:'θ₂, °',
+      series:[{f:t=>t,color:ink3,dash:true,width:1},{f:th2,color:acc}],marks,
+      dots:[{x:o.a1,y:o.a2===null?NaN:o.a2,color:acc}]});
+    ART.plot(ctx,v,{x:o.x,y:o.y,w:o.w,h:o.h*0.44-0.75,x0:0,x1:90,y0:0,y1:100,nx:3,ny:2,
+      title:'сколько света отражается',yl:'R, %',xl:'θ₁, °',
+      series:[{f:t=>100*SIMS.tir.fresnel(o.n1,o.n2,t),color:meas}],marks,
+      dots:[{x:o.a1,y:100*o.Rf,color:dang}]});
   },
   /* Дуга между двумя направлениями — строим по векторам, а не через ctx.arc:
      ось Y в сцене направлена вверх, и углы холста зеркалились бы. */
+  textRef:34,
   arcBetween(ctx,v,ax,ay,bx,by,rad,col,txt,cx,cy){
     cx=cx||0; cy=cy||0;
     const na=Math.hypot(ax,ay)||1, nb=Math.hypot(bx,by)||1;
@@ -583,67 +658,18 @@ tir:{
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'),
           sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const c=this.critical(p), linesOf=this.explanations(p);
+    const c=this.critical(p);
+    if(p.mode==='flat'){
+      const tir=this.isTIR(p), r=this.refr(p), Rf=tir?1:this.reflectPct(p)/100;
+      this.boundary(ctx,v,{cx:-5.1,cy:0,R:4.2,from:-1,n1:this.n1(p),n2:this.n2(p),name1:this.nameOf[p.mat1],name2:this.nameOf[p.mat2],
+        a1:p.ang,a2:r,Rf,crit:p.crit?c:null,refl:tir||p.weak,arcs:true,norm:true});
+      this.angleCharts(ctx,v,{x:2.0,y:-3.6,w:6.6,h:7.9,n1:this.n1(p),n2:this.n2(p),a1:p.ang,a2:r,Rf,crit:c});
+      return;
+    }
+    const linesOf=this.explanations(p);
     v.takeBottom(linesOf);
-    if(p.mode==='flat') this.drawFlat(ctx,s,v,p,{acc,meas,dang,sec,ink,ink3,c});
-    else this.drawFiber(ctx,s,v,p,{acc,meas,dang,sec,ink,ink3,c});
+    this.drawFiber(ctx,s,v,p,{acc,meas,dang,sec,ink,ink3,c});
     v.explanation(ctx,linesOf);
-  },
-  drawFlat(ctx,s,v,p,C){
-    const {acc,meas,dang,sec,ink,ink3,c}=C;
-    const th=p.ang*Math.PI/180, S1=Math.sin(th), C1=Math.cos(th), L=4.2;
-    /* Плотная среда СНИЗУ, менее плотная сверху: только так возможен полный
-       внутренний отражённый луч. Свет идёт снизу слева к точке на границе. */
-    ctx.fillStyle=sec; ctx.globalAlpha=.10; ctx.fillRect(-6,-4.2,12,4.2); ctx.globalAlpha=1;
-    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-    ctx.beginPath(); ctx.moveTo(-6,0); ctx.lineTo(6,0); ctx.stroke();
-    v.text(ctx,`${this.nameOf[p.mat1]}, n₁ = ${this.n1(p).toFixed(3)}`,5.85,-0.35,sec,10,'right',true);
-    v.text(ctx,`${this.nameOf[p.mat2]}, n₂ = ${this.n2(p).toFixed(3)}`,-5.85,3.95,ink3,10,'left',true);
-    // нормаль
-    ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.setLineDash([v.lw(4),v.lw(4)]); ctx.lineWidth=v.lw(1);
-    ctx.beginPath(); ctx.moveTo(0,-3.4); ctx.lineTo(0,3.4); ctx.stroke();
-    ctx.setLineDash([]); ctx.globalAlpha=1;
-    v.label(ctx,'нормаль',0,3.4,-22,-8,ink3);
-    // предельный угол — опорный луч
-    if(p.crit && c!==null){
-      const cc=c*Math.PI/180;
-      ctx.strokeStyle=meas; ctx.globalAlpha=.4; ctx.setLineDash([v.lw(3),v.lw(5)]); ctx.lineWidth=v.lw(1.4);
-      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-L*Math.sin(cc),-L*Math.cos(cc)); ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha=1;
-      v.text(ctx,`θпр = ${c.toFixed(1)}°`,-L*Math.sin(cc)-0.12,-L*Math.cos(cc)-0.3,meas,11,'right');
-    }
-    // падающий луч (снизу слева к началу координат)
-    const ix=-L*S1, iy=-L*C1;
-    ctx.strokeStyle=dang; ctx.lineWidth=v.lw(2); ctx.globalAlpha=.95;
-    ctx.beginPath(); ctx.moveTo(ix,iy); ctx.lineTo(0,0); ctx.stroke(); ctx.globalAlpha=1;
-    v.arrow(ctx,ix*0.55,iy*0.55,ix*0.32,iy*0.32,dang);
-    v.label(ctx,'падающий',ix,iy,-20,12,dang);
-    this.arcBetween(ctx,v,0,-1,-S1,-C1,1.25,dang,`θ₁ = ${p.ang}°`);
-    const tir=this.isTIR(p);
-    // отражённый (всегда есть; до предела — слабый)
-    const rPct=tir?100:this.reflectPct(p);
-    if(tir || p.weak){
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(tir?2:1.3);
-      ctx.globalAlpha=tir?0.95:clamp(0.25+rPct/100,0.25,0.9);
-      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(L*S1,-L*C1); ctx.stroke(); ctx.globalAlpha=1;
-      v.arrow(ctx,L*0.5*S1,-L*0.5*C1,L*0.72*S1,-L*0.72*C1,meas);
-      v.label(ctx,tir?`отражено 100 %`:`отражено ${rPct.toFixed(1)} %`,
-        L*S1,-L*C1,8,tir?-8:8,meas);
-      this.arcBetween(ctx,v,0,-1,S1,-C1,1.6,meas,'',0,0);
-    }
-    // преломлённый — только пока угол меньше предельного
-    const r=this.refr(p);
-    if(r!==null){
-      const rr=r*Math.PI/180, S2=Math.sin(rr), C2=Math.cos(rr);
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.9);
-      ctx.globalAlpha=clamp(1-rPct/100,0.15,1);
-      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(L*S2,L*C2); ctx.stroke(); ctx.globalAlpha=1;
-      v.arrow(ctx,L*0.5*S2,L*0.5*C2,L*0.72*S2,L*0.72*C2,acc);
-      v.label(ctx,`преломлённый: ${(100-rPct).toFixed(1)} %`,L*S2,L*C2,8,-8,acc);
-      this.arcBetween(ctx,v,0,1,S2,C2,1.25,acc,`θ₂ = ${r.toFixed(1)}°`);
-    }
-    // точка падения
-    ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(0,0,v.lw(3),0,7); ctx.fill();
   },
   drawFiber(ctx,s,v,p,C){
     const {acc,meas,dang,sec,ink,ink3,c}=C;
@@ -962,108 +988,73 @@ bench:{
     out.push(['линза меняет только наклон луча: u → u − y/F; изображение одной линзы — предмет для следующей',ink3]);
     return out;
   },
-  fit(p,vp){ return fitWithCaption(vp,29,9.6,0,-0.2,this.explanations(p)); },
+  textRef:20,
+  fit(p,vp){ return fitWithCaption(vp,30.4,11.2,0,0.3,[],10); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'),
           dang=v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), ok=v.c('--ok');
-    const mid=t=>-Math.round(String(t).length*3.05);
-    const c=this.chain(p), X0=-15, X1=15, linesOf=this.explanations(p);
-    v.takeBottom(linesOf);
-
-    // ---- оптическая ось и шкала
+    const c=this.chain(p), X0=-15, X1=15, HL=3.3, HY=4.4, first=c.Ls[0];
+    const d2=x=>String(+x.toFixed(2)).replace('.',',');
+    // ---- заголовок: что за прибор и итог одной строкой
+    const names={single:'одна линза',loupe:'лупа',micro:'микроскоп',kepler:'телескоп Кеплера',galileo:'телескоп Галилея'};
+    const head=this.asMeter(p)?names[p.demo]:`своя схема из ${c.Ls.length} линз${c.Ls.length===1?'ы':''}`;
+    let res;
+    if(p.far) res=isFinite(c.angOf)?`угловое увеличение ${d2(Math.abs(c.angOf))}× · ${c.angOf<0?'перевёрнутое':'прямое'}`:'';
+    else { const last=c.steps[c.steps.length-1];
+      res=isFinite(c.mtot)?`увеличение ${d2(Math.abs(c.mtot))}× · ${c.mtot<0?'перевёрнутое':'прямое'} · ${last&&last.real?'действительное':'мнимое'}`:'изображение в бесконечности'; }
+    v.text(ctx,head,X0,5.25,ink,12,'left',true);
+    v.text(ctx,res,X1,5.25,ok,12,'right',true);
+    // ---- ось и шкала
     if(p.axis){
       ctx.strokeStyle=ink3; ctx.globalAlpha=.55; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(X0,0); ctx.lineTo(X1,0); ctx.stroke();
-      for(let x=-14;x<=14;x+=2){
-        ctx.beginPath(); ctx.moveTo(x,-0.16); ctx.lineTo(x,0.16); ctx.stroke();
-      }
+      for(let x=-14;x<=14;x+=1){ const big=x%5===0; ctx.beginPath(); ctx.moveTo(x,big?-0.22:-0.1); ctx.lineTo(x,big?0.22:0.1); ctx.stroke(); }
       ctx.globalAlpha=1;
-      v.label(ctx,'оптическая ось, см',12.4,0,-96,16,ink3);
+      v.text(ctx,'шкала — 1 см',X1,-HY-0.35,ink3,9.5,'right');
     }
-
-    /* ---- лучи. Целим их в АПЕРТУРУ первой линзы, а не разбрасываем веером
-       наклонов: иначе большая часть лучей пролетала мимо стекла и картинка
-       превращалась в пучок случайных прямых. */
-    const HL=3.0;                                  // полувысота линзы на рисунке
+    // ---- лучи (целим в апертуру первой линзы), обрезаны рамкой рисунка
     const nr=Math.max(3,Math.round(p.rays));
-    const first=c.Ls[0];
-    ctx.strokeStyle=acc; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1.2);
-    /* лучи в модели проходят линзу на любой высоте — значит, и рисовать
-       линзу надо не ниже самого дальнего луча, иначе лучи «пролетают мимо»
-       нарисованного стекла и всё равно преломляются */
-    const reach=c.Ls.map(()=>HL);
+    ctx.save(); ctx.beginPath(); ctx.rect(X0,-HY,X1-X0,2*HY); ctx.clip();
+    ctx.strokeStyle=acc; ctx.globalAlpha=.55; ctx.lineWidth=v.lw(1.2);
+    const lastSt=c.steps[c.steps.length-1], back=lastSt&&!lastSt.real&&isFinite(lastSt.ix)&&c.Ls.length?lastSt.ix:null;
     for(let i=0;i<nr;i++){
-      const yt=(i/(nr-1)*2-1)*HL*0.86;             // точка входа на первой линзе
-      let pts;
+      const yt=(i/(nr-1)*2-1)*HL*0.86; let pts;
       if(p.far && first){ const u=this.uIn(p); pts=this.trace(p,yt-u*(first.x-X0),u,X1,X0); }
-      else {
-        let u;
-        if(first && Math.abs(first.x-p.x0)>1e-6) u=(yt-p.h)/(first.x-p.x0);
-        else u=(i/(nr-1)-0.5)*1.1;
-        pts=this.trace(p,p.h,u,X1);
-      }
-      ctx.beginPath();
-      pts.forEach((q,j)=>j?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));
-      ctx.stroke();
-      c.Ls.forEach((L,k)=>{ for(const q of pts) if(Math.abs(q[0]-L.x)<1e-6) reach[k]=Math.max(reach[k],Math.abs(q[1])+0.35); });
+      else { const u=(first&&Math.abs(first.x-p.x0)>1e-6)?(yt-p.h)/(first.x-p.x0):(i/(nr-1)-0.5)*1.1; pts=this.trace(p,p.h,u,X1); }
+      ctx.beginPath(); pts.forEach((q,j)=>j?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke();
+      if(back!==null && p.img!==false){ const A=pts[pts.length-2], B=pts[pts.length-1], k=(B[1]-A[1])/((B[0]-A[0])||1e-9);
+        ctx.save(); ctx.globalAlpha=.3; ctx.setLineDash([v.lw(3),v.lw(4)]); ctx.beginPath(); ctx.moveTo(A[0],A[1]); ctx.lineTo(back,A[1]+k*(back-A[0])); ctx.stroke(); ctx.restore(); }
     }
-    ctx.globalAlpha=1;
-
-    // ---- линзы
+    ctx.restore();
+    // ---- линзы: контур стекла, подпись под линзой
     c.Ls.forEach((L,i)=>{
-      const conv=L.f>0, Hh=Math.min(9,reach[i]);
-      ctx.strokeStyle=conv?acc:sec; ctx.lineWidth=v.lw(2.2);
-      ctx.beginPath(); ctx.moveTo(L.x,-Hh); ctx.lineTo(L.x,Hh); ctx.stroke();
-      // наконечники: у собирающей наружу, у рассеивающей внутрь
-      const d=0.34;
+      const conv=L.f>0, col=conv?acc:sec, b=0.32;
       ctx.beginPath();
-      if(conv){
-        ctx.moveTo(L.x-d,-Hh+d); ctx.lineTo(L.x,-Hh); ctx.lineTo(L.x+d,-Hh+d);
-        ctx.moveTo(L.x-d, Hh-d); ctx.lineTo(L.x, Hh); ctx.lineTo(L.x+d, Hh-d);
-      } else {
-        ctx.moveTo(L.x-d,-Hh); ctx.lineTo(L.x,-Hh+d); ctx.lineTo(L.x+d,-Hh);
-        ctx.moveTo(L.x-d, Hh); ctx.lineTo(L.x, Hh-d); ctx.lineTo(L.x+d, Hh);
-      }
-      ctx.stroke();
-      const nl=`${i+1}: F = ${L.f} см`;
-      v.label(ctx,nl,L.x,Hh,mid(nl),-12,conv?acc:sec);
-      if(p.foci){
-        ctx.fillStyle=ink3;
-        for(const fx of [L.x-Math.abs(L.f),L.x+Math.abs(L.f)]){
-          ctx.beginPath(); ctx.arc(fx,0,v.lw(2.6),0,7); ctx.fill();
-        }
-        v.label(ctx,'F',L.x+Math.abs(L.f),0,-3,15,ink3);
-      }
+      if(conv){ ctx.moveTo(L.x,HL); ctx.quadraticCurveTo(L.x+2*b,0,L.x,-HL); ctx.quadraticCurveTo(L.x-2*b,0,L.x,HL); }
+      else { ctx.moveTo(L.x-b,HL); ctx.lineTo(L.x+b,HL); ctx.quadraticCurveTo(L.x+0.04,0,L.x+b,-HL); ctx.lineTo(L.x-b,-HL); ctx.quadraticCurveTo(L.x-0.04,0,L.x-b,HL); }
+      ctx.closePath(); ctx.fillStyle=col; ctx.globalAlpha=.16; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.6); ctx.stroke();
+      v.text(ctx,`F${'₁₂₃'[i]} = ${d2(L.f)} см`,L.x,HL+0.45,col,10.5,'center',true);
+      if(p.foci){ ctx.fillStyle=col;
+        for(const fx of [L.x-Math.abs(L.f),L.x+Math.abs(L.f)]){ if(fx<X0||fx>X1) continue; ctx.beginPath(); ctx.arc(fx,0,v.lw(3),0,7); ctx.fill(); }
+        if(L.x+Math.abs(L.f)<=X1) v.text(ctx,`F${'₁₂₃'[i]}`,L.x+Math.abs(L.f),-0.45,col,9.5,'center'); }
     });
-
     // ---- предмет
-    if(p.far){ const u=this.uIn(p), q=first?-u*(first.x+13):0;
-      ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(-13,q,v.lw(4),0,7); ctx.fill();
-      v.label(ctx,`свет далёкого предмета, α = ${p.alpha}°`,-13,q,-10,-14,dang); }
-    else { v.arrow(ctx,p.x0,0,p.x0,p.h,dang);
-      v.label(ctx,'предмет',p.x0,p.h,-26,-12,dang); }
-
-    // ---- промежуточные и итоговое изображения
-    /* Промежуточное изображение микроскопа бывает в разы выше кадра, поэтому
-       стрелку подрезаем по краю сцены и честно помечаем обрез. Точная высота
-       всё равно есть в показаниях. */
-    const HY=4.0;
+    if(p.far){ const u=this.uIn(p), q=first?-u*(first.x-X0+0.6):0;
+      v.text(ctx,`далёкий предмет, α = ${String(p.alpha).replace('.',',')}°`,X0,HY-0.1,dang,10.5,'left',true);
+      ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(X0+0.6,q,v.lw(4),0,7); ctx.fill(); }
+    else { ctx.save(); ctx.lineWidth=v.lw(2.6); v.arrow(ctx,p.x0,0,p.x0,p.h,dang); ctx.restore();
+      v.text(ctx,'предмет',p.x0,p.h+0.4,dang,10.5,'center',true); }
+    // ---- изображения: промежуточные и итоговое; мнимые — пунктиром
     c.steps.forEach((q,i)=>{
-      if(!isFinite(q.ix)||!isFinite(q.ih)) return;
-      const last=(i===c.steps.length-1);
-      if(!last && !p.img) return;
-      const col = last ? ok : meas;
-      const cut=Math.abs(q.ih)>HY, yv=clamp(q.ih,-HY,HY);
-      ctx.save();
-      if(!q.real) ctx.setLineDash([v.lw(4),v.lw(3)]);   // мнимое — пунктиром
-      v.arrow(ctx,q.ix,0,q.ix,yv,col);
-      ctx.restore();
-      const nm = last ? 'итоговое' : `изобр. ${i+1}`;
-      const t=`${nm}: ${q.real?'действ.':'мнимое'}, ${q.ih.toFixed(2)} см${cut?' ↓':''}`;
-      v.label(ctx,t,q.ix,yv,mid(t),q.ih>=0?-12:14,col);
+      if(!isFinite(q.ix)||!isFinite(q.ih)||q.ix<X0||q.ix>X1) return;
+      const last=(i===c.steps.length-1); if(!last && !p.img) return;
+      const col=last?ok:meas, cut=Math.abs(q.ih)>HY-0.6, yv=clamp(q.ih,-(HY-0.6),HY-0.6);
+      ctx.save(); if(!q.real) ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.lineWidth=v.lw(2.2); v.arrow(ctx,q.ix,0,q.ix,yv,col); ctx.restore();
+      const t=`${last?'изображение':'промеж. '+(i+1)}${q.real?'':' (мнимое)'}${cut?' ↕':''}`;
+      const near=c.Ls.reduce((m,L)=>Math.abs(L.x-q.ix)<Math.abs(m-q.ix)?L.x:m,1e9), side=Math.abs(near-q.ix)<7?(q.ix<near?-1:1):0;
+      if(side) v.text(ctx,t,q.ix+side*0.3,yv,col,10,side<0?'right':'left',true);
+      else v.text(ctx,t,q.ix,yv+(yv>=0?0.4:-0.45),col,10,'center',true);
     });
-
-    v.explanation(ctx,linesOf);
   }
 },
 lens:{
@@ -1537,16 +1528,16 @@ refraction:{
   init(p){ return {t:0,ph:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt; s.ph+=dt*0.8; },
   dragPoints(p){
-    const a=p.ang*Math.PI/180, R=3.2;
-    return [{x:-R*Math.sin(a), y:R*Math.cos(a)}];
+    const a=p.ang*Math.PI/180, R=3.4;
+    return [{x:-5.1-R*Math.sin(a), y:R*Math.cos(a)}];
   },
   dragMove(p,idx,x,y){
     /* Луч падает из левой верхней четверти; угол отсчитывается от нормали.
        За пределами четверти угол мягко упирается в 0° или 89°. */
-    const a=Math.atan2(-x, y)*180/Math.PI;      // левая верхняя четверть → 0…90°
+    const a=Math.atan2(-(x+5.1), y)*180/Math.PI;      // левая верхняя четверть → 0…90°
     p.ang=clamp(Math.round(a*2)/2, 0, 89);      // шаг 0.5° — плавнее слайдера
   },
-  anchors(s,p){ return [{x:0,y:0}]; },
+  anchors(s,p){ return [{x:-5.1,y:0}]; },
   readouts(s,p){
     const n1=this.n1(p), n2=this.n2(p), t2=this.theta2(p), cr=this.critical(p), R=this.R(p);
     const out=[['показатель среды 1: n₁',n1,''],
@@ -1593,65 +1584,14 @@ refraction:{
         :`луч отошёл от нормали: во второй среде свет быстрее (${v(n2)} против ${v(n1)}·10⁸ м/с)`),css(ink)],
       [`отражается ${(R*100).toFixed(1)} %, проходит ${((1-R)*100).toFixed(1)} % (формулы Френеля)${cr!==null?` · предельный угол ${cr.toFixed(1)}°`:''}`,css('--ink-3')]];
   },
-  fit(p,vp){ return fitWithCaption(vp,10.4,8.4,0,0,this.explanations(p)); },
+  textRef:34,
+  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const n1=this.n1(p), n2=this.n2(p), a1=p.ang*Math.PI/180, t2=this.theta2(p), cr=this.critical(p), R=this.R(p);
-    const L=3.6, S1=Math.sin(a1), C1=Math.cos(a1), linesOf=this.explanations(p);
-    v.takeBottom(linesOf);
-    // среды: чем больше n, тем гуще заливка
-    const denser=n=>clamp(0.04+(n-1)*0.16,0.04,0.3);
-    ctx.fillStyle=sec; ctx.globalAlpha=denser(n1); ctx.fillRect(-5,0,10,4); ctx.globalAlpha=denser(n2); ctx.fillRect(-5,-4,10,4); ctx.globalAlpha=1;
-    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-    ctx.beginPath(); ctx.moveTo(-5,0); ctx.lineTo(5,0); ctx.stroke();
+    const n1=this.n1(p), n2=this.n2(p), t2=this.theta2(p), cr=this.critical(p), R=this.R(p);
     const nm={air:'воздух',water:'вода',glass:'стекло',diamond:'алмаз'};
-    v.text(ctx,`${nm[p.mat1]}, n₁ = ${n1.toFixed(3)}`,-4.85,3.72,ink3,10,'left',true);
-    v.text(ctx,`${nm[p.mat2]}, n₂ = ${n2.toFixed(3)}`,-4.85,-3.72,ink3,10,'left',true);
-    if(p.norm){
-      ART.dashed(ctx,v,0,-3.9,0,3.9,ink3,.6);
-      v.text(ctx,'нормаль',0.1,3.75,ink3,9.5,'left');
-    }
-    // волновые фронты: цвет — цвет самой волны; в плотной среде они теснее (λ/n)
-    if(p.fronts){
-      const col=ART.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.2;
-      const front=(dx,dy,d)=>{ const x=dx*d, y=dy*d; ctx.beginPath(); ctx.moveTo(x-dy*hw,y+dx*hw); ctx.lineTo(x+dy*hw,y-dx*hw); ctx.stroke(); };
-      ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.1); ctx.lineCap='round'; ctx.globalAlpha=.42;
-      for(let d=Λ/n1*(1-u)+1e-6; d<L; d+=Λ/n1) front(-S1,C1,d);                 // к точке падения
-      if(t2!==null){ const a2=t2*Math.PI/180; ctx.globalAlpha=.5*clamp(1-R,0.3,1);
-        for(let d=Λ/n2*u; d<L; d+=Λ/n2) front(Math.sin(a2),-Math.cos(a2),d); }
-      if(p.refl){ ctx.globalAlpha=.5*clamp(Math.sqrt(R),0.15,1);
-        for(let d=Λ/n1*u; d<L; d+=Λ/n1) front(S1,C1,d); }
-      ctx.globalAlpha=1;
-    }
-    // луч со стрелками по ходу света; толщина и яркость — доля энергии
-    const ray=(dx,dy,from,to,col,w,al)=>{ ctx.save(); ctx.globalAlpha=al; ctx.strokeStyle=col; ctx.lineWidth=v.lw(w);
-      ctx.beginPath(); ctx.moveTo(dx*from,dy*from); ctx.lineTo(dx*to,dy*to); ctx.stroke();
-      const m=(from+to)/2; v.arrow(ctx,dx*(m-0.3*Math.sign(to-from)),dy*(m-0.3*Math.sign(to-from)),dx*(m+0.25*Math.sign(to-from)),dy*(m+0.25*Math.sign(to-from)),col); ctx.restore(); };
-    ray(-S1,C1,L,0,dang,2.4,1);
-    ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(-L*S1,L*C1,v.lw(5),0,7); ctx.fill();
-    v.label(ctx,'падающий',-L*S1,L*C1,-30,-12,dang);
-    if(p.refl){
-      ray(S1,C1,0,L,meas,0.8+2.2*Math.sqrt(R),clamp(0.25+R,0.25,1));
-      v.label(ctx,t2===null?'отражённый: весь свет':`отражённый: ${(R*100).toFixed(1)} %`,L*S1,L*C1,-20,-12,meas);
-    }
-    if(t2!==null){
-      const a2=t2*Math.PI/180, tx=Math.sin(a2), ty=-Math.cos(a2);
-      ray(tx,ty,0,L,acc,0.8+1.8*(1-R),1);
-      v.label(ctx,`преломлённый: ${((1-R)*100).toFixed(1)} %`,L*tx,L*ty,-40,14,acc);
-    }
-    if(p.arcs){
-      const arc=(ax,ay,bx,by,rad,col,txt)=>SIMS.tir.arcBetween(ctx,v,ax,ay,bx,by,rad,col,txt);
-      arc(0,1,-S1,C1,1.0,dang,`θ₁ = ${p.ang}°`);
-      if(p.refl) arc(0,1,S1,C1,1.35,meas,`θ₁′ = ${p.ang}°`);
-      if(t2!==null){ const r2=t2*Math.PI/180; arc(0,-1,Math.sin(r2),-Math.cos(r2),1.0,acc,`θ₂ = ${t2.toFixed(1)}°`); }
-      if(cr!==null){
-        const cx2=-L*Math.sin(cr*Math.PI/180), cy2=L*Math.cos(cr*Math.PI/180);
-        ART.dashed(ctx,v,0,0,cx2,cy2,dang,.45);
-        v.label(ctx,`предельный ${cr.toFixed(1)}°`,cx2,cy2,-30,-6,dang);
-      }
-    }
-    ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(0,0,v.lw(3),0,7); ctx.fill();
-    v.explanation(ctx,linesOf);
+    SIMS.tir.boundary(ctx,v,{cx:-5.1,cy:0,R:4.2,from:1,n1,n2,name1:nm[p.mat1],name2:nm[p.mat2],
+      a1:p.ang,a2:t2,Rf:R,crit:p.arcs?cr:null,refl:p.refl,arcs:p.arcs,norm:p.norm,fronts:p.fronts,lam:p.lam,ph:s.ph});
+    SIMS.tir.angleCharts(ctx,v,{x:2.0,y:-3.6,w:6.6,h:7.9,n1,n2,a1:p.ang,a2:t2,Rf:R,crit:cr});
   }
 },
 

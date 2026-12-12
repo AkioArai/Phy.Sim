@@ -623,7 +623,7 @@ capacitor:{
   timeless:true,
   params:[
     {key:'volt',   label:'Напряжение U',unit:'В',min:1,max:200,step:1,default:50},
-    {key:'plateL', label:'Площадь пластин S',unit:'усл.ед.',min:1,max:12,step:0.5,default:6},
+    {key:'plateL', label:'Площадь пластин S',unit:'см²',min:1,max:12,step:0.5,default:6},
     {key:'gap',    label:'Зазор между пластинами d',unit:'мм',min:0.5,max:10,step:0.1,default:3},
     {key:'eps',    label:'Диэлектрическая проницаемость ε',min:1,max:10,step:0.1,default:1},
 
@@ -667,58 +667,60 @@ capacitor:{
     {name:'Меньше зазор — больше ёмкость',values:{volt:50,plateL:6,gap:1,eps:1,dielectric:false}},
     {name:'Больше площадь — больше ёмкость',values:{volt:50,plateL:12,gap:3,eps:1,dielectric:false}}
   ],
-  fit(p,vp){
-    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    // рисунок занимает около 6 × 4,8 условных единиц — по нему и вписываем, а не по пустому полю
-    const scale=clamp(Math.min((W-60)/(6.4*PX_PER_M),(H-60)/(5*PX_PER_M)),0.002,30);
-    return {x:0.8,y:-0.25,scale};
-  },
+  textRef:34,
+  fit(p,vp){ return fitWithCaption(vp,15,8.4,0,0,[],20); },
+  /* Слева — разрез конденсатора, подключённого к батарее. На рисунке честно
+     меняются: длина пластин (∝ √S), зазор (∝ d), число зарядов (∝ Q),
+     густота силовых линий (∝ E) и заливка поля (∝ плотности энергии u).
+     Справа — четыре формулы с подставленными числами. */
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink3=v.c('--ink-3');
-    const c=this.calc(p);
-    // геометрия пластин на сцене
-    const half=Math.max(1.2, p.gap*0.5), L=p.plateL*0.55;
-    // диэлектрик — с зазорами до пластин и поляризационными зарядами на гранях
+    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
+    const c=this.calc(p), cx=-3.9;
+    const L=1.0+0.8*Math.sqrt(p.plateL), half=0.25+0.24*p.gap;            // полудлина пластины и полузазор
+    const fmt=(x,d)=>numberOnScene(x,d==null?3:d).replace('.',',');
+    // энергия поля — заливка зазора (ярче, где плотность энергии больше)
+    const uRef=0.5*this.eps0*Math.pow(50/3e-3,2);
+    ctx.fillStyle=meas; ctx.globalAlpha=Math.min(0.35,0.06+0.12*Math.sqrt(c.u/uRef)); ctx.fillRect(cx-L,-half,2*L,2*half); ctx.globalAlpha=1;
     if(p.dielectric){
-      const gap=half*0.22, dh=half-gap;              // грани диэлектрика отступают от пластин
-      ctx.fillStyle=sec; ctx.globalAlpha=.16; ctx.fillRect(-L*0.92,-dh,2*L*0.92,2*dh); ctx.globalAlpha=1;
-      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.4); ctx.strokeRect(-L*0.92,-dh,2*L*0.92,2*dh);
-      v.label(ctx,`диэлектрик ε = ${p.eps}`,0,0,-34,0,sec);
-      // связанные (поляризационные) заряды: у верхней грани — «−», у нижней — «+»
-      // (индуцированы полем: поле направлено вниз от + пластины к − пластине)
-      const npol=Math.max(3,Math.round(L*1.0));
-      ctx.fillStyle=acc;
-      for(let i=0;i<npol;i++){ const x=-L*0.92+(i+0.5)*(2*L*0.92/npol); v.label(ctx,'−',x,dh,-3,-8,acc); }
-      ctx.fillStyle=dang;
-      for(let i=0;i<npol;i++){ const x=-L*0.92+(i+0.5)*(2*L*0.92/npol); v.label(ctx,'+',x,-dh,-3,12,dang); }
-      v.label(ctx,'связанные заряды поляризации',0,-dh,-56,26,sec);
+      const dh=half*0.82;
+      ctx.fillStyle=sec; ctx.globalAlpha=.18; ctx.fillRect(cx-L*0.94,-dh,2*L*0.94,2*dh); ctx.globalAlpha=1;
+      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.strokeRect(cx-L*0.94,-dh,2*L*0.94,2*dh);
+      const np=Math.max(3,Math.round(L*2*(1-1/c.eps)*1.6));
+      for(let i=0;i<np;i++){ const x=cx-L*0.94+(i+0.5)*(2*L*0.94/np); v.text(ctx,'−',x,dh-0.16,acc,9,'center'); v.text(ctx,'+',x,-dh+0.16,dang,9,'center'); }
+      v.text(ctx,`диэлектрик ε = ${p.eps}`,cx,-half-0.75,sec,10,'center',true);
     }
-    // поле (однородные стрелки сверху вниз)
+    // силовые линии: их число ∝ E (при большом поле — гуще)
     if(p.fieldLines){
-      const n=Math.max(3,Math.round(L*1.4));
-      for(let i=0;i<n;i++){ const x=-L+ (i+0.5)*(2*L/n);
-        ctx.globalAlpha=.6; v.arrow(ctx,x,half*0.85,x,-half*0.85,ink3); ctx.globalAlpha=1; }
-      v.label(ctx,`E = ${numberOnScene(c.E)} В/м`,L,0,8,0,ink3);
+      const n=Math.max(2,Math.min(22,Math.round(2*L*Math.sqrt(c.E/1.67e4)*1.6)));
+      for(let i=0;i<n;i++){ const x=cx-L+(i+0.5)*(2*L/n); ctx.globalAlpha=.65; v.arrow(ctx,x,half-0.06,x,-half+0.06,ink3); ctx.globalAlpha=1; }
     }
     // пластины
-    ctx.strokeStyle=dang; ctx.lineWidth=v.lw(5);
-    ctx.beginPath(); ctx.moveTo(-L,half); ctx.lineTo(L,half); ctx.stroke();      // верх +
-    ctx.strokeStyle=acc; ctx.lineWidth=v.lw(5);
-    ctx.beginPath(); ctx.moveTo(-L,-half); ctx.lineTo(L,-half); ctx.stroke();    // низ −
-    // заряды на пластинах
+    ctx.lineCap='butt'; ctx.lineWidth=v.lw(6);
+    ctx.strokeStyle=dang; ctx.beginPath(); ctx.moveTo(cx-L,half+0.05); ctx.lineTo(cx+L,half+0.05); ctx.stroke();
+    ctx.strokeStyle=acc; ctx.beginPath(); ctx.moveTo(cx-L,-half-0.05); ctx.lineTo(cx+L,-half-0.05); ctx.stroke();
+    // свободные заряды: число ∝ Q
     if(p.charges){
-      const nq=Math.max(3,Math.round(L*1.2));
-      ctx.fillStyle=dang;
-      for(let i=0;i<nq;i++){ const x=-L+(i+0.5)*(2*L/nq); v.label(ctx,'+',x,half,-3,-10,dang); }
-      ctx.fillStyle=acc;
-      for(let i=0;i<nq;i++){ const x=-L+(i+0.5)*(2*L/nq); v.label(ctx,'−',x,-half,-3,14,acc); }
+      const qRef=8.854e-12*6e-4/3e-3*50, nq=Math.max(1,Math.min(18,Math.round(6*c.Q/qRef)));
+      for(let i=0;i<nq;i++){ const x=cx-L+(i+0.5)*(2*L/nq); v.text(ctx,'+',x,half+0.32,dang,10,'center',true); v.text(ctx,'−',x,-half-0.32,acc,10,'center',true); }
     }
-    v.label(ctx,`+ ${p.volt} В`,-L,half,-6,-14,dang);
-    v.label(ctx,`0 В`,-L,-half,-6,16,acc);
-    // сводка
-    v.label(ctx,`C = ${(c.C*1e12).toFixed(2)} пФ`,0,-half,-30,32,ink3);
-    v.label(ctx,`Q = ${(c.Q*1e9).toFixed(2)} нКл`,0,-half,-30,46,ink3);
-    v.label(ctx,`энергия W = ${(c.W*1e9).toFixed(2)} нДж`,0,-half,-40,60,meas);
+    // размеры: d сбоку, S подписью
+    const dx=cx-L-0.45;
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(dx,half); ctx.lineTo(dx,-half); ctx.moveTo(dx-0.12,half); ctx.lineTo(dx+0.12,half); ctx.moveTo(dx-0.12,-half); ctx.lineTo(dx+0.12,-half); ctx.stroke();
+    v.text(ctx,`d = ${p.gap} мм`,dx-0.2,0,ink,10,'right',true);
+    v.text(ctx,`S = ${p.plateL} см²`,cx,half+0.75,ink,10,'center',true);
+    // батарея и провода справа от пластин
+    const bx=cx+L+1.1;
+    ART.wire(ctx,v,[[cx+L,half+0.05],[bx,half+0.05],[bx,0.4]]);
+    ART.wire(ctx,v,[[cx+L,-half-0.05],[bx,-half-0.05],[bx,-0.4]]);
+    ART.cell(ctx,v,bx,0.4,bx,-0.4,{label:`U = ${p.volt} В`,side:-1,labelColor:dang});
+    // формулы справа
+    const fx=2.6, row=(y,head,val,col)=>{ v.text(ctx,head,fx,y,ink3,10,'left'); v.text(ctx,val,fx,y-0.5,col,13,'left',true); };
+    row(3.2,'ёмкость  C = εε₀S/d',`${fmt(c.C*1e12)} пФ`,sec);
+    row(1.6,'заряд  Q = CU',`${fmt(c.Q*1e9)} нКл`,dang);
+    row(0.0,'поле  E = U/d',`${fmt(c.E)} В/м`,ink);
+    row(-1.6,'энергия  W = CU²/2',`${fmt(c.W*1e9)} нДж`,meas);
+    v.text(ctx,'батарея держит U: меняете d или ε — меняются Q и W',fx,-3.3,ink3,9.5,'left');
+    v.text(ctx,`энергия — в поле: u = εε₀E²/2 = ${fmt(c.u)} Дж/м³`,fx,-3.8,ink3,9.5,'left');
   }
 }
 ,

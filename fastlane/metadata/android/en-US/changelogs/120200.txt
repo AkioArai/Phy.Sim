@@ -1,0 +1,5 @@
+12.2.0 — ten scenes rebuilt from scratch.
+• DC circuits, capacitor, generator, RLC: standard circuit symbols, moving current, charging and resonance plots.
+• Refraction and total internal reflection: the ray diagram with θ₂(θ₁) and reflectance plots next to it.
+• Polarization: polaroids with axes, Malus's law as a plot, Brewster's angle.
+• Optical bench, light clock and relativistic acceleration: new, clearer drawings.

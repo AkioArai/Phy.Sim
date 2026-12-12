@@ -45,7 +45,8 @@ lightclock:{
   g(p){ return REL.gamma(p.beta); },
   /* период тика часов в покое: свет туда и обратно */
   T0(p){ return 2*p.L0/this.c; },
-  track(p){ const W=Math.max(7*p.L0, p.rod? 1.5*p.l0+2.6*p.L0 : 0); return {xL:-W/2, xR:W/2, W}; },
+  /* рисунок в своих единицах: высота часов Lh, дорожка от xL до xR; k — единиц рисунка на метр */
+  track(p){ const Lh=2.3; return {xL:-9.4, xR:1.4, W:10.8, Lh, k:Lh/p.L0}; },
   init(p){ return {t:0,__stop:null}; },
   step(s,dt,p){
     const t=s.t+dt;
@@ -56,12 +57,12 @@ lightclock:{
   /* высота вспышки над нижним зеркалом при периоде тика T (по часам лаборатории) */
   photonY(t,T,L){ const ph=t/(T/2), k=Math.floor(ph), f=ph-k; return (k%2? 1-f : f)*L; },
   movX(s,p){
-    const tr=this.track(p), v=p.beta*this.c;
-    if(v<1e-9) return {x:0, t0:0};
+    const tr=this.track(p), v=p.beta*this.c*tr.k;           // единиц рисунка за нс
+    if(v<1e-9) return {x:(tr.xL+tr.xR)/2, t0:0, v:0};
     const run=v*s.t, off=run%tr.W;
-    return {x:tr.xL+off, t0:s.t-off/v};
+    return {x:tr.xL+off, t0:s.t-off/v, v};
   },
-  anchors(s,p){ return [{x:this.movX(s,p).x,y:p.L0/2}]; },
+  anchors(s,p){ return [{x:0,y:0}]; },
   readouts(s,p){
     const g=this.g(p), T0=this.T0(p);
     const out=[['t (часы лаборатории)',s.t,'нс'],
@@ -90,85 +91,81 @@ lightclock:{
     {name:'v ≈ 0,87c: время вдвое медленнее',values:{beta:0.87,L0:0.3,tStop:0}},
     {name:'v = 0,99c: γ ≈ 7',values:{beta:0.99,L0:0.3,tStop:0}}
   ],
-  fit(p,vp){
-    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320, tr=this.track(p), L=p.L0;
-    const spanX=tr.W+0.6*L, spanY=4.6*L;
-    const scale=clamp(Math.min((W-40)/(spanX*PX_PER_M),(H-50)/(spanY*PX_PER_M)),0.002,300);
-    return {x:0,y:1.35*L,scale};
-  },
+  textRef:34,
+  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
   /* одни часы: два зеркала, пунктир «трубки», вспышка */
   clock(ctx,v,x,y0,L,py,col,ph){
-    const w=0.32*L;
+    const w=0.45;
     ctx.strokeStyle=col; ctx.lineWidth=v.lw(3);
     ctx.beginPath(); ctx.moveTo(x-w,y0); ctx.lineTo(x+w,y0); ctx.moveTo(x-w,y0+L); ctx.lineTo(x+w,y0+L); ctx.stroke();
     ctx.strokeStyle=v.c('--line'); ctx.lineWidth=v.lw(1); ctx.setLineDash([v.lw(3),v.lw(3)]);
     ctx.beginPath(); ctx.moveTo(x-w,y0); ctx.lineTo(x-w,y0+L); ctx.moveTo(x+w,y0); ctx.lineTo(x+w,y0+L); ctx.stroke();
     ctx.setLineDash(EMPTY_DASH);
-    ctx.fillStyle=ph; ctx.beginPath(); ctx.arc(x,y0+py,v.lw(4.5),0,7); ctx.fill();
+    ctx.fillStyle=ph; ctx.beginPath(); ctx.arc(x,y0+py,v.lw(5),0,7); ctx.fill();
+  },
+  /* циферблат: 8 делений, одно деление — один тик часов в покое T₀ */
+  dial(ctx,v,x,y,r,turns,col,title,val){
+    const ink3=v.c('--ink-3'), line=v.c('--line');
+    ctx.strokeStyle=line; ctx.lineWidth=v.lw(1.6); ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.stroke();
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2);
+    for(let i=0;i<8;i++){ const a=Math.PI/2-i*Math.PI/4; ctx.beginPath(); ctx.moveTo(x+0.82*r*Math.cos(a),y+0.82*r*Math.sin(a)); ctx.lineTo(x+r*Math.cos(a),y+r*Math.sin(a)); ctx.stroke(); }
+    const a=Math.PI/2-turns*2*Math.PI;
+    ctx.strokeStyle=col; ctx.lineWidth=v.lw(2.6); ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+0.78*r*Math.cos(a),y+0.78*r*Math.sin(a)); ctx.stroke();
+    ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,v.lw(3.5),0,7); ctx.fill();
+    v.text(ctx,title,x,y-r-0.4,ink3,10,'center');
+    v.text(ctx,val,x,y-r-0.85,col,11,'center',true);
   },
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const L=p.L0, g=this.g(p), T0=this.T0(p), tr=this.track(p), c=this.c, vv=p.beta*c;
-    const yR=2.5*L;                                 // полоса часов в покое
-    // полосы-«рельсы»
-    ctx.strokeStyle=v.c('--line'); ctx.lineWidth=v.lw(1);
-    ctx.beginPath(); ctx.moveTo(tr.xL,-0.12*L); ctx.lineTo(tr.xR,-0.12*L);
-    ctx.moveTo(tr.xL,yR-0.12*L); ctx.lineTo(tr.xR,yR-0.12*L); ctx.stroke();
-
+    const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
+    const tr=this.track(p), L=tr.Lh, g=this.g(p), T0=this.T0(p), Tm=g*T0, d2=x=>x.toFixed(2).replace('.',',');
+    const yR=1.0, yM=-3.4;                                  // низ часов в покое и движущихся
+    // дорожки
+    ctx.strokeStyle=line; ctx.lineWidth=v.lw(1);
+    ctx.beginPath(); ctx.moveTo(tr.xL,yR-0.12); ctx.lineTo(tr.xR,yR-0.12); ctx.moveTo(tr.xL,yM-0.12); ctx.lineTo(tr.xR,yM-0.12); ctx.stroke();
     // часы в покое
-    const xr=tr.xL+0.7*L;
+    const xr=(tr.xL+tr.xR)/2;
     this.clock(ctx,v,xr,yR,L,this.photonY(s.t,T0,L),ink,meas);
-    v.text(ctx,`в покое: τ = t = ${s.t.toFixed(2)} нс · тиков ${Math.floor(s.t/T0)}`,Math.max(tr.xL,xr-0.32*L),yR+L+0.25*L,ink,11,'left');
-
+    v.text(ctx,`часы в покое · тиков ${Math.floor(s.t/T0)}`,tr.xL,yR+L+0.45,ink,11,'left',true);
     // движущиеся часы и путь вспышки в лаборатории
-    const m=this.movX(s,p), Tm=g*T0;
-    let tri=null;
-    ctx.save(); ctx.beginPath(); ctx.rect(tr.xL,-2*L,tr.W,10*L); ctx.clip();
-    if(p.path && vv>1e-9){
-      const pts=[], k0=Math.ceil(m.t0/(Tm/2)), k1=Math.floor(s.t/(Tm/2));
-      const X=t=>m.x-vv*(s.t-t);
-      pts.push([X(m.t0),this.photonY(m.t0,Tm,L)]);
+    const m=this.movX(s,p); let tri=null;
+    ctx.save(); ctx.beginPath(); ctx.rect(tr.xL-0.5,yM-1,tr.W+1,L+2); ctx.clip();
+    if(p.path && m.v>1e-9){
+      const X=t=>m.x-m.v*(s.t-t), pts=[[X(m.t0),this.photonY(m.t0,Tm,L)]], k0=Math.ceil(m.t0/(Tm/2)), k1=Math.floor(s.t/(Tm/2));
       for(let k=k0;k<=k1;k++){ const t=k*Tm/2; pts.push([X(t),this.photonY(t,Tm,L)]); }
       pts.push([m.x,this.photonY(s.t,Tm,L)]);
-      ctx.strokeStyle=meas; ctx.globalAlpha=.7; ctx.lineWidth=v.lw(1.6);
-      ctx.beginPath(); pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke();
-      ctx.globalAlpha=1;
-      // треугольник на первом целом подъёме снизу вверх
+      ctx.strokeStyle=meas; ctx.globalAlpha=.75; ctx.lineWidth=v.lw(1.6);
+      ctx.beginPath(); pts.forEach((q,i)=>i?ctx.lineTo(q[0],yM+q[1]):ctx.moveTo(q[0],yM+q[1])); ctx.stroke(); ctx.globalAlpha=1;
       if(p.tri && p.beta>0.05){
-        // последний целый подъём снизу вверх — он рядом с часами и виден целиком
         let kk=Math.floor(s.t/(Tm/2))-1; if(kk%2) kk--;
-        if(kk>=k0 && (kk+1)*Tm/2<=s.t){
-          const ta=kk*Tm/2, tb=(kk+1)*Tm/2, xa=X(ta), xb=X(tb);
-          ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.setLineDash([v.lw(4),v.lw(3)]);
-          ctx.beginPath(); ctx.moveTo(xa,0); ctx.lineTo(xb,0); ctx.lineTo(xb,L); ctx.stroke();
-          ctx.setLineDash(EMPTY_DASH);
-          tri=[xa,xb];
-        }
+        if(kk>=k0 && (kk+1)*Tm/2<=s.t){ const xa=X(kk*Tm/2), xb=X((kk+1)*Tm/2);
+          ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.3); ctx.setLineDash([v.lw(4),v.lw(3)]);
+          ctx.beginPath(); ctx.moveTo(xa,yM); ctx.lineTo(xb,yM); ctx.lineTo(xb,yM+L); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); tri=[xa,xb]; }
       }
     }
-    this.clock(ctx,v,m.x,0,L,this.photonY(s.t,Tm,L),acc,meas);
-    if(vv>1e-9) v.arrow(ctx,m.x+0.45*L,L/2,m.x+0.45*L+Math.max(0.3*L,1.4*L*p.beta),L/2,acc);
-
-    // стержни: в покое и движущийся, сокращённый в γ раз
-    if(p.rod){
-      const h=0.12*L, xs=xr-0.3*L;
-      ctx.fillStyle=sec; ctx.globalAlpha=.85;
-      ctx.fillRect(xs,yR-0.42*L-h/2,p.l0,h);
-      ctx.fillRect(m.x-p.l0/(2*g),-0.42*L-h/2,p.l0/g,h);
-      ctx.globalAlpha=1;
-      v.label(ctx,`стержень в покое ℓ₀ = ${p.l0.toFixed(2)} м`,xs,yR-0.42*L,0,-12,sec);
-    }
+    this.clock(ctx,v,m.x,yM,L,this.photonY(s.t,Tm,L),acc,meas);
+    if(m.v>1e-9) v.arrow(ctx,m.x+0.7,yM+L/2,m.x+0.7+0.4+1.6*p.beta,yM+L/2,acc);
     ctx.restore();
-    // подписи — вне обрезки и не левее начала дорожки
-    if(p.rod) v.text(ctx,`движется: ℓ = ℓ₀/γ = ${(p.l0/g).toFixed(2)} м`,Math.max(tr.xL,m.x-p.l0/(2*g)),-0.42*L-0.22*L,sec,11,'left');
     if(tri){
-      v.label(ctx,'vΔt/2',(tri[0]+tri[1])/2,0,-16,12,sec);
-      v.label(ctx,'L₀',tri[1],L/2,6,0,sec);
-      v.text(ctx,'cΔt/2',(tri[0]+tri[1])/2-0.12*L,L/2+0.12*L,meas,11,'right');
+      v.text(ctx,'vΔt/2',(tri[0]+tri[1])/2,yM-0.4,sec,10,'center',true);
+      v.text(ctx,'L₀',tri[1]+0.15,yM+L/2,sec,10,'left',true);
+      v.text(ctx,'cΔt/2',(tri[0]+tri[1])/2-0.15,yM+L/2+0.25,meas,10,'right',true);
     }
-    v.text(ctx,`движутся: τ = t/γ = ${(s.t/g).toFixed(2)} нс · тиков ${Math.floor(s.t/Tm)}`,Math.max(tr.xL,m.x-0.32*L),L+0.25*L,acc,11,'left');
-    v.label(ctx,`γ = ${g.toFixed(3)}: движущиеся часы тикают в ${g.toFixed(2)} раза реже`,tr.xL,-L,0,6,ink3);
-    v.label(ctx,'1 с сцены = 1 нс: за это время свет проходит 0,30 м',tr.xL,-L,0,22,ink3);
+    v.text(ctx,`движущиеся часы, v = ${String(p.beta).replace('.',',')}c · тиков ${Math.floor(s.t/Tm)}`,tr.xL,yM+L+0.45,acc,11,'left',true);
+    // справа: два циферблата
+    const px=3.0;
+    this.dial(ctx,v,px+1.6,2.5,1.2,s.t/T0/8,ink,'лаборатория',`t = ${d2(s.t)} нс`);
+    this.dial(ctx,v,px+4.9,2.5,1.2,s.t/g/T0/8,acc,'в движении',`τ = ${d2(s.t/g)} нс`);
+    v.text(ctx,`γ = 1/√(1 − v²/c²) = ${g.toFixed(3).replace('.',',')}`,px,-0.25,ink,12,'left',true);
+    v.text(ctx,`τ = t/γ: ход в ${d2(g)} раза медленнее`,px,-0.8,ink3,10,'left');
+    if(p.rod){
+      const W=6.2, k=W/p.l0, h=0.32, y1=-2.0, y2=-3.3;
+      ctx.fillStyle=ink3; ctx.globalAlpha=.6; ctx.fillRect(px,y1,W,h); ctx.globalAlpha=1;
+      ctx.fillStyle=sec; ctx.fillRect(px,y2,W/g,h);
+      ART.dashed(ctx,v,px+W/g,y2-0.1,px+W/g,y1+h+0.1,ink3,.5);
+      v.text(ctx,`стержень в покое ℓ₀ = ${d2(p.l0)} м`,px,y1+h+0.3,ink,10,'left');
+      v.text(ctx,`движется: ℓ = ℓ₀/γ = ${d2(p.l0/g)} м`,px,y2+h+0.3,sec,10,'left',true);
+    }
+    v.text(ctx,`1 с на экране — 1 нс; за 1 нс свет проходит 0,30 м · L₀ = ${d2(p.L0)} м`,tr.xL,-4.25,ink3,9.5,'left');
   }
 },
 

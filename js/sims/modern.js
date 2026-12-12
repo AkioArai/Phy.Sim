@@ -64,35 +64,41 @@ relforce:{
   ],
   explanations(p,s){ const β=this.β(p,s?s.t:0);
     return [[`импульс p = Ft растёт без предела, а скорость — нет: v = ${numberOnScene(β,4)}c`,css('--ink-2'),true]]; },
-  fit(p,vp){ return fitWithCaption(vp,12,5.4,4.7,0.75,this.explanations(p),32); },
-  /* Модель: три дорожки. По верхней бежит свет, по средней — частица, по
-     нижней — «классическая» частица с v = Ft/m. Частица гонится за светом
-     всё быстрее, но отстаёт от него навсегда — ровно на L₀ = mc²/F; классика
-     обгоняет свет, чего не бывает. Внизу — спидометр до c. */
+  textRef:34,
+  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* Три дорожки сверху: свет, частица и «классическая» частица с v = Ft/m.
+     Путь — в единицах L₀ = mc²/F: частица отстаёт от света навсегда ровно на L₀,
+     классика обгоняет свет, чего не бывает. Внизу — v(t) и энергетический баланс. */
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger');
-    const linesOf=this.explanations(p,s); v.takeBottom(linesOf);
-    const X0=-0.2, Wd=9.8, Lm=6, k=Wd/Lm, u=this.u(p,s.t), β=this.β(p,s.t);
-    const trackOf=(y,subOf)=>{ ctx.strokeStyle=ink3; ctx.globalAlpha=.3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X0,y); ctx.lineTo(X0+Wd,y); ctx.stroke(); ctx.globalAlpha=1;
-      v.text(ctx,subOf,X0,y+0.32,ink3,10,'left'); };
-    const runner=(y,x,colOf,tail,hollow)=>{ const xx=X0+Math.min(x,Lm*1.04)*k;
-      if(tail>0){ ctx.strokeStyle=colOf; ctx.globalAlpha=.3; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(Math.max(X0,xx-tail),y); ctx.lineTo(xx,y); ctx.stroke(); ctx.globalAlpha=1; }
-      if(hollow){ ctx.strokeStyle=colOf; ctx.lineWidth=v.lw(1.8); ctx.setLineDash([v.lw(3),v.lw(2)]); ctx.beginPath(); ctx.arc(xx,y,v.lw(6),0,7); ctx.stroke(); ctx.setLineDash([]); }
-      else WAVES7.spark(ctx,v,xx,y,4.5,colOf); };
-    trackOf(2.9,'свет'); trackOf(1.9,'частица'); if(p.cls) trackOf(0.9,'классика');
-    runner(2.9,u,meas,1.2,false);
-    runner(1.9,this.x(p,s.t)/this.L0(p),acc,1.2*β,false);
-    if(p.cls) runner(0.9,u*u/2,u>1?dang:ink2,Math.min(1.6,0.8*u),true);
-    // спидометр 0…c; классика проскакивает за c
-    const yb=-0.35, xc=X0+Wd*0.8, w=xc-X0;
-    ctx.fillStyle=ink3; ctx.globalAlpha=.18; ctx.fillRect(X0,yb-0.16,Wd,0.32); ctx.globalAlpha=1;
-    ctx.fillStyle=acc; ctx.fillRect(X0,yb-0.16,w*β,0.32);
-    ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(xc,yb-0.42); ctx.lineTo(xc,yb+0.42); ctx.stroke();
-    v.text(ctx,'c',xc,yb+0.66,ink2,12,'center');
-    v.text(ctx,`v = ${numberOnScene(β,4)}c`,X0+w*β,yb-0.5,acc,11,'center');
-    if(p.cls){ const xu=X0+w*Math.min(u,1.24); ctx.strokeStyle=u>1?dang:ink2; ctx.lineWidth=v.lw(2); ctx.setLineDash([v.lw(3),v.lw(2)]);
-      ctx.beginPath(); ctx.moveTo(xu,yb-0.25); ctx.lineTo(xu,yb+0.25); ctx.stroke(); ctx.setLineDash([]); }
-    v.explanation(ctx,linesOf);
+    const acc=v.c('--accent'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger'), line=v.c('--line');
+    const h=this.hOf(p), u=this.u(p,s.t), β=this.β(p,s.t), γ=this.γ(p,s.t), τn=this.τ(p)*1e9, tt=s.t/τn;
+    const X0=-8.2, X1=9.2, Lm=6, k=(X1-X0)/Lm, d3=x=>numberOnScene(x,3);
+    // шкала пути
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
+    for(let i=0;i<=Lm;i++){ const x=X0+i*k; ctx.globalAlpha=.5; ctx.beginPath(); ctx.moveTo(x,0.95); ctx.lineTo(x,1.1); ctx.stroke(); ctx.globalAlpha=1; v.text(ctx,String(i),x,0.7,ink3,9,'center'); }
+    v.text(ctx,'путь x, в единицах mc²/F',X1,0.25,ink3,9.5,'right');
+    const lanes=[[3.9,'свет',meas],[2.9,h.name_,acc]].concat(p.cls?[[1.9,'классика',ink2]]:[]);
+    for(const [y,name,col] of lanes){ ctx.strokeStyle=line; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X0,y); ctx.lineTo(X1,y); ctx.stroke();
+      v.text(ctx,name,X0-0.25,y,col,10.5,'right',true); }
+    const runner=(y,x,col,hollow)=>{ const over=x>Lm, xx=X0+Math.min(x,Lm)*k;
+      ctx.strokeStyle=col; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(X0,y); ctx.lineTo(xx,y); ctx.stroke(); ctx.globalAlpha=1;
+      if(hollow){ ctx.strokeStyle=col; ctx.lineWidth=v.lw(2); ctx.setLineDash([v.lw(3),v.lw(2)]); ctx.beginPath(); ctx.arc(xx,y,v.lw(6),0,7); ctx.stroke(); ctx.setLineDash([]); }
+      else { ctx.fillStyle=col; ctx.beginPath(); ctx.arc(xx,y,v.lw(6),0,7); ctx.fill(); }
+      if(over) v.text(ctx,'→ за краем',xx-0.3,y+0.38,col,9.5,'right'); };
+    const xl=u, xp=this.x(p,s.t)/this.L0(p), xc=u*u/2;
+    runner(3.9,xl,meas,false); runner(2.9,xp,acc,false); if(p.cls) runner(1.9,xc,xc>xl?dang:ink2,true);
+    if(xl<=Lm&&xp<=Lm&&xl-xp>0.25){ const ya=3.4; ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); v.arrow(ctx,X0+xp*k,ya,X0+xl*k,ya,ink3); v.text(ctx,'отстаёт от света на mc²/F',X0+(xp+xl)/2*k,ya-0.24,ink3,9,'center'); }
+    // низ слева: скорость от времени
+    const T=Math.max(4,Math.ceil(tt)+1);
+    ART.plot(ctx,v,{x:-8.2,y:-3.7,w:8.6,h:2.9,x0:0,x1:T,y0:0,y1:1.5,nx:4,ny:3,title:'скорость: СТО и классика',yl:'v/c',xl:'t, в единицах mc/F',
+      series:[{f:t=>t/Math.sqrt(1+t*t),color:acc}].concat(p.cls?[{f:t=>t<=1.5?t:NaN,color:ink2,dash:true}]:[]),
+      marks:[],dots:[{x:tt,y:β,color:acc}].concat(p.cls&&u<=1.5?[{x:tt,y:u,color:ink2}]:[])});
+    { const Y=-3.7+2.9/1.5; ART.dashed(ctx,v,-8.2,Y,0.4,Y,meas,.8); v.text(ctx,'c',0.55,Y,meas,11,'left',true); }
+    // низ справа: числа
+    const bx=2.6, rows=[[`v = ${d3(β)}c`,acc,true],[`p = Ft = ${d3(u*h.mc2)} МэВ/c`,ink2,false],[`γ = ${d3(γ)}`,ink2,false],
+      [`K = (γ − 1)mc² = ${d3((γ-1)*h.mc2)} МэВ`,ink2,false],[`работа поля F·x = ${d3(this.F(p)*this.x(p,s.t)/MOD7.e/1e6)} МэВ`,ink3,false]];
+    v.text(ctx,`${h.name_} · mc² = ${d3(h.mc2)} МэВ · E = ${String(p.E).replace('.',',')} МВ/м`,bx,-0.35,ink3,10,'left');
+    rows.forEach(([t,col,b],i)=>v.text(ctx,t,bx,-1.05-0.62*i,col,b?13:11,'left',b));
   }
 },
 
