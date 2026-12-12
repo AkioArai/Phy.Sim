@@ -2581,6 +2581,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 [data-lay="bench"] .b9-toc svg:last-child{width:14px;height:14px;opacity:.7}
 [data-lay="bench"] .b9-sec{color:var(--sec,var(--ink-3));white-space:nowrap}
 [data-lay="bench"] .b9-sec::after{content:'/';margin-left:8px;color:var(--line)}
+[data-lay="bench"] .b9-sec:empty{display:none}
 [data-lay="bench"] .b9-t{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 @media (max-width:1439px){
   [data-lay="bench"] .b9-sec{display:none}
@@ -2922,63 +2923,77 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
    ГЛАВНАЯ — «Продолжить», разделы плитками, задача дня и путь.
    Плоско: линии и цвет раздела, без теней и градиентов.
    ===================================================================== */
-.hm10{min-height:100%;display:flex;justify-content:center;padding:40px 40px 56px}
-.hm10-page{width:100%;max-width:1120px;display:flex;flex-direction:column;gap:36px}
-.hm10-lbl{font:600 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
-.hm10-h{font:600 20px/1.2 var(--serif);color:var(--ink);margin:0 0 14px}
-.hm10-bar{display:block;height:4px;background:var(--panel-2);overflow:hidden;border-radius:2px}
-.hm10-bar i{display:block;height:100%;background:var(--sec,var(--accent))}
-/* продолжить */
-.hm10-go{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);overflow:hidden;box-shadow:inset 4px 0 0 var(--sec)}
-.hm10-go-txt{padding:34px 36px 32px 40px;display:flex;flex-direction:column;gap:10px;min-width:0;justify-content:center}
-.hm10-go .hm10-lbl{color:var(--sec)}
-.hm10-go-t{font:600 40px/1.08 var(--serif);letter-spacing:-.015em;color:var(--ink);margin:2px 0 0}
-.hm10-go-s{font:400 14px var(--sans);color:var(--ink-3)}
-.hm10-prog{display:flex;align-items:center;gap:10px;font:500 12px var(--mono);color:var(--ink-2);max-width:320px}
-.hm10-prog .hm10-bar{flex:1}
-.hm10-go-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-.hm10-go-btns .btn{font-size:14px;padding:10px 18px;display:inline-flex;align-items:center;gap:8px}
-.hm10-open svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.hm10-plate{position:relative;min-height:300px;background:var(--hero-bg,var(--well));border-left:1px solid var(--line)}
-.hm10-plate canvas{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;display:block;cursor:crosshair}
-/* разделы */
-.hm10-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.hm10-sec{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;cursor:pointer;padding:18px 18px 16px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);transition:border-color .12s,background .12s}
-.hm10-sec:hover{border-color:var(--sec);background:var(--panel-2)}
-.hm10-sec:focus-visible{outline:2px solid var(--sec);outline-offset:2px}
-.hm10-art{width:44px;height:44px;margin-bottom:12px;fill:none;stroke:var(--sec);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.hm10-art .f{fill:var(--sec);stroke:none}
-.hm10-art .t{stroke-width:3}
-.hm10-sec-t{font:600 16px/1.25 var(--serif);color:var(--ink)}
-.hm10-sec-n{font:400 12.5px var(--sans);color:var(--ink-3)}
-.hm10-sec .hm10-bar{width:100%;margin-top:8px}
-/* задача дня и путь */
-.hm10-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
-.hm10-card{display:flex;flex-direction:column;gap:10px;padding:20px 22px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);min-width:0}
-.hm10-card .hm4-stmt{font:400 15px/1.55 var(--serif);color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-.hm10-card p{margin:0;font:400 13.5px/1.5 var(--sans);color:var(--ink-2)}
-.hm10-big{font:600 30px/1.1 var(--serif);color:var(--ink)}
-.hm10-big small{font:400 14px var(--sans);color:var(--ink-3)}
-.hm10-card-f{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;font:400 12.5px var(--sans);color:var(--ink-3)}
-.hm10-card-f span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:1100px){
-  .hm10-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .hm10-go-t{font-size:34px}
+/* ---------- главная: шапка во всю ширину, курс списком, задача дня и путь ---------- */
+.hm12{min-height:100%;display:flex;justify-content:center;padding:28px 40px 56px}
+.hm12-page{width:100%;max-width:1180px;display:flex;flex-direction:column;gap:40px}
+.hm12-lbl{font:600 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
+.hm12-bar{display:block;height:3px;background:var(--line-soft);overflow:hidden;border-radius:2px}
+.hm12-bar i{display:block;height:100%;background:var(--sec,var(--accent))}
+.hm12 svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hm12-hero{position:relative;min-height:400px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--hero-bg,var(--well));overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+.hm12-hero canvas{position:absolute;top:0;left:0;width:100%;height:100%;display:block;cursor:crosshair}
+.hm12-hero-in{position:relative;max-width:470px;padding:44px 0 0 48px;display:flex;flex-direction:column;gap:12px;pointer-events:none}
+.hm12-hero-in .btn{pointer-events:auto}
+.hm12-hero .hm12-lbl{color:var(--sec)}
+.hm12-title{font:600 48px/1.04 var(--serif);letter-spacing:-.02em;color:var(--ink);margin:0}
+.hm12-meta{font:400 14px var(--sans);color:var(--ink-3)}
+.hm12-prog{display:flex;align-items:center;gap:10px;font:500 12px var(--mono);color:var(--ink-2);max-width:300px}
+.hm12-prog .hm12-bar{flex:1}
+.hm12-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.hm12-btns .btn{font-size:14px;padding:11px 20px;display:inline-flex;align-items:center;gap:8px}
+.hm12-btns .btn.hm12-ghost{background:var(--panel)}
+.btn svg{width:16px;height:16px}
+.hm12-stats{position:relative;display:flex;gap:34px;margin:0;padding:22px 48px 24px;pointer-events:none}
+.hm12-stats div{display:flex;align-items:baseline;gap:7px}
+.hm12-stats dt{font:600 22px var(--mono);color:var(--ink)}
+.hm12-stats dd{margin:0;font:400 13px var(--sans);color:var(--ink-3)}
+.hm12-h{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:6px}
+.hm12-h span:first-child{font:600 22px var(--serif);color:var(--ink)}
+.hm12-h-n{font:400 12.5px var(--mono);color:var(--ink-3)}
+.hm12-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+.hm12-list li{border-bottom:1px solid var(--line-soft)}
+.hm12-sec{width:100%;display:grid;grid-template-columns:30px 40px minmax(0,1fr) 18px;align-items:center;gap:14px;padding:16px 6px;text-align:left;cursor:pointer;background:none;border:0;border-radius:var(--radius);transition:background .12s}
+.hm12-sec:hover{background:var(--panel-2)}
+.hm12-sec:focus-visible{outline:2px solid var(--sec);outline-offset:-2px}
+.hm12-num{font:500 13px var(--mono);color:var(--sec)}
+.hm12-art{width:40px;height:40px;stroke:var(--sec)!important;stroke-width:2}
+.hm12-art .f{fill:var(--sec);stroke:none}
+.hm12-art .t{stroke-width:3}
+.hm12-sec-b{display:flex;flex-direction:column;gap:5px;min-width:0}
+.hm12-sec-t{font:600 17px/1.2 var(--serif);color:var(--ink)}
+.hm12-sec-n{font:400 12.5px var(--sans);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm12-sec-b .hm12-bar{margin-top:3px;max-width:240px}
+.hm12-chev{color:var(--ink-3);display:flex}
+.hm12-chev svg{width:18px;height:18px}
+.hm12-sec:hover .hm12-chev{color:var(--sec)}
+.hm12-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+.hm12-card{display:flex;flex-direction:column;gap:12px;padding:22px 24px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);min-width:0}
+.hm12-card .hm4-stmt{font:400 15.5px/1.55 var(--serif);color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.hm12-card p{margin:0;font:400 13.5px/1.5 var(--sans);color:var(--ink-2)}
+.hm12-big{font:600 30px/1.1 var(--serif);color:var(--ink)}
+.hm12-big small{font:400 14px var(--sans);color:var(--ink-3)}
+.hm12-card-f{margin-top:auto;display:flex;justify-content:flex-end}
+.hm12-card-f .btn{display:inline-flex;align-items:center;gap:8px}
+@media (max-width:1000px){
+  .hm12-list{grid-template-columns:1fr}
+  .hm12-title{font-size:40px}
 }
-/* телефон */
-[data-ui="mobile"] .hm10{padding:14px 14px 32px}
-[data-ui="mobile"] .hm10-page{gap:26px}
-[data-ui="mobile"] .hm10-go{grid-template-columns:1fr;box-shadow:inset 0 4px 0 var(--sec)}
-[data-ui="mobile"] .hm10-plate{order:-1;min-height:150px;border-left:0;border-bottom:1px solid var(--line)}
-[data-ui="mobile"] .hm10-go-txt{padding:20px 18px 20px}
-[data-ui="mobile"] .hm10-go-t{font-size:27px}
-[data-ui="mobile"] .hm10-go-btns .btn{flex:1;justify-content:center}
-[data-ui="mobile"] .hm10-grid{grid-template-columns:1fr 1fr;gap:10px}
-[data-ui="mobile"] .hm10-sec{padding:14px 14px 13px}
-[data-ui="mobile"] .hm10-art{width:34px;height:34px;margin-bottom:8px}
-[data-ui="mobile"] .hm10-sec-t{font-size:15px}
-[data-ui="mobile"] .hm10-row{grid-template-columns:1fr}
-[data-ui="mobile"] .hm10-h{font-size:18px;margin-bottom:10px}
+[data-ui="mobile"] .hm12{padding:12px 12px 32px}
+[data-ui="mobile"] .hm12-page{gap:28px}
+[data-ui="mobile"] .hm12-hero{min-height:0}
+[data-ui="mobile"] .hm12-hero canvas{position:relative;height:180px;border-bottom:1px solid var(--line)}
+[data-ui="mobile"] .hm12-hero-in{padding:20px 18px 0;max-width:none}
+[data-ui="mobile"] .hm12-title{font-size:30px}
+[data-ui="mobile"] .hm12-btns .btn{flex:1;justify-content:center}
+[data-ui="mobile"] .hm12-stats{gap:18px;padding:16px 18px 18px;justify-content:space-between}
+[data-ui="mobile"] .hm12-stats div{flex-direction:column;gap:0}
+[data-ui="mobile"] .hm12-stats dt{font-size:19px}
+[data-ui="mobile"] .hm12-stats dd{font-size:12px}
+[data-ui="mobile"] .hm12-list{grid-template-columns:1fr}
+[data-ui="mobile"] .hm12-sec{grid-template-columns:24px 32px minmax(0,1fr) 16px;gap:12px;padding:13px 2px}
+[data-ui="mobile"] .hm12-art{width:32px;height:32px}
+[data-ui="mobile"] .hm12-sec-t{font-size:16px}
+[data-ui="mobile"] .hm12-row{grid-template-columns:1fr}
 /* одно действие — одно место.
    Вычислитель, «Мой путь» и настройки есть в верхней панели — в меню сцены
    они нужны только на телефоне (там панели нет); горячие клавиши без

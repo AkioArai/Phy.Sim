@@ -1,0 +1,5 @@
+12.1.0 — new home screen and fixed scenes.
+• Home: a full-width live drawing, the course as a numbered list with progress and the next topic.
+• Scene labels no longer overlap and stay readable over lines.
+• Generator, RC and RLC circuits, refraction, total internal reflection, polarisation, light clock, Compton, de Broglie: labels and drawings reworked.
+• The microscope on the optical bench is now set up correctly.

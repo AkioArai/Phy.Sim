@@ -575,7 +575,9 @@ tir:{
     ctx.stroke(); ctx.globalAlpha=1;
     if(txt){
       const tm=sweep/2*sgn, c=Math.cos(tm), sn=Math.sin(tm);
-      v.label(ctx,txt,cx+(ax*c-ay*sn)*rad*1.24,cy+(ax*sn+ay*c)*rad*1.24,-16,4,col);
+      // подпись на биссектрисе угла, за дугой: не ложится на лучи
+      const bx2=ax*c-ay*sn, by2=ax*sn+ay*c, r2=rad+0.42+0.12*Math.abs(bx2);
+      v.text(ctx,txt,cx+bx2*r2,cy+by2*r2,col,11,'center');
     }
   },
   draw(ctx,s,v,p){
@@ -608,7 +610,7 @@ tir:{
       ctx.strokeStyle=meas; ctx.globalAlpha=.4; ctx.setLineDash([v.lw(3),v.lw(5)]); ctx.lineWidth=v.lw(1.4);
       ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-L*Math.sin(cc),-L*Math.cos(cc)); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha=1;
-      v.label(ctx,`θпр = ${c.toFixed(1)}°`,-L*0.62*Math.sin(cc),-L*0.62*Math.cos(cc),-30,16,meas);
+      v.text(ctx,`θпр = ${c.toFixed(1)}°`,-L*Math.sin(cc)-0.12,-L*Math.cos(cc)-0.3,meas,11,'right');
     }
     // падающий луч (снизу слева к началу координат)
     const ix=-L*S1, iy=-L*C1;
@@ -802,7 +804,7 @@ bench:{
   DEMOS:{
     single: {n:1,x0:-7, h:1,  x1:-4,f1:2,far:false},
     loupe:  {n:1,x0:-5.4,h:1, x1:-4,f1:2,far:false},
-    micro:  {n:2,x0:-5.1,h:0.6,x1:-4,f1:1, x2:6,f2:3,far:false},
+    micro:  {n:2,x0:-5.25,h:0.3,x1:-4,f1:1, x2:3,f2:3,far:false},   // промежуточное изображение — внутри фокуса окуляра
     kepler: {n:2,x0:-13,h:1,  x1:-6,f1:9, x2:4,f2:1,far:true,alpha:3},
     galileo:{n:2,x0:-13,h:1,  x1:-6,f1:9, x2:2,f2:-1,far:true,alpha:3}
   },
@@ -986,6 +988,10 @@ bench:{
     const nr=Math.max(3,Math.round(p.rays));
     const first=c.Ls[0];
     ctx.strokeStyle=acc; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1.2);
+    /* лучи в модели проходят линзу на любой высоте — значит, и рисовать
+       линзу надо не ниже самого дальнего луча, иначе лучи «пролетают мимо»
+       нарисованного стекла и всё равно преломляются */
+    const reach=c.Ls.map(()=>HL);
     for(let i=0;i<nr;i++){
       const yt=(i/(nr-1)*2-1)*HL*0.86;             // точка входа на первой линзе
       let pts;
@@ -999,12 +1005,13 @@ bench:{
       ctx.beginPath();
       pts.forEach((q,j)=>j?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));
       ctx.stroke();
+      c.Ls.forEach((L,k)=>{ for(const q of pts) if(Math.abs(q[0]-L.x)<1e-6) reach[k]=Math.max(reach[k],Math.abs(q[1])+0.35); });
     }
     ctx.globalAlpha=1;
 
     // ---- линзы
     c.Ls.forEach((L,i)=>{
-      const conv=L.f>0, Hh=3.0;
+      const conv=L.f>0, Hh=Math.min(9,reach[i]);
       ctx.strokeStyle=conv?acc:sec; ctx.lineWidth=v.lw(2.2);
       ctx.beginPath(); ctx.moveTo(L.x,-Hh); ctx.lineTo(L.x,Hh); ctx.stroke();
       // наконечники: у собирающей наружу, у рассеивающей внутрь
@@ -1606,13 +1613,13 @@ refraction:{
     }
     // волновые фронты: цвет — цвет самой волны; в плотной среде они теснее (λ/n)
     if(p.fronts){
-      const col=ART.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.3;
+      const col=ART.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.2;
       const front=(dx,dy,d)=>{ const x=dx*d, y=dy*d; ctx.beginPath(); ctx.moveTo(x-dy*hw,y+dx*hw); ctx.lineTo(x+dy*hw,y-dx*hw); ctx.stroke(); };
-      ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.8); ctx.globalAlpha=.6;
+      ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.1); ctx.lineCap='round'; ctx.globalAlpha=.42;
       for(let d=Λ/n1*(1-u)+1e-6; d<L; d+=Λ/n1) front(-S1,C1,d);                 // к точке падения
-      if(t2!==null){ const a2=t2*Math.PI/180; ctx.globalAlpha=.75*clamp(1-R,0.3,1);
+      if(t2!==null){ const a2=t2*Math.PI/180; ctx.globalAlpha=.5*clamp(1-R,0.3,1);
         for(let d=Λ/n2*u; d<L; d+=Λ/n2) front(Math.sin(a2),-Math.cos(a2),d); }
-      if(p.refl){ ctx.globalAlpha=.75*clamp(Math.sqrt(R),0.15,1);
+      if(p.refl){ ctx.globalAlpha=.5*clamp(Math.sqrt(R),0.15,1);
         for(let d=Λ/n1*u; d<L; d+=Λ/n1) front(S1,C1,d); }
       ctx.globalAlpha=1;
     }

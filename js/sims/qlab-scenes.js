@@ -551,7 +551,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       ctx.save(); ctx.translate(ex+Lc*ca,ey+Lc*sa); ctx.rotate(th+0.5); ctx.fillStyle=c.acc; ctx.fillRect(-0.28,-0.06,0.56,0.12); ctx.restore();
       LAB.detector(ctx,v,ex+Ld*ca,ey+Ld*sa,th,{L:0.7,W:0.42,lit:s.sch.length&&s.t-s.sch[s.sch.length-1].t<0.05});
       if(p.ang>0.5){ ART.arcOf(ctx,v,ex,ey,0,th,0.9,c.sec); v.text(ctx,`θ = ${p.ang}°`,ex+1.2*Math.cos(th/2),ey+1.2*Math.sin(th/2),c.sec,10,'center',true); }
-      v.text(ctx,'плечо: кристалл и счётчик — тяните',ex-0.3,ey+3.55,c.ink3,8.5,'center');
+      v.text(ctx,'счётчик на плече можно тянуть: так меняется угол θ',ex+0.7,ey-0.95,c.ink3,8.5,'center');
       if(p.vec){
         const O=[L.ax-3.9,L.ay+2.2], Lp=1.6, q=this.pOut(p)/this.pIn(p), A=[O[0]+Lp,O[1]], B=[O[0]+Lp*q*ca,O[1]+Lp*q*sa];
         v.arrow(ctx,O[0],O[1],A[0],A[1],c.dang); v.arrow(ctx,O[0],O[1],B[0],B[1],c.sec); if(this.Eelectron(p)>1e-6) v.arrow(ctx,B[0],B[1],A[0],A[1],c.meas);

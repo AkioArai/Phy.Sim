@@ -162,14 +162,19 @@ rlc:{
       // направление тока: вдоль U на R
       const vi=P(1.1,a);
       ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); v.arrow(ctx,cx,cy,cx+vi[0],cy+vi[1],meas); ctx.restore();
-      v.label(ctx,'I',cx+vi[0],cy+vi[1],4,-6,meas);
+      // подпись у вектора: сбоку от середины (side = ±1) или за кончиком
+      const mid=(t,x0,y0,vx,vy,col,side)=>{ const L=Math.hypot(vx,vy); if(L<0.15) return; v.text(ctx,t,x0+vx/2-vy/L*side*0.34,y0+vy/2+vx/L*side*0.34,col,11,'center'); };
+      const tip=(t,x0,y0,vx,vy,col)=>{ const L=Math.hypot(vx,vy)||1; v.text(ctx,t,x0+vx+vx/L*0.32,y0+vy+vy/L*0.32,col,11,'center',true); };
+      tip('I',cx,cy,vi[0],vi[1],meas);
       // проекции на вертикаль — это и есть мгновенные значения
       ctx.strokeStyle=acc; ctx.globalAlpha=.4; ctx.setLineDash([v.lw(2),v.lw(3)]);
       ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(cx+2.4,y); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); ctx.globalAlpha=1;
-      v.label(ctx,'U₀',x,y,6,-8,acc); v.label(ctx,'на R',cx+vR[0]/2,cy+vR[1]/2,4,12,ink);
-      v.label(ctx,'на L',xL,yL,6,0,sec); v.label(ctx,'на C',x-vC[0]/2,y-vC[1]/2,6,0,ok);
-      v.label(ctx,`φ = ${(k.phi*180/Math.PI).toFixed(1)}°`,cx+2.3,cy+2.3,-70,0,ink3);
-      v.label(ctx,'проекция на вертикаль — мгновенное значение',cx-2.3,cy-2.3,0,10,ink3);
+      tip('U₀',cx,cy,x-cx,y-cy,acc);
+      mid('U_R',cx,cy,vR[0],vR[1],ink,-1);
+      mid('U_L',cx+vR[0],cy+vR[1],vL[0],vL[1],sec,1);
+      mid('U_C',xL,yL,vC[0],vC[1],ok,1);
+      v.text(ctx,`φ = ${(k.phi*180/Math.PI).toFixed(1)}°`,cx+2.3,cy+2.25,ink3,11,'right');
+      v.text(ctx,'проекция на вертикаль — мгновенное значение',cx,cy-2.6,ink3,10,'center');
     }
 
     /* ---- резонансная кривая ---- */
@@ -184,12 +189,12 @@ rlc:{
       if(f0<=fmax){
         ctx.strokeStyle=dang; ctx.globalAlpha=.6; ctx.setLineDash([v.lw(3),v.lw(3)]);
         ctx.beginPath(); ctx.moveTo(F(f0),gy); ctx.lineTo(F(f0),gy+gh); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); ctx.globalAlpha=1;
-        v.label(ctx,'f₀',F(f0),gy,-4,12,dang);
+        v.text(ctx,'f₀',F(f0),gy-0.3,dang,11,'center',true);
       }
       ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(F(p.f),Y(k.I0),v.lw(4),0,7); ctx.fill();
-      v.label(ctx,'I₀',gx,gy+gh,-18,0,ink3); v.label(ctx,'f, Гц',gx+gw,gy,-34,12,ink3);
-      v.label(ctx,`${fmax}`,gx+gw,gy,-14,24,ink3);
-      v.label(ctx,'резонанс: ток максимален, когда X_L = X_C',gx,gy,0,28,ink3);
+      v.text(ctx,'I₀',gx-0.15,gy+gh,ink3,11,'right');
+      v.text(ctx,`f, Гц  0 … ${fmax}`,gx+gw,gy-0.3,ink3,10,'right');
+      v.text(ctx,'резонанс: ток максимален, когда X_L = X_C',gx,gy-0.75,ink3,10,'left');
     }
   }
 }

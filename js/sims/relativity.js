@@ -118,7 +118,7 @@ lightclock:{
     // часы в покое
     const xr=tr.xL+0.7*L;
     this.clock(ctx,v,xr,yR,L,this.photonY(s.t,T0,L),ink,meas);
-    v.label(ctx,`в покое: τ = t = ${s.t.toFixed(2)} нс · тиков ${Math.floor(s.t/T0)}`,xr,yR+L,-20,-14,ink);
+    v.text(ctx,`в покое: τ = t = ${s.t.toFixed(2)} нс · тиков ${Math.floor(s.t/T0)}`,Math.max(tr.xL,xr-0.32*L),yR+L+0.25*L,ink,11,'left');
 
     // движущиеся часы и путь вспышки в лаборатории
     const m=this.movX(s,p), Tm=g*T0;
@@ -157,15 +157,16 @@ lightclock:{
       ctx.fillRect(m.x-p.l0/(2*g),-0.42*L-h/2,p.l0/g,h);
       ctx.globalAlpha=1;
       v.label(ctx,`стержень в покое ℓ₀ = ${p.l0.toFixed(2)} м`,xs,yR-0.42*L,0,-12,sec);
-      v.label(ctx,`движется: ℓ = ℓ₀/γ = ${(p.l0/g).toFixed(2)} м`,m.x-p.l0/(2*g),-0.42*L,0,14,sec);
     }
     ctx.restore();
+    // подписи — вне обрезки и не левее начала дорожки
+    if(p.rod) v.text(ctx,`движется: ℓ = ℓ₀/γ = ${(p.l0/g).toFixed(2)} м`,Math.max(tr.xL,m.x-p.l0/(2*g)),-0.42*L-0.22*L,sec,11,'left');
     if(tri){
       v.label(ctx,'vΔt/2',(tri[0]+tri[1])/2,0,-16,12,sec);
       v.label(ctx,'L₀',tri[1],L/2,6,0,sec);
-      v.label(ctx,'cΔt/2',(tri[0]+tri[1])/2,L/2,-44,-8,meas);
+      v.text(ctx,'cΔt/2',(tri[0]+tri[1])/2-0.12*L,L/2+0.12*L,meas,11,'right');
     }
-    v.label(ctx,`движутся: τ = t/γ = ${(s.t/g).toFixed(2)} нс · тиков ${Math.floor(s.t/Tm)}`,m.x,L,-40,-14,acc);
+    v.text(ctx,`движутся: τ = t/γ = ${(s.t/g).toFixed(2)} нс · тиков ${Math.floor(s.t/Tm)}`,Math.max(tr.xL,m.x-0.32*L),L+0.25*L,acc,11,'left');
     v.label(ctx,`γ = ${g.toFixed(3)}: движущиеся часы тикают в ${g.toFixed(2)} раза реже`,tr.xL,-L,0,6,ink3);
     v.label(ctx,'1 с сцены = 1 нс: за это время свет проходит 0,30 м',tr.xL,-L,0,22,ink3);
   }

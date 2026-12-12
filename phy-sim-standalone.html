@@ -21,7 +21,7 @@
      файлом (file://) браузер их просто не запросит — на однофайловую сборку,
      .apk и .exe это никак не влияет. -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="physim-build" content="12.0.0">
+<meta name="physim-build" content="12.1.0">
 <script>
   /* СТОРОЖ ЗАГРУЗКИ. Написан на ES5 нарочно: он обязан дожить до конца на
      любом движке, иначе на старом планшете некому объяснить, что случилось.
@@ -2718,6 +2718,7 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 [data-lay="bench"] .b9-toc svg:last-child{width:14px;height:14px;opacity:.7}
 [data-lay="bench"] .b9-sec{color:var(--sec,var(--ink-3));white-space:nowrap}
 [data-lay="bench"] .b9-sec::after{content:'/';margin-left:8px;color:var(--line)}
+[data-lay="bench"] .b9-sec:empty{display:none}
 [data-lay="bench"] .b9-t{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 @media (max-width:1439px){
   [data-lay="bench"] .b9-sec{display:none}
@@ -3059,63 +3060,77 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
    ГЛАВНАЯ — «Продолжить», разделы плитками, задача дня и путь.
    Плоско: линии и цвет раздела, без теней и градиентов.
    ===================================================================== */
-.hm10{min-height:100%;display:flex;justify-content:center;padding:40px 40px 56px}
-.hm10-page{width:100%;max-width:1120px;display:flex;flex-direction:column;gap:36px}
-.hm10-lbl{font:600 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
-.hm10-h{font:600 20px/1.2 var(--serif);color:var(--ink);margin:0 0 14px}
-.hm10-bar{display:block;height:4px;background:var(--panel-2);overflow:hidden;border-radius:2px}
-.hm10-bar i{display:block;height:100%;background:var(--sec,var(--accent))}
-/* продолжить */
-.hm10-go{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);overflow:hidden;box-shadow:inset 4px 0 0 var(--sec)}
-.hm10-go-txt{padding:34px 36px 32px 40px;display:flex;flex-direction:column;gap:10px;min-width:0;justify-content:center}
-.hm10-go .hm10-lbl{color:var(--sec)}
-.hm10-go-t{font:600 40px/1.08 var(--serif);letter-spacing:-.015em;color:var(--ink);margin:2px 0 0}
-.hm10-go-s{font:400 14px var(--sans);color:var(--ink-3)}
-.hm10-prog{display:flex;align-items:center;gap:10px;font:500 12px var(--mono);color:var(--ink-2);max-width:320px}
-.hm10-prog .hm10-bar{flex:1}
-.hm10-go-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-.hm10-go-btns .btn{font-size:14px;padding:10px 18px;display:inline-flex;align-items:center;gap:8px}
-.hm10-open svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.hm10-plate{position:relative;min-height:300px;background:var(--hero-bg,var(--well));border-left:1px solid var(--line)}
-.hm10-plate canvas{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;display:block;cursor:crosshair}
-/* разделы */
-.hm10-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.hm10-sec{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;cursor:pointer;padding:18px 18px 16px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);transition:border-color .12s,background .12s}
-.hm10-sec:hover{border-color:var(--sec);background:var(--panel-2)}
-.hm10-sec:focus-visible{outline:2px solid var(--sec);outline-offset:2px}
-.hm10-art{width:44px;height:44px;margin-bottom:12px;fill:none;stroke:var(--sec);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.hm10-art .f{fill:var(--sec);stroke:none}
-.hm10-art .t{stroke-width:3}
-.hm10-sec-t{font:600 16px/1.25 var(--serif);color:var(--ink)}
-.hm10-sec-n{font:400 12.5px var(--sans);color:var(--ink-3)}
-.hm10-sec .hm10-bar{width:100%;margin-top:8px}
-/* задача дня и путь */
-.hm10-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
-.hm10-card{display:flex;flex-direction:column;gap:10px;padding:20px 22px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);min-width:0}
-.hm10-card .hm4-stmt{font:400 15px/1.55 var(--serif);color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-.hm10-card p{margin:0;font:400 13.5px/1.5 var(--sans);color:var(--ink-2)}
-.hm10-big{font:600 30px/1.1 var(--serif);color:var(--ink)}
-.hm10-big small{font:400 14px var(--sans);color:var(--ink-3)}
-.hm10-card-f{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;font:400 12.5px var(--sans);color:var(--ink-3)}
-.hm10-card-f span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:1100px){
-  .hm10-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .hm10-go-t{font-size:34px}
+/* ---------- главная: шапка во всю ширину, курс списком, задача дня и путь ---------- */
+.hm12{min-height:100%;display:flex;justify-content:center;padding:28px 40px 56px}
+.hm12-page{width:100%;max-width:1180px;display:flex;flex-direction:column;gap:40px}
+.hm12-lbl{font:600 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
+.hm12-bar{display:block;height:3px;background:var(--line-soft);overflow:hidden;border-radius:2px}
+.hm12-bar i{display:block;height:100%;background:var(--sec,var(--accent))}
+.hm12 svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hm12-hero{position:relative;min-height:400px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--hero-bg,var(--well));overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+.hm12-hero canvas{position:absolute;top:0;left:0;width:100%;height:100%;display:block;cursor:crosshair}
+.hm12-hero-in{position:relative;max-width:470px;padding:44px 0 0 48px;display:flex;flex-direction:column;gap:12px;pointer-events:none}
+.hm12-hero-in .btn{pointer-events:auto}
+.hm12-hero .hm12-lbl{color:var(--sec)}
+.hm12-title{font:600 48px/1.04 var(--serif);letter-spacing:-.02em;color:var(--ink);margin:0}
+.hm12-meta{font:400 14px var(--sans);color:var(--ink-3)}
+.hm12-prog{display:flex;align-items:center;gap:10px;font:500 12px var(--mono);color:var(--ink-2);max-width:300px}
+.hm12-prog .hm12-bar{flex:1}
+.hm12-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.hm12-btns .btn{font-size:14px;padding:11px 20px;display:inline-flex;align-items:center;gap:8px}
+.hm12-btns .btn.hm12-ghost{background:var(--panel)}
+.btn svg{width:16px;height:16px}
+.hm12-stats{position:relative;display:flex;gap:34px;margin:0;padding:22px 48px 24px;pointer-events:none}
+.hm12-stats div{display:flex;align-items:baseline;gap:7px}
+.hm12-stats dt{font:600 22px var(--mono);color:var(--ink)}
+.hm12-stats dd{margin:0;font:400 13px var(--sans);color:var(--ink-3)}
+.hm12-h{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:6px}
+.hm12-h span:first-child{font:600 22px var(--serif);color:var(--ink)}
+.hm12-h-n{font:400 12.5px var(--mono);color:var(--ink-3)}
+.hm12-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+.hm12-list li{border-bottom:1px solid var(--line-soft)}
+.hm12-sec{width:100%;display:grid;grid-template-columns:30px 40px minmax(0,1fr) 18px;align-items:center;gap:14px;padding:16px 6px;text-align:left;cursor:pointer;background:none;border:0;border-radius:var(--radius);transition:background .12s}
+.hm12-sec:hover{background:var(--panel-2)}
+.hm12-sec:focus-visible{outline:2px solid var(--sec);outline-offset:-2px}
+.hm12-num{font:500 13px var(--mono);color:var(--sec)}
+.hm12-art{width:40px;height:40px;stroke:var(--sec)!important;stroke-width:2}
+.hm12-art .f{fill:var(--sec);stroke:none}
+.hm12-art .t{stroke-width:3}
+.hm12-sec-b{display:flex;flex-direction:column;gap:5px;min-width:0}
+.hm12-sec-t{font:600 17px/1.2 var(--serif);color:var(--ink)}
+.hm12-sec-n{font:400 12.5px var(--sans);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm12-sec-b .hm12-bar{margin-top:3px;max-width:240px}
+.hm12-chev{color:var(--ink-3);display:flex}
+.hm12-chev svg{width:18px;height:18px}
+.hm12-sec:hover .hm12-chev{color:var(--sec)}
+.hm12-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+.hm12-card{display:flex;flex-direction:column;gap:12px;padding:22px 24px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);min-width:0}
+.hm12-card .hm4-stmt{font:400 15.5px/1.55 var(--serif);color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.hm12-card p{margin:0;font:400 13.5px/1.5 var(--sans);color:var(--ink-2)}
+.hm12-big{font:600 30px/1.1 var(--serif);color:var(--ink)}
+.hm12-big small{font:400 14px var(--sans);color:var(--ink-3)}
+.hm12-card-f{margin-top:auto;display:flex;justify-content:flex-end}
+.hm12-card-f .btn{display:inline-flex;align-items:center;gap:8px}
+@media (max-width:1000px){
+  .hm12-list{grid-template-columns:1fr}
+  .hm12-title{font-size:40px}
 }
-/* телефон */
-[data-ui="mobile"] .hm10{padding:14px 14px 32px}
-[data-ui="mobile"] .hm10-page{gap:26px}
-[data-ui="mobile"] .hm10-go{grid-template-columns:1fr;box-shadow:inset 0 4px 0 var(--sec)}
-[data-ui="mobile"] .hm10-plate{order:-1;min-height:150px;border-left:0;border-bottom:1px solid var(--line)}
-[data-ui="mobile"] .hm10-go-txt{padding:20px 18px 20px}
-[data-ui="mobile"] .hm10-go-t{font-size:27px}
-[data-ui="mobile"] .hm10-go-btns .btn{flex:1;justify-content:center}
-[data-ui="mobile"] .hm10-grid{grid-template-columns:1fr 1fr;gap:10px}
-[data-ui="mobile"] .hm10-sec{padding:14px 14px 13px}
-[data-ui="mobile"] .hm10-art{width:34px;height:34px;margin-bottom:8px}
-[data-ui="mobile"] .hm10-sec-t{font-size:15px}
-[data-ui="mobile"] .hm10-row{grid-template-columns:1fr}
-[data-ui="mobile"] .hm10-h{font-size:18px;margin-bottom:10px}
+[data-ui="mobile"] .hm12{padding:12px 12px 32px}
+[data-ui="mobile"] .hm12-page{gap:28px}
+[data-ui="mobile"] .hm12-hero{min-height:0}
+[data-ui="mobile"] .hm12-hero canvas{position:relative;height:180px;border-bottom:1px solid var(--line)}
+[data-ui="mobile"] .hm12-hero-in{padding:20px 18px 0;max-width:none}
+[data-ui="mobile"] .hm12-title{font-size:30px}
+[data-ui="mobile"] .hm12-btns .btn{flex:1;justify-content:center}
+[data-ui="mobile"] .hm12-stats{gap:18px;padding:16px 18px 18px;justify-content:space-between}
+[data-ui="mobile"] .hm12-stats div{flex-direction:column;gap:0}
+[data-ui="mobile"] .hm12-stats dt{font-size:19px}
+[data-ui="mobile"] .hm12-stats dd{font-size:12px}
+[data-ui="mobile"] .hm12-list{grid-template-columns:1fr}
+[data-ui="mobile"] .hm12-sec{grid-template-columns:24px 32px minmax(0,1fr) 16px;gap:12px;padding:13px 2px}
+[data-ui="mobile"] .hm12-art{width:32px;height:32px}
+[data-ui="mobile"] .hm12-sec-t{font-size:16px}
+[data-ui="mobile"] .hm12-row{grid-template-columns:1fr}
 /* одно действие — одно место.
    Вычислитель, «Мой путь» и настройки есть в верхней панели — в меню сцены
    они нужны только на телефоне (там панели нет); горячие клавиши без
@@ -12564,10 +12579,11 @@ battery:{
     const node=(x,y)=>{ ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(x,y,v.lw(3.5),0,7); ctx.fill(); };
     // батарея слева (две черты + и −)
     const drawBattery=()=>{ ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-      ctx.beginPath(); ctx.moveTo(x0,-0.55);ctx.lineTo(x0,-0.18);ctx.moveTo(x0-0.35,-0.18);ctx.lineTo(x0+0.35,-0.18);
-      ctx.moveTo(x0-0.18,0.18);ctx.lineTo(x0+0.18,0.18);ctx.moveTo(x0,0.18);ctx.lineTo(x0,0.55); ctx.stroke();
-      v.label(ctx,`${p.U} В`,x0,0,-18,0,dang);
-      v.label(ctx,'+',x0,-0.18,-12,-2,ink3); v.label(ctx,'−',x0,0.18,-12,10,ink3); };
+      ctx.beginPath(); ctx.moveTo(x0,-0.55);ctx.lineTo(x0,-0.2);ctx.moveTo(x0,0.2);ctx.lineTo(x0,0.55); ctx.stroke();
+      ctx.lineWidth=v.lw(2.4); ctx.beginPath(); ctx.moveTo(x0-0.5,-0.2);ctx.lineTo(x0+0.5,-0.2); ctx.stroke();      // длинная черта — «+»
+      ctx.lineWidth=v.lw(4); ctx.beginPath(); ctx.moveTo(x0-0.25,0.2);ctx.lineTo(x0+0.25,0.2); ctx.stroke();         // короткая — «−»
+      v.text(ctx,`${p.U} В`,x0-0.75,0,dang,12,'right',true);
+      v.text(ctx,'+',x0+0.72,-0.2,ink3,12,'center'); v.text(ctx,'−',x0+0.72,0.2,ink3,12,'center'); };
     // элемент-резистор с затиранием провода под ним
     const box=(cx,cy,horiz,lab,val,col)=>{ ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=col; ctx.lineWidth=v.lw(2);
       if(horiz){ ctx.beginPath(); ctx.rect(cx-0.8,cy-0.25,1.6,0.5); ctx.fill(); ctx.stroke(); } else { ctx.beginPath(); ctx.rect(cx-0.25,cy-0.8,0.5,1.6); ctx.fill(); ctx.stroke(); }
@@ -13516,8 +13532,8 @@ generator:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-70)/(11*PX_PER_M),(H-70)/(9.5*PX_PER_M)),0.002,30);
-    return {x:0,y:0,scale};
+    const gen=p.mode==='gen', scale=clamp(Math.min((W-70)/(11*PX_PER_M),(H-50)/((gen?11:9.5)*PX_PER_M)),0.002,30);
+    return {x:0,y:gen?-0.7:0,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
@@ -13526,32 +13542,29 @@ generator:{
     if(p.mode==='gen'){
       // поле B — горизонтальные линии
       ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(1);
-      for(let y=-2.6;y<=2.6;y+=0.9){ ctx.beginPath(); ctx.moveTo(-4.2,y); ctx.lineTo(4.2,y); ctx.stroke(); }
+      for(let y=-2.4;y<=2.41;y+=0.8){ ctx.beginPath(); ctx.moveTo(-4.2,y); ctx.lineTo(4.2,y); ctx.stroke(); }
       ctx.globalAlpha=1;
-      for(let y=-1.8;y<=1.8;y+=1.8) v.arrow(ctx,3.3,y,4.1,y,ink3);
-      v.label(ctx,`поле B = ${p.B} Тл`,-4.2,2.6,0,-10,ink3);
+      for(let y=-1.6;y<=1.61;y+=1.6) v.arrow(ctx,3.3,y,4.1,y,ink3);
+      v.text(ctx,`поле B = ${p.B} Тл  ·  рамка: ${p.Nturn} ${p.Nturn%10===1&&p.Nturn%100!==11?'виток':(p.Nturn%10>=2&&p.Nturn%10<=4&&(p.Nturn%100<12||p.Nturn%100>14)?'витка':'витков')}, вид с торца`,-4.2,2.95,ink3,11,'left');
 
       // рамка с торца: витки показываем несколькими параллельными линиями
       const r=1.5, a=s.ang;
       const x1=r*Math.cos(a), y1=r*Math.sin(a), x2=-x1, y2=-y1;
-      const nvis=clamp(Math.round(p.Nturn/ (p.Nturn>10?p.Nturn/10:1)),1,10);
-      const nx0=-Math.sin(a), ny0=Math.cos(a);
-      ctx.strokeStyle=dang; ctx.lineWidth=v.lw(nvis>5?2:3.2);
-      for(let i=0;i<nvis;i++){
-        const off=(i-(nvis-1)/2)*0.11;
-        ctx.beginPath(); ctx.moveTo(x1+nx0*off,y1+ny0*off); ctx.lineTo(x2+nx0*off,y2+ny0*off); ctx.stroke();
-      }
+      const nx0=-Math.sin(a), ny0=Math.cos(a), th=0.06+0.06*Math.min(1,p.Nturn/40);   // толщина пакета витков
+      ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=dang; ctx.lineWidth=v.lw(2);
+      ctx.beginPath(); ctx.moveTo(x1+nx0*th,y1+ny0*th); ctx.lineTo(x2+nx0*th,y2+ny0*th); ctx.lineTo(x2-nx0*th,y2-ny0*th); ctx.lineTo(x1-nx0*th,y1-ny0*th); ctx.closePath();
+      ctx.fill(); ctx.stroke();
       v.outOfPlane(ctx,x1,y1,Math.sin(a)>=0,dang,v.lw(7));
       v.outOfPlane(ctx,x2,y2,Math.sin(a)<0,dang,v.lw(7));
       ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(0,0,v.lw(3),0,7); ctx.fill();
       // нормаль
       v.arrow(ctx,0,0,nx0*1.0,ny0*1.0,sec);
       v.label(ctx,'нормаль',nx0*1.0,ny0*1.0,6,0,sec);
-      v.label(ctx,`рамка: ${p.Nturn} витков`,0,-r-0.2,-30,18,dang);
 
       // синусоида ЭДС в рамке снизу
       const E=this.emfGen(p,a), A=this.emfAmp(p);
-      const gx=-3.6, gy=-2.9, gw=7.2, gh=1.5;
+      const gx=-3.6, gy=-4.1, gw=7.2, gh=1.4;
+      v.text(ctx,'ЭДС за последний оборот',gx,gy+gh*0.5+0.35,ink3,10,'left');
       ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
       ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
@@ -13560,8 +13573,8 @@ generator:{
         i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy); }
       ctx.stroke();
       ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(gx+gw,gy+gh*0.5*Math.sin(a),v.lw(3.2),0,7); ctx.fill();
-      v.label(ctx,`ЭДС = ${E.toFixed(2)} В   (амплитуда NBSω = ${A.toFixed(2)} В)`,0,gy-gh*0.5,-88,16,meas);
-      v.label(ctx,p.auto?'выключите «авто», чтобы крутить рамку мышью':'рамку можно крутить мышью',0,gy-gh*0.5,-64,32,ink3);
+      v.text(ctx,`ЭДС = ${E.toFixed(2)} В   (амплитуда NBSω = ${A.toFixed(2)} В)`,0,gy-gh*0.5-0.4,meas,11,'center',true);
+      v.text(ctx,p.auto?'выключите «авто», чтобы крутить рамку мышью':'рамку можно крутить мышью',0,gy-gh*0.5-0.8,ink3,10,'center');
       return;
     }
 
@@ -13847,14 +13860,19 @@ rlc:{
       // направление тока: вдоль U на R
       const vi=P(1.1,a);
       ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); v.arrow(ctx,cx,cy,cx+vi[0],cy+vi[1],meas); ctx.restore();
-      v.label(ctx,'I',cx+vi[0],cy+vi[1],4,-6,meas);
+      // подпись у вектора: сбоку от середины (side = ±1) или за кончиком
+      const mid=(t,x0,y0,vx,vy,col,side)=>{ const L=Math.hypot(vx,vy); if(L<0.15) return; v.text(ctx,t,x0+vx/2-vy/L*side*0.34,y0+vy/2+vx/L*side*0.34,col,11,'center'); };
+      const tip=(t,x0,y0,vx,vy,col)=>{ const L=Math.hypot(vx,vy)||1; v.text(ctx,t,x0+vx+vx/L*0.32,y0+vy+vy/L*0.32,col,11,'center',true); };
+      tip('I',cx,cy,vi[0],vi[1],meas);
       // проекции на вертикаль — это и есть мгновенные значения
       ctx.strokeStyle=acc; ctx.globalAlpha=.4; ctx.setLineDash([v.lw(2),v.lw(3)]);
       ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(cx+2.4,y); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); ctx.globalAlpha=1;
-      v.label(ctx,'U₀',x,y,6,-8,acc); v.label(ctx,'на R',cx+vR[0]/2,cy+vR[1]/2,4,12,ink);
-      v.label(ctx,'на L',xL,yL,6,0,sec); v.label(ctx,'на C',x-vC[0]/2,y-vC[1]/2,6,0,ok);
-      v.label(ctx,`φ = ${(k.phi*180/Math.PI).toFixed(1)}°`,cx+2.3,cy+2.3,-70,0,ink3);
-      v.label(ctx,'проекция на вертикаль — мгновенное значение',cx-2.3,cy-2.3,0,10,ink3);
+      tip('U₀',cx,cy,x-cx,y-cy,acc);
+      mid('U_R',cx,cy,vR[0],vR[1],ink,-1);
+      mid('U_L',cx+vR[0],cy+vR[1],vL[0],vL[1],sec,1);
+      mid('U_C',xL,yL,vC[0],vC[1],ok,1);
+      v.text(ctx,`φ = ${(k.phi*180/Math.PI).toFixed(1)}°`,cx+2.3,cy+2.25,ink3,11,'right');
+      v.text(ctx,'проекция на вертикаль — мгновенное значение',cx,cy-2.6,ink3,10,'center');
     }
 
     /* ---- резонансная кривая ---- */
@@ -13869,12 +13887,12 @@ rlc:{
       if(f0<=fmax){
         ctx.strokeStyle=dang; ctx.globalAlpha=.6; ctx.setLineDash([v.lw(3),v.lw(3)]);
         ctx.beginPath(); ctx.moveTo(F(f0),gy); ctx.lineTo(F(f0),gy+gh); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); ctx.globalAlpha=1;
-        v.label(ctx,'f₀',F(f0),gy,-4,12,dang);
+        v.text(ctx,'f₀',F(f0),gy-0.3,dang,11,'center',true);
       }
       ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(F(p.f),Y(k.I0),v.lw(4),0,7); ctx.fill();
-      v.label(ctx,'I₀',gx,gy+gh,-18,0,ink3); v.label(ctx,'f, Гц',gx+gw,gy,-34,12,ink3);
-      v.label(ctx,`${fmax}`,gx+gw,gy,-14,24,ink3);
-      v.label(ctx,'резонанс: ток максимален, когда X_L = X_C',gx,gy,0,28,ink3);
+      v.text(ctx,'I₀',gx-0.15,gy+gh,ink3,11,'right');
+      v.text(ctx,`f, Гц  0 … ${fmax}`,gx+gw,gy-0.3,ink3,10,'right');
+      v.text(ctx,'резонанс: ток максимален, когда X_L = X_C',gx,gy-0.75,ink3,10,'left');
     }
   }
 }
@@ -14458,7 +14476,9 @@ tir:{
     ctx.stroke(); ctx.globalAlpha=1;
     if(txt){
       const tm=sweep/2*sgn, c=Math.cos(tm), sn=Math.sin(tm);
-      v.label(ctx,txt,cx+(ax*c-ay*sn)*rad*1.24,cy+(ax*sn+ay*c)*rad*1.24,-16,4,col);
+      // подпись на биссектрисе угла, за дугой: не ложится на лучи
+      const bx2=ax*c-ay*sn, by2=ax*sn+ay*c, r2=rad+0.42+0.12*Math.abs(bx2);
+      v.text(ctx,txt,cx+bx2*r2,cy+by2*r2,col,11,'center');
     }
   },
   draw(ctx,s,v,p){
@@ -14491,7 +14511,7 @@ tir:{
       ctx.strokeStyle=meas; ctx.globalAlpha=.4; ctx.setLineDash([v.lw(3),v.lw(5)]); ctx.lineWidth=v.lw(1.4);
       ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-L*Math.sin(cc),-L*Math.cos(cc)); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha=1;
-      v.label(ctx,`θпр = ${c.toFixed(1)}°`,-L*0.62*Math.sin(cc),-L*0.62*Math.cos(cc),-30,16,meas);
+      v.text(ctx,`θпр = ${c.toFixed(1)}°`,-L*Math.sin(cc)-0.12,-L*Math.cos(cc)-0.3,meas,11,'right');
     }
     // падающий луч (снизу слева к началу координат)
     const ix=-L*S1, iy=-L*C1;
@@ -14685,7 +14705,7 @@ bench:{
   DEMOS:{
     single: {n:1,x0:-7, h:1,  x1:-4,f1:2,far:false},
     loupe:  {n:1,x0:-5.4,h:1, x1:-4,f1:2,far:false},
-    micro:  {n:2,x0:-5.1,h:0.6,x1:-4,f1:1, x2:6,f2:3,far:false},
+    micro:  {n:2,x0:-5.25,h:0.3,x1:-4,f1:1, x2:3,f2:3,far:false},   // промежуточное изображение — внутри фокуса окуляра
     kepler: {n:2,x0:-13,h:1,  x1:-6,f1:9, x2:4,f2:1,far:true,alpha:3},
     galileo:{n:2,x0:-13,h:1,  x1:-6,f1:9, x2:2,f2:-1,far:true,alpha:3}
   },
@@ -14869,6 +14889,10 @@ bench:{
     const nr=Math.max(3,Math.round(p.rays));
     const first=c.Ls[0];
     ctx.strokeStyle=acc; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1.2);
+    /* лучи в модели проходят линзу на любой высоте — значит, и рисовать
+       линзу надо не ниже самого дальнего луча, иначе лучи «пролетают мимо»
+       нарисованного стекла и всё равно преломляются */
+    const reach=c.Ls.map(()=>HL);
     for(let i=0;i<nr;i++){
       const yt=(i/(nr-1)*2-1)*HL*0.86;             // точка входа на первой линзе
       let pts;
@@ -14882,12 +14906,13 @@ bench:{
       ctx.beginPath();
       pts.forEach((q,j)=>j?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));
       ctx.stroke();
+      c.Ls.forEach((L,k)=>{ for(const q of pts) if(Math.abs(q[0]-L.x)<1e-6) reach[k]=Math.max(reach[k],Math.abs(q[1])+0.35); });
     }
     ctx.globalAlpha=1;
 
     // ---- линзы
     c.Ls.forEach((L,i)=>{
-      const conv=L.f>0, Hh=3.0;
+      const conv=L.f>0, Hh=Math.min(9,reach[i]);
       ctx.strokeStyle=conv?acc:sec; ctx.lineWidth=v.lw(2.2);
       ctx.beginPath(); ctx.moveTo(L.x,-Hh); ctx.lineTo(L.x,Hh); ctx.stroke();
       // наконечники: у собирающей наружу, у рассеивающей внутрь
@@ -15489,13 +15514,13 @@ refraction:{
     }
     // волновые фронты: цвет — цвет самой волны; в плотной среде они теснее (λ/n)
     if(p.fronts){
-      const col=ART.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.3;
+      const col=ART.colorLambda(p.lam), Λ=0.8*p.lam/550, u=((s.ph%1)+1)%1, hw=0.2;
       const front=(dx,dy,d)=>{ const x=dx*d, y=dy*d; ctx.beginPath(); ctx.moveTo(x-dy*hw,y+dx*hw); ctx.lineTo(x+dy*hw,y-dx*hw); ctx.stroke(); };
-      ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.8); ctx.globalAlpha=.6;
+      ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.1); ctx.lineCap='round'; ctx.globalAlpha=.42;
       for(let d=Λ/n1*(1-u)+1e-6; d<L; d+=Λ/n1) front(-S1,C1,d);                 // к точке падения
-      if(t2!==null){ const a2=t2*Math.PI/180; ctx.globalAlpha=.75*clamp(1-R,0.3,1);
+      if(t2!==null){ const a2=t2*Math.PI/180; ctx.globalAlpha=.5*clamp(1-R,0.3,1);
         for(let d=Λ/n2*u; d<L; d+=Λ/n2) front(Math.sin(a2),-Math.cos(a2),d); }
-      if(p.refl){ ctx.globalAlpha=.75*clamp(Math.sqrt(R),0.15,1);
+      if(p.refl){ ctx.globalAlpha=.5*clamp(Math.sqrt(R),0.15,1);
         for(let d=Λ/n1*u; d<L; d+=Λ/n1) front(S1,C1,d); }
       ctx.globalAlpha=1;
     }
@@ -20675,7 +20700,7 @@ lightclock:{
     // часы в покое
     const xr=tr.xL+0.7*L;
     this.clock(ctx,v,xr,yR,L,this.photonY(s.t,T0,L),ink,meas);
-    v.label(ctx,`в покое: τ = t = ${s.t.toFixed(2)} нс · тиков ${Math.floor(s.t/T0)}`,xr,yR+L,-20,-14,ink);
+    v.text(ctx,`в покое: τ = t = ${s.t.toFixed(2)} нс · тиков ${Math.floor(s.t/T0)}`,Math.max(tr.xL,xr-0.32*L),yR+L+0.25*L,ink,11,'left');
 
     // движущиеся часы и путь вспышки в лаборатории
     const m=this.movX(s,p), Tm=g*T0;
@@ -20714,15 +20739,16 @@ lightclock:{
       ctx.fillRect(m.x-p.l0/(2*g),-0.42*L-h/2,p.l0/g,h);
       ctx.globalAlpha=1;
       v.label(ctx,`стержень в покое ℓ₀ = ${p.l0.toFixed(2)} м`,xs,yR-0.42*L,0,-12,sec);
-      v.label(ctx,`движется: ℓ = ℓ₀/γ = ${(p.l0/g).toFixed(2)} м`,m.x-p.l0/(2*g),-0.42*L,0,14,sec);
     }
     ctx.restore();
+    // подписи — вне обрезки и не левее начала дорожки
+    if(p.rod) v.text(ctx,`движется: ℓ = ℓ₀/γ = ${(p.l0/g).toFixed(2)} м`,Math.max(tr.xL,m.x-p.l0/(2*g)),-0.42*L-0.22*L,sec,11,'left');
     if(tri){
       v.label(ctx,'vΔt/2',(tri[0]+tri[1])/2,0,-16,12,sec);
       v.label(ctx,'L₀',tri[1],L/2,6,0,sec);
-      v.label(ctx,'cΔt/2',(tri[0]+tri[1])/2,L/2,-44,-8,meas);
+      v.text(ctx,'cΔt/2',(tri[0]+tri[1])/2-0.12*L,L/2+0.12*L,meas,11,'right');
     }
-    v.label(ctx,`движутся: τ = t/γ = ${(s.t/g).toFixed(2)} нс · тиков ${Math.floor(s.t/Tm)}`,m.x,L,-40,-14,acc);
+    v.text(ctx,`движутся: τ = t/γ = ${(s.t/g).toFixed(2)} нс · тиков ${Math.floor(s.t/Tm)}`,Math.max(tr.xL,m.x-0.32*L),L+0.25*L,acc,11,'left');
     v.label(ctx,`γ = ${g.toFixed(3)}: движущиеся часы тикают в ${g.toFixed(2)} раза реже`,tr.xL,-L,0,6,ink3);
     v.label(ctx,'1 с сцены = 1 нс: за это время свет проходит 0,30 м',tr.xL,-L,0,22,ink3);
   }
@@ -22056,9 +22082,11 @@ polar:{
     ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X0-0.3,0); ctx.lineTo(X1+0.6,0); ctx.stroke(); ctx.globalAlpha=1;
     const xs=c2.map((q,i)=>X0+step_*(i+1));
     xs.forEach((x,i)=>polaroid(x,c2[i].a));
-    // до поляризатора: естественный свет — плоскость скачет
-    const φ0=p.nat?Math.PI*(2*WAVES7.noise(t*2.2,3)-0.5):0;
-    chunk(X0,xs[0],A0_,φ0,acc);
+    /* до поляризатора: естественный свет — смесь всех направлений колебаний.
+       Рисуем его как в учебнике: две взаимно перпендикулярные составляющие
+       равной силы (каждая несёт половину I₀), а не одну скачущую плоскость. */
+    if(p.nat){ chunk(X0,xs[0],A0_/Math.SQRT2,Math.PI/2,ink3); chunk(X0,xs[0],A0_/Math.SQRT2,0,acc); }
+    else chunk(X0,xs[0],A0_,0,acc);
     c2.forEach((q,i)=>chunk(xs[i],i+1<N?xs[i+1]:X1,A0_*Math.sqrt(q.I),q.a*Math.PI/180,acc));
     // экран: яркость = I
     const I=c2[N-1].I, [m0,m1,m2]=[0,1,2].map(i=>parseInt((meas.match(/#?([0-9a-f]{6})/i)||[0,'e0a44a'])[1].substr(2*i,2),16));
@@ -22717,7 +22745,9 @@ const LAB={
         v.text(ctx,numberOnScene(t,2),x-this.px(4),Y,c.ink3,fontPx,'right'); }
     }
     if(G.xl) v.text(ctx,G.xl,x+w,y-this.px(19),c.ink2,9,'right');
-    if(G.yl) v.text(ctx,G.yl,G.x+G.w-this.px(8),G.y+G.h-this.px(G.name_?10:6),c.ink2,9,'right');
+    if(G.yl){ // единица справа в шапке; если не помещается рядом с заголовком — строкой ниже, над осью
+      const wPx=G.w*(typeof ppm==='function'?ppm():40), fits=!G.name_||(String(G.name_).length*5.9+String(G.yl).length*5.6+30<wPx);
+      v.text(ctx,G.yl,G.x+G.w-this.px(8),G.y+G.h-this.px(G.name_?(fits?10:21):6),c.ink2,9,'right'); }
     return M;
   },
   insideOf(M,X,Y){ return X>=M.x-1e-9&&X<=M.x+M.w+1e-9&&Y>=M.y-1e-9&&Y<=M.y+M.h*1.05; },
@@ -23358,7 +23388,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       ctx.save(); ctx.translate(ex+Lc*ca,ey+Lc*sa); ctx.rotate(th+0.5); ctx.fillStyle=c.acc; ctx.fillRect(-0.28,-0.06,0.56,0.12); ctx.restore();
       LAB.detector(ctx,v,ex+Ld*ca,ey+Ld*sa,th,{L:0.7,W:0.42,lit:s.sch.length&&s.t-s.sch[s.sch.length-1].t<0.05});
       if(p.ang>0.5){ ART.arcOf(ctx,v,ex,ey,0,th,0.9,c.sec); v.text(ctx,`θ = ${p.ang}°`,ex+1.2*Math.cos(th/2),ey+1.2*Math.sin(th/2),c.sec,10,'center',true); }
-      v.text(ctx,'плечо: кристалл и счётчик — тяните',ex-0.3,ey+3.55,c.ink3,8.5,'center');
+      v.text(ctx,'счётчик на плече можно тянуть: так меняется угол θ',ex+0.7,ey-0.95,c.ink3,8.5,'center');
       if(p.vec){
         const O=[L.ax-3.9,L.ay+2.2], Lp=1.6, q=this.pOut(p)/this.pIn(p), A=[O[0]+Lp,O[1]], B=[O[0]+Lp*q*ca,O[1]+Lp*q*sa];
         v.arrow(ctx,O[0],O[1],A[0],A[1],c.dang); v.arrow(ctx,O[0],O[1],B[0],B[1],c.sec); if(this.Eelectron(p)>1e-6) v.arrow(ctx,B[0],B[1],A[0],A[1],c.meas);
@@ -40756,6 +40786,8 @@ function fanStep(q,h){                         // q = [θ1, θ2, ω1, ω2]
 function homeFan(cv){
   if(!cv||cv._alive) return; cv._alive=true;
   const ctx=cv.getContext('2d');
+  // подвес справа, если слева на рисунке лежит текст
+  const fanX=()=>W>=640?0.74:0.5;
   let W=0,H=0,pendulums=[],time=0,colors=null,th0_=null,frameCount=0;
   const launch=(θ1,θ2)=>{ time=0;
     pendulums=Array.from({length:FAN.N},(_,i)=>({q:[θ1+i*FAN.scatter,θ2,0,0],traceOf:[]})); };
@@ -40771,13 +40803,13 @@ function homeFan(cv){
     for(const m of pendulums) for(let k=0;k<n;k++) fanStep(m.q,h);
     time+=dt; };
   // касание: поднять маятники в точку касания и отпустить
-  cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(), x=e.clientX-r.left-W/2, y=e.clientY-r.top-H*0.5;
+  cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(), x=e.clientX-r.left-W*fanX(), y=e.clientY-r.top-H*0.5;
     const θ=Math.atan2(x,y); launch(θ,θ+0.0001); },{passive:true});
   const draw_=()=>{
     if(!colors||th0_!==darkTheme()){ th0_=darkTheme(); colors={bg:color_('--hero-bg',[243,241,234]),aa_:color_('--accent',[35,70,200]),bb_:color_('--danger',[194,59,34]),hOf:color_('--ink',[28,27,24])}; }
     const dpr=cv.width/W; ctx.setTransform(dpr,0,0,dpr,0,0);
     const f=colors.bg; ctx.fillStyle=`rgb(${f[0]},${f[1]},${f[2]})`; ctx.fillRect(0,0,W,H);
-    const ox=W/2, oy=H*0.5, L=Math.min(H*0.235,W*0.2), N=pendulums.length;
+    const ox=W*fanX(), oy=H*0.5, L=Math.min(H*0.235,W*0.2), N=pendulums.length;
     const mixOf=k=>colors.aa_.map((v,i)=>Math.round(v+(colors.bb_[i]-v)*k));
     // насколько веер раскрылся: пока маятники идут вместе, стержни плотные;
     // когда разошлись — стержни бледнеют, и рисунок держат следы концов
@@ -40811,9 +40843,9 @@ function homeFan(cv){
 }
 
 /* ---------------- главная ----------------
-   Устроена как у лучших учебных приложений: сверху одна крупная карточка
-   «Продолжить» — точное место и прогресс, ниже разделы плитками, внизу
-   задача дня и «Мой путь». Никаких номеров выпуска, подписей к рисункам
+   Сверху шапка во всю ширину: живой веер маятников, поверх слева — куда
+   продолжить и три числа. Ниже курс нумерованным списком разделов: прогресс
+   и тема, с которой откроется раздел. Внизу задача дня и «Мой путь». Никаких номеров выпуска, подписей к рисункам
    и кнопок, которые уже есть в верхней панели (поиск, мастерская). */
 const SECTION_ART={
   mech:'<path d="M5 41h38"/><path d="M8 41C13 15 30 9 38 33" stroke-dasharray="3 4"/><circle cx="38" cy="33" r="4" class="f"/>',
@@ -40824,7 +40856,7 @@ const SECTION_ART={
   rel:'<path d="M24 5v38M6 24h36"/><path d="M8 8l32 32M40 8L8 40" stroke-dasharray="3 3"/><path d="M14 43c6-8 6-14 10-19s4-11 10-19"/>',
   quantum:'<path d="M4 34h7c2 0 3-7 5-7s3 14 5 14 3-20 4-20 3 20 4 20 3-14 5-14 3 7 5 7h5"/><circle cx="24" cy="11" r="3" class="f"/><path d="M14 11a10 4 0 1 0 20 0a10 4 0 1 0-20 0"/>'
 };
-function sectionArt(id){ const d=SECTION_ART[id]; return d?`<svg class="hm10-art" viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`:''; }
+function sectionArt(id){ const d=SECTION_ART[id]; return d?`<svg class="hm12-art" viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`:''; }
 function drawHome(h){
   const stateOf=(typeof hasPath==='function'&&hasPath())?pathState():null;
   const last_=LS.get('lastTopic',null), tLast=last_&&last_!=='intro'?ALL.find(t=>t.id===last_):null;
@@ -40833,66 +40865,81 @@ function drawHome(h){
   const mastered=id=>{ const x=status2(id); return !!x&&(x.status==='done'||x.status==='due'); };
   const first=ALL.find(t=>t.id==='mech.1d')||ALL[1];
   const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const cur=tLast||first, currentSection=topicSection(cur), curStatus=status2(cur.id);
-  const pr2=curStatus?Math.round(curStatus.mastery*100):0;
-  const problemCount=(cur.problems||[]).length;
-  const continueIt=`<section class="hm10-go sx" style="${sectionCss(currentSection)}" aria-label="${tLast?'Продолжить':'Начать'}">
-      <div class="hm10-go-txt">
-        <div class="hm10-lbl">${tLast?'Продолжить':'Начать с первой темы'}</div>
-        <h2 class="hm10-go-t">${esc(cur.title)}</h2>
-        <div class="hm10-go-s">${esc(currentSection?currentSection.title:'')}${cur.ch&&cur.kind!=='recap'?` · § ${esc(cur.ch)}`:''}${problemCount?` · ${plural(problemCount,'задача','задачи','задач')}`:''}</div>
-        ${curStatus&&curStatus.status!=='new'?`<div class="hm10-prog"><span class="hm10-bar"><i style="width:${pr2}%"></i></span><span>${pr2} %</span></div>`:''}
-        <div class="hm10-go-btns">
-          <button class="btn primary hm10-open" data-topic="${cur.id}">${tLast?'Продолжить':'Начать'}${ic('<path d="M5 12h14M13 6l6 6-6 6"/>')}</button>
-          ${tLast?'':'<button class="btn hm10-intro" data-topic="intro">Как устроено пособие</button>'}
+  const arrow=ic('<path d="M5 12h14M13 6l6 6-6 6"/>');
+  const cur=tLast||first, curSec=topicSection(cur), curStatus=status2(cur.id);
+  const pct=curStatus?Math.round(curStatus.mastery*100):0;
+  const nProblems=(cur.problems||[]).length;
+  const courseTopics=ALL.filter(t=>t.kind!=='recap'&&t.id!=='intro');
+  const nSims=typeof SIMS==='object'?Object.keys(SIMS).length:0;
+  const nAll=courseTopics.reduce((a,t)=>a+(t.problems||[]).length,0);
+  const log=stateOf?journalOf():null;
+  const solved=log?Object.values(log.problems_).filter(z=>z&&z.isSolved).length:0;
+  const done=stateOf?courseTopics.filter(t=>mastered(t.id)).length:0;
+  const w=(n,a,b2,c)=>plural(n,a,b2,c).replace(/^\S+\s/,'');
+  const stats=solved||done
+    ? [[done,w(done,'тема освоена','темы освоены','тем освоено')],[solved,w(solved,'задача решена','задачи решены','задач решено')],[courseTopics.length-done,'впереди']]
+    : [[courseTopics.length,w(courseTopics.length,'тема','темы','тем')],[nSims,w(nSims,'симуляция','симуляции','симуляций')],[nAll,w(nAll,'задача','задачи','задач')]];
+  const nextIn=sec=>{ const ts=sectionTopics(sec); return (stateOf&&ts.find(x=>!mastered(x.id)))||ts[0]; };
+  const hero=`<section class="hm12-hero sx" style="${sectionCss(curSec)}" aria-label="${tLast?'Продолжить':'Начать'}">
+      <canvas id="hm-cv" aria-hidden="true"></canvas>
+      <div class="hm12-hero-in">
+        <div class="hm12-lbl">${tLast?'Продолжить':'Начните здесь'}</div>
+        <h2 class="hm12-title">${esc(cur.title)}</h2>
+        <div class="hm12-meta">${esc(curSec?curSec.title:'')}${nProblems?` · ${plural(nProblems,'задача','задачи','задач')}`:''}</div>
+        ${curStatus&&curStatus.status!=='new'?`<div class="hm12-prog"><span class="hm12-bar"><i style="width:${pct}%"></i></span><span>${pct} %</span></div>`:''}
+        <div class="hm12-btns">
+          <button class="btn primary hm12-go" data-topic="${cur.id}">${tLast?'Продолжить':'Начать'}${arrow}</button>
+          ${tLast?'':'<button class="btn hm12-ghost" data-topic="intro">Как устроено пособие</button>'}
         </div>
       </div>
-      <div class="hm10-plate"><canvas id="hm-cv" aria-hidden="true"></canvas></div>
+      <dl class="hm12-stats">${stats.map(([n,w])=>`<div><dt>${n}</dt><dd>${w}</dd></div>`).join('')}</dl>
     </section>`;
-  const tiles=SECTIONS.filter(s=>s.id!=='intro').map(sec=>{
-    const topics_=sectionTopics(sec), n=stateOf?topics_.filter(t=>mastered(t.id)).length:0;
-    return `<li><button class="hm10-sec sx" style="${sectionCss(sec)}" data-sec="${sec.id}">
+  let k=0;
+  const rows=SECTIONS.filter(s=>s.id!=='intro').map(sec=>{ k++;
+    const ts=sectionTopics(sec), n=stateOf?ts.filter(t=>mastered(t.id)).length:0, nx=nextIn(sec);
+    const pc=ts.length?Math.round(100*n/ts.length):0;
+    return `<li><button class="hm12-sec sx" style="${sectionCss(sec)}" data-sec="${sec.id}">
+        <span class="hm12-num">${String(k).padStart(2,'0')}</span>
         ${sectionArt(sec.id)}
-        <span class="hm10-sec-t">${esc(sec.title)}</span>
-        <span class="hm10-sec-n">${n?`${n} из ${topics_.length}`:plural(topics_.length,'тема','темы','тем')}</span>
-        ${n?`<span class="hm10-bar"><i style="width:${Math.round(100*n/topics_.length)}%"></i></span>`:''}
+        <span class="hm12-sec-b">
+          <span class="hm12-sec-t">${esc(sec.title)}</span>
+          <span class="hm12-sec-n">${n?`${n} из ${ts.length} · дальше: `:plural(ts.length,'тема','темы','тем')+' · с темы '}«${esc(nx?nx.title:'')}»</span>
+          ${n?`<span class="hm12-bar"><i style="width:${pc}%"></i></span>`:""}
+        </span>
+        <span class="hm12-chev">${ic('<path d="M9 6l6 6-6 6"/>')}</span>
       </button></li>`; }).join('');
   const pod=problemOfDay(stateOf);
-  const problem=pod?`<section class="hm10-card hm10-task">
-      <div class="hm10-lbl">Задача дня</div>
+  const task=pod?`<section class="hm12-card hm12-task">
+      <div class="hm12-lbl">Задача дня · ${esc(pod.t.title)}</div>
       <div class="hm4-stmt">${pod.pr.statement}</div>
-      <div class="hm10-card-f"><span>${esc(pod.t.title)}</span><button class="btn" id="hm-task-go" data-t="${pod.t.id}" data-i="${pod.i}">Решить</button></div>
+      <div class="hm12-card-f"><button class="btn" id="hm-task-go" data-t="${pod.t.id}" data-i="${pod.i}">Решить${arrow}</button></div>
     </section>`:'';
   let path_='';
   if(stateOf){
-    const log=journalOf(), fixes=LEARN.skillsToFix(log), empty=!Object.keys(log.problems_).length&&!log.diagnostic;
-    const total=ALL.filter(t=>t.kind!=='recap'&&t.id!=='intro'&&(t.problems||[]).length).length;
-    const masteredCount=Object.values(stateOf.topics_).filter(x=>x.status==='done'||x.status==='due').length;
+    const fixes=LEARN.skillsToFix(log), empty=!Object.keys(log.problems_).length&&!log.diagnostic;
     path_=empty
-      ? `<section class="hm10-card hm10-path"><div class="hm10-lbl">Мой путь</div>
-          <div class="hm10-big">Диагностика</div><p>12 задач покажут, с какой темы начать.</p>
-          <div class="hm10-card-f"><span>около 20 минут</span><button class="btn" data-path="diag">Пройти</button></div></section>`
-      : `<section class="hm10-card hm10-path"><div class="hm10-lbl">Мой путь</div>
-          <div class="hm10-big">${masteredCount} <small>из ${total} тем освоено</small></div>
-          <p>Повторить: ${stateOf.review.length} · навыков починить: ${fixes.length}</p>
-          <div class="hm10-card-f"><span></span><button class="btn" data-path="today">Открыть</button></div></section>`;
+      ? `<section class="hm12-card hm12-path"><div class="hm12-lbl">Мой путь</div>
+          <div class="hm12-big">Диагностика</div><p>12 задач, около 20 минут. Покажут, с какой темы начать.</p>
+          <div class="hm12-card-f"><button class="btn" data-path="diag">Пройти${arrow}</button></div></section>`
+      : `<section class="hm12-card hm12-path"><div class="hm12-lbl">Мой путь</div>
+          <div class="hm12-big">${stateOf.review.length} <small>${plural(stateOf.review.length,'тема','темы','тем').replace(/^\d+ /,'')} пора повторить</small></div>
+          <p>${fixes.length?`Навыков починить: ${fixes.length}`:'Навыки в порядке'}</p>
+          <div class="hm12-card-f"><button class="btn" data-path="today">Открыть${arrow}</button></div></section>`;
   }
-  h.innerHTML=`<div class="hm hm10">
-    <div class="hm10-page">
+  h.innerHTML=`<div class="hm hm12">
+    <div class="hm12-page">
       <h1 class="sr-only">Phy.Sim — главная</h1>
-      ${continueIt}
-      <section class="hm10-secs" aria-label="Разделы">
-        <div class="hm10-h">Разделы</div>
-        <ol class="hm10-grid">${tiles}</ol>
+      ${hero}
+      <section class="hm12-course" aria-label="Курс">
+        <div class="hm12-h"><span>Курс</span><span class="hm12-h-n">${plural(SECTIONS.length-1,'раздел','раздела','разделов')}</span></div>
+        <ol class="hm12-list">${rows}</ol>
       </section>
-      ${problem||path_?`<div class="hm10-row">${problem}${path_}</div>`:''}
+      ${task||path_?`<div class="hm12-row">${task}${path_}</div>`:''}
     </div>
   </div>`;
   h.querySelectorAll('[data-topic]').forEach(b=>b.onclick=()=>{ openTopic(b.dataset.topic); closeHome(); });
   h.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{
-    const sec=SECTIONS.find(s=>s.id===b.dataset.sec);
-    const topics_=sectionTopics(sec);
-    const t=(stateOf&&topics_.find(x=>stateOf.topics_[x.id]&&stateOf.topics_[x.id].status!=='done'&&stateOf.topics_[x.id].status!=='due'))||topics_[0];
+    const sec=SECTIONS.find(s=>s.id===b.dataset.sec), t=nextIn(sec);
     if(S.open&&!S.open.includes(sec.id)){ S.open.push(sec.id); LS.set('open',S.open); }
     openTopic(t.id); closeHome();
   });
@@ -43209,8 +43256,8 @@ const VIEW={
       x=Math.max(2,Math.min(x,CW-w-2));
       y=Math.max(8,Math.min(y,CH-6));
       // 2) развести с уже нарисованными
-      const hit=(yy)=>this._lbl.some(r=>
-        x < r.x+r.w+3 && x+w+3 > r.x && yy-h/2 < r.y+r.h && yy+h/2 > r.y-0);
+      const over=(r,yy)=>x < r.x+r.w+3 && x+w+3 > r.x && yy-h/2 < r.y+r.h && yy+h/2 > r.y;
+      const hit=(yy)=>this._lbl.some(r=>over(r,yy))||this._txt.some(r=>over(r,yy));
       /* Ключ подписи: текст с выкинутыми числами (значения меняются каждый
          кадр, а надпись — та же) плюс её номер по порядку отрисовки. */
       const key=String(text).replace(/[-+0-9.,]+/g,'#')+'|'+(this._lblSeq++);
@@ -43253,6 +43300,13 @@ const VIEW={
     }
     textWithVectors(ctx,text,x,y); ctx.restore();
   },
+  /* Ореол нужен тексту, лежащему на фоне сцены. Тёмные цифры на светлом
+     табло или белые буквы на цветной плашке лежат на своём фоне — по
+     яркости они близки к цвету ореола, и ореол им только мешает. */
+  haloFits(col){
+    const lum=c=>{ const m=typeof ART!=='undefined'&&ART.rgb(c); return m?(0.2126*m[0]+0.7152*m[1]+0.0722*m[2])/255:null; };
+    const a=lum(col), b=lum(this._halo); return a===null||b===null||Math.abs(a-b)>0.3;
+  },
   /* Текст в заданной точке — без раскладки. Подписи v.label разводятся,
      чтобы не налезать друг на друга; для содержимого клеток таблицы это
      вредно: символ уезжает в соседнюю клетку. align — 'center' | 'left' | 'right'. */
@@ -43262,7 +43316,12 @@ const VIEW={
     ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.font=(bold?'600 ':'')+sceneFont((px||(+prefGet('labelSize')||11))*this.textK);
     ctx.textAlign=align||'center'; ctx.textBaseline='middle';
-    ctx.fillStyle=color||css('--ink-2'); textWithVectors(ctx,String(text),sx,sy);
+    const col=color||css('--ink-2');
+    /* ореол цвета фона — как у подписей: надпись поверх линий и частиц
+       остаётся читаемой. Белый текст на цветной плашке ореола не получает. */
+    if(this._halo&&this.haloFits(col)){ ctx.lineJoin='round'; ctx.lineWidth=3; ctx.strokeStyle=this._halo;
+      ctx.globalAlpha=Math.min(1,ctx.globalAlpha*0.9); textWithVectors(ctx,String(text),sx,sy,true); ctx.globalAlpha=1; }
+    ctx.fillStyle=col; textWithVectors(ctx,String(text),sx,sy);
     // место надписи запоминаем: по нему легенда сил выбирает свободный угол
     if(this._txt.length<400){ const w=ctx.measureText(noVectors(text)).width, al=ctx.textAlign, h=(px||11)*1.3;
       this._txt.push({x:al==='center'?sx-w/2:(al==='right'?sx-w:sx),y:sy-h/2,w,h}); }
@@ -51162,7 +51221,7 @@ startup();
    когда её нет, значит скрипт умер по дороге, и надо чинить кэш.
    Номер выпуска тут же: сторож сверяет его с номером в разметке и ловит
    случай, когда служебный поток отдал файлы от разных версий. */
-window.PHYSIM_BUILD = '12.0.0';
+window.PHYSIM_BUILD = '12.1.0';
 window.PHYSIM_READY = true;
 
 ;
@@ -52691,7 +52750,8 @@ function mark9(){
   const w=sp.getBoundingClientRect().width;
   if(w>0) app.classList.toggle('b9-tight',w<860);
   const t=S.topic, toc=document.getElementById('b9-toc');
-  if(toc&&t){ const sec=typeof topicSection==='function'?topicSection(t):null;
+  if(toc&&typeof homeOpen==='function'&&homeOpen()){ toc.querySelector('.b9-sec').textContent=''; toc.querySelector('.b9-t').textContent='Содержание'; }
+  else if(toc&&t){ const sec=typeof topicSection==='function'?topicSection(t):null;
     toc.querySelector('.b9-sec').textContent=sec?sec.title:(t.section||'');
     toc.querySelector('.b9-t').textContent=(t.ch&&t.kind!=='recap'?t.ch+' · ':'')+t.title; }
   const shown=!document.getElementById('sidebar').classList.contains('hidden');
@@ -52754,6 +52814,8 @@ function updateLayout(){
 
 /* После выбора темы: содержание закрыть, если оно лежит поверх; подписи
    обновить. Тема без сцены открывается конспектом на всё окно. */
+bus.on('home',()=>mark9());
+bus.on('home-close',()=>mark9());
 bus.on('topic',()=>{
   if(benchLayout()){
     if(overlay9()) toggleSidebar(true);

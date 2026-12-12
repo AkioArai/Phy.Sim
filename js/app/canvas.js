@@ -163,8 +163,8 @@ const VIEW={
       x=Math.max(2,Math.min(x,CW-w-2));
       y=Math.max(8,Math.min(y,CH-6));
       // 2) развести с уже нарисованными
-      const hit=(yy)=>this._lbl.some(r=>
-        x < r.x+r.w+3 && x+w+3 > r.x && yy-h/2 < r.y+r.h && yy+h/2 > r.y-0);
+      const over=(r,yy)=>x < r.x+r.w+3 && x+w+3 > r.x && yy-h/2 < r.y+r.h && yy+h/2 > r.y;
+      const hit=(yy)=>this._lbl.some(r=>over(r,yy))||this._txt.some(r=>over(r,yy));
       /* Ключ подписи: текст с выкинутыми числами (значения меняются каждый
          кадр, а надпись — та же) плюс её номер по порядку отрисовки. */
       const key=String(text).replace(/[-+0-9.,]+/g,'#')+'|'+(this._lblSeq++);
@@ -207,6 +207,13 @@ const VIEW={
     }
     textWithVectors(ctx,text,x,y); ctx.restore();
   },
+  /* Ореол нужен тексту, лежащему на фоне сцены. Тёмные цифры на светлом
+     табло или белые буквы на цветной плашке лежат на своём фоне — по
+     яркости они близки к цвету ореола, и ореол им только мешает. */
+  haloFits(col){
+    const lum=c=>{ const m=typeof ART!=='undefined'&&ART.rgb(c); return m?(0.2126*m[0]+0.7152*m[1]+0.0722*m[2])/255:null; };
+    const a=lum(col), b=lum(this._halo); return a===null||b===null||Math.abs(a-b)>0.3;
+  },
   /* Текст в заданной точке — без раскладки. Подписи v.label разводятся,
      чтобы не налезать друг на друга; для содержимого клеток таблицы это
      вредно: символ уезжает в соседнюю клетку. align — 'center' | 'left' | 'right'. */
@@ -216,7 +223,12 @@ const VIEW={
     ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.font=(bold?'600 ':'')+sceneFont((px||(+prefGet('labelSize')||11))*this.textK);
     ctx.textAlign=align||'center'; ctx.textBaseline='middle';
-    ctx.fillStyle=color||css('--ink-2'); textWithVectors(ctx,String(text),sx,sy);
+    const col=color||css('--ink-2');
+    /* ореол цвета фона — как у подписей: надпись поверх линий и частиц
+       остаётся читаемой. Белый текст на цветной плашке ореола не получает. */
+    if(this._halo&&this.haloFits(col)){ ctx.lineJoin='round'; ctx.lineWidth=3; ctx.strokeStyle=this._halo;
+      ctx.globalAlpha=Math.min(1,ctx.globalAlpha*0.9); textWithVectors(ctx,String(text),sx,sy,true); ctx.globalAlpha=1; }
+    ctx.fillStyle=col; textWithVectors(ctx,String(text),sx,sy);
     // место надписи запоминаем: по нему легенда сил выбирает свободный угол
     if(this._txt.length<400){ const w=ctx.measureText(noVectors(text)).width, al=ctx.textAlign, h=(px||11)*1.3;
       this._txt.push({x:al==='center'?sx-w/2:(al==='right'?sx-w:sx),y:sy-h/2,w,h}); }

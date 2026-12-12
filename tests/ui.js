@@ -1315,13 +1315,13 @@ async function watchdog(b) {
       const hErrs = []; hp.on('pageerror', e => hErrs.push(e.message));
       await hp.route('**cdnjs.cloudflare.com**', r => r.abort());
       await hp.goto(url); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
-      const home = await hp.evaluate(() => ({ isVisible: homeOpen(), sectionCount: document.querySelectorAll('#home .hm10-sec').length,
-        colors: [...document.querySelectorAll('#home .hm10-sec')].map(x => getComputedStyle(x).getPropertyValue('--sec').trim()),
-        searchOf: !document.querySelector('#hm-search'), thumbs: document.querySelectorAll('#home .hm10-art').length }));
-      await hp.click('#home .hm10-sec[data-sec="optics"]'); await hp.waitForTimeout(250);
+      const home = await hp.evaluate(() => ({ isVisible: homeOpen(), sectionCount: document.querySelectorAll('#home .hm12-sec').length,
+        colors: [...document.querySelectorAll('#home .hm12-sec')].map(x => getComputedStyle(x).getPropertyValue('--sec').trim()),
+        searchOf: !document.querySelector('#hm-search'), thumbs: document.querySelectorAll('#home .hm12-art').length }));
+      await hp.click('#home .hm12-sec[data-sec="optics"]'); await hp.waitForTimeout(250);
       const topic_ = await hp.evaluate(() => ({ topic_: S.topic.id, isHiddenNow: !homeOpen() }));
       await hp.click('#tbrand'); await hp.waitForTimeout(200);
-      const again_ = await hp.evaluate(() => ({ isVisible: homeOpen(), continueIt: (document.querySelector('#home .hm10-go') || {}).textContent || '' }));
+      const again_ = await hp.evaluate(() => ({ isVisible: homeOpen(), continueIt: (document.querySelector('#home .hm12-hero') || {}).textContent || '' }));
       await hp.evaluate(() => { S.settings.startScreen = 'last'; applySettings(); });
       await hp.reload(); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
       const noHome = await hp.evaluate(() => ({ isVisible: homeOpen(), topic_: S.topic.id }));
@@ -1657,7 +1657,7 @@ async function watchdog(b) {
         openHome();
         const bg = (el, pseudo) => el ? getComputedStyle(el, pseudo || null).backgroundImage : 'нет элемента';
         const r = { header_: bg(document.querySelector('.chead'), '::before'), hero: bg(document.querySelector('.hm-hero'), '::before'),
-          sectionOf: bg(document.querySelector('.hm10-sec'), '::before'), buttonOf: bg(document.querySelector('.btn.primary')) };
+          sectionOf: bg(document.querySelector('.hm12-sec'), '::before'), buttonOf: bg(document.querySelector('.btn.primary')) };
         closeHome(); return r;
       });
       ok('декоративных градиентов нет', Object.values(deg).every(x => !/gradient/.test(x)), deg);
@@ -1683,7 +1683,7 @@ async function watchdog(b) {
           && [...document.fonts].some(f => /Literata/.test(f.family) && f.status === 'loaded');
         openHome(); await sleep(400);
         const cv = document.querySelector('#hm-cv');
-        r.fieldOf = !!cv && cv.width > 0 && document.querySelectorAll('#home .hm10-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
+        r.fieldOf = !!cv && cv.width > 0 && document.querySelectorAll('#home .hm12-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
         r.signOf = !!document.querySelector('#tbrand svg ellipse') && /svg/.test(document.querySelector('link[rel=icon]').href);
         r.noExtras = !document.querySelector('#home .hm-q, #home .hm-tools, #home .hm4-heat, #home .hm-foot');
         const btnOf = document.querySelector('#hm-task-go'), pod = { term: btnOf.dataset.t, i: btnOf.dataset.i };
@@ -1727,9 +1727,9 @@ async function watchdog(b) {
         const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {};
         S.settings.theme = 'light'; applySettings(); openHome(); await sleep(300);
-        const bg = getComputedStyle(document.querySelector('.hm10-plate')).backgroundColor.match(/\d+/g).map(Number);
+        const bg = getComputedStyle(document.querySelector('.hm12-hero')).backgroundColor.match(/\d+/g).map(Number);
         r.lightTheme = bg[0] > 200 && bg[1] > 200 && bg[2] > 200;
-        const logo = [...document.querySelectorAll('#home .hm10-art')];
+        const logo = [...document.querySelectorAll('#home .hm12-art')];
         // 10.3: на плитках главной — плоские рисунки разделов; в оглавлении — квадратик цвета раздела
         r.icons = logo.length === 7 && logo.every(svg => !svg.querySelector('linearGradient') && getComputedStyle(svg).backgroundColor.match(/\d+/g).slice(3).join() === '0')
           && document.querySelectorAll('#tree .sec-ic.sec-mark circle, .sec>.hd .sec-mark circle').length >= 7;
@@ -1900,8 +1900,8 @@ async function watchdog(b) {
         // титульный лист: заглавие, «Продолжить», оглавление с отточиями, рисунок с рябью
         openHome(); await sleep(300);
         // 10.3: «Продолжить» с кнопкой, разделы плитками, рисунок без подписи; ни выпуска, ни поиска, ни мастерской
-        r.title_ = !!$('#home .hm10-go [data-topic]') && document.querySelectorAll('#home .hm10-grid .hm10-sec').length === 7
-          && !!$('#home .hm10-plate #hm-cv') && !$('#home figcaption') && !/выпуск|Рис\. 1/.test($('#home').textContent)
+        r.title_ = !!$('#home .hm12-hero [data-topic]') && document.querySelectorAll('#home .hm12-list .hm12-sec').length === 7
+          && !!$('#home .hm12-hero #hm-cv') && !$('#home figcaption') && !/выпуск|Рис\. 1/.test($('#home').textContent)
           && !$('#home #hm-search') && !$('#home #hm-workshop');
         closeHome();
         // облик: чернила вместо фиолетового, прямые углы, книжный шрифт темы

@@ -311,10 +311,11 @@ battery:{
     const node=(x,y)=>{ ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(x,y,v.lw(3.5),0,7); ctx.fill(); };
     // батарея слева (две черты + и −)
     const drawBattery=()=>{ ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-      ctx.beginPath(); ctx.moveTo(x0,-0.55);ctx.lineTo(x0,-0.18);ctx.moveTo(x0-0.35,-0.18);ctx.lineTo(x0+0.35,-0.18);
-      ctx.moveTo(x0-0.18,0.18);ctx.lineTo(x0+0.18,0.18);ctx.moveTo(x0,0.18);ctx.lineTo(x0,0.55); ctx.stroke();
-      v.label(ctx,`${p.U} В`,x0,0,-18,0,dang);
-      v.label(ctx,'+',x0,-0.18,-12,-2,ink3); v.label(ctx,'−',x0,0.18,-12,10,ink3); };
+      ctx.beginPath(); ctx.moveTo(x0,-0.55);ctx.lineTo(x0,-0.2);ctx.moveTo(x0,0.2);ctx.lineTo(x0,0.55); ctx.stroke();
+      ctx.lineWidth=v.lw(2.4); ctx.beginPath(); ctx.moveTo(x0-0.5,-0.2);ctx.lineTo(x0+0.5,-0.2); ctx.stroke();      // длинная черта — «+»
+      ctx.lineWidth=v.lw(4); ctx.beginPath(); ctx.moveTo(x0-0.25,0.2);ctx.lineTo(x0+0.25,0.2); ctx.stroke();         // короткая — «−»
+      v.text(ctx,`${p.U} В`,x0-0.75,0,dang,12,'right',true);
+      v.text(ctx,'+',x0+0.72,-0.2,ink3,12,'center'); v.text(ctx,'−',x0+0.72,0.2,ink3,12,'center'); };
     // элемент-резистор с затиранием провода под ним
     const box=(cx,cy,horiz,lab,val,col)=>{ ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=col; ctx.lineWidth=v.lw(2);
       if(horiz){ ctx.beginPath(); ctx.rect(cx-0.8,cy-0.25,1.6,0.5); ctx.fill(); ctx.stroke(); } else { ctx.beginPath(); ctx.rect(cx-0.25,cy-0.8,0.5,1.6); ctx.fill(); ctx.stroke(); }
@@ -1263,8 +1264,8 @@ generator:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-70)/(11*PX_PER_M),(H-70)/(9.5*PX_PER_M)),0.002,30);
-    return {x:0,y:0,scale};
+    const gen=p.mode==='gen', scale=clamp(Math.min((W-70)/(11*PX_PER_M),(H-50)/((gen?11:9.5)*PX_PER_M)),0.002,30);
+    return {x:0,y:gen?-0.7:0,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
@@ -1273,32 +1274,29 @@ generator:{
     if(p.mode==='gen'){
       // поле B — горизонтальные линии
       ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(1);
-      for(let y=-2.6;y<=2.6;y+=0.9){ ctx.beginPath(); ctx.moveTo(-4.2,y); ctx.lineTo(4.2,y); ctx.stroke(); }
+      for(let y=-2.4;y<=2.41;y+=0.8){ ctx.beginPath(); ctx.moveTo(-4.2,y); ctx.lineTo(4.2,y); ctx.stroke(); }
       ctx.globalAlpha=1;
-      for(let y=-1.8;y<=1.8;y+=1.8) v.arrow(ctx,3.3,y,4.1,y,ink3);
-      v.label(ctx,`поле B = ${p.B} Тл`,-4.2,2.6,0,-10,ink3);
+      for(let y=-1.6;y<=1.61;y+=1.6) v.arrow(ctx,3.3,y,4.1,y,ink3);
+      v.text(ctx,`поле B = ${p.B} Тл  ·  рамка: ${p.Nturn} ${p.Nturn%10===1&&p.Nturn%100!==11?'виток':(p.Nturn%10>=2&&p.Nturn%10<=4&&(p.Nturn%100<12||p.Nturn%100>14)?'витка':'витков')}, вид с торца`,-4.2,2.95,ink3,11,'left');
 
       // рамка с торца: витки показываем несколькими параллельными линиями
       const r=1.5, a=s.ang;
       const x1=r*Math.cos(a), y1=r*Math.sin(a), x2=-x1, y2=-y1;
-      const nvis=clamp(Math.round(p.Nturn/ (p.Nturn>10?p.Nturn/10:1)),1,10);
-      const nx0=-Math.sin(a), ny0=Math.cos(a);
-      ctx.strokeStyle=dang; ctx.lineWidth=v.lw(nvis>5?2:3.2);
-      for(let i=0;i<nvis;i++){
-        const off=(i-(nvis-1)/2)*0.11;
-        ctx.beginPath(); ctx.moveTo(x1+nx0*off,y1+ny0*off); ctx.lineTo(x2+nx0*off,y2+ny0*off); ctx.stroke();
-      }
+      const nx0=-Math.sin(a), ny0=Math.cos(a), th=0.06+0.06*Math.min(1,p.Nturn/40);   // толщина пакета витков
+      ctx.fillStyle=v.c('--canvas'); ctx.strokeStyle=dang; ctx.lineWidth=v.lw(2);
+      ctx.beginPath(); ctx.moveTo(x1+nx0*th,y1+ny0*th); ctx.lineTo(x2+nx0*th,y2+ny0*th); ctx.lineTo(x2-nx0*th,y2-ny0*th); ctx.lineTo(x1-nx0*th,y1-ny0*th); ctx.closePath();
+      ctx.fill(); ctx.stroke();
       v.outOfPlane(ctx,x1,y1,Math.sin(a)>=0,dang,v.lw(7));
       v.outOfPlane(ctx,x2,y2,Math.sin(a)<0,dang,v.lw(7));
       ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(0,0,v.lw(3),0,7); ctx.fill();
       // нормаль
       v.arrow(ctx,0,0,nx0*1.0,ny0*1.0,sec);
       v.label(ctx,'нормаль',nx0*1.0,ny0*1.0,6,0,sec);
-      v.label(ctx,`рамка: ${p.Nturn} витков`,0,-r-0.2,-30,18,dang);
 
       // синусоида ЭДС в рамке снизу
       const E=this.emfGen(p,a), A=this.emfAmp(p);
-      const gx=-3.6, gy=-2.9, gw=7.2, gh=1.5;
+      const gx=-3.6, gy=-4.1, gw=7.2, gh=1.4;
+      v.text(ctx,'ЭДС за последний оборот',gx,gy+gh*0.5+0.35,ink3,10,'left');
       ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
       ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
       ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
@@ -1307,8 +1305,8 @@ generator:{
         i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy); }
       ctx.stroke();
       ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(gx+gw,gy+gh*0.5*Math.sin(a),v.lw(3.2),0,7); ctx.fill();
-      v.label(ctx,`ЭДС = ${E.toFixed(2)} В   (амплитуда NBSω = ${A.toFixed(2)} В)`,0,gy-gh*0.5,-88,16,meas);
-      v.label(ctx,p.auto?'выключите «авто», чтобы крутить рамку мышью':'рамку можно крутить мышью',0,gy-gh*0.5,-64,32,ink3);
+      v.text(ctx,`ЭДС = ${E.toFixed(2)} В   (амплитуда NBSω = ${A.toFixed(2)} В)`,0,gy-gh*0.5-0.4,meas,11,'center',true);
+      v.text(ctx,p.auto?'выключите «авто», чтобы крутить рамку мышью':'рамку можно крутить мышью',0,gy-gh*0.5-0.8,ink3,10,'center');
       return;
     }
 

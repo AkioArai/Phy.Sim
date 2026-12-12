@@ -342,9 +342,11 @@ polar:{
     ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X0-0.3,0); ctx.lineTo(X1+0.6,0); ctx.stroke(); ctx.globalAlpha=1;
     const xs=c2.map((q,i)=>X0+step_*(i+1));
     xs.forEach((x,i)=>polaroid(x,c2[i].a));
-    // до поляризатора: естественный свет — плоскость скачет
-    const φ0=p.nat?Math.PI*(2*WAVES7.noise(t*2.2,3)-0.5):0;
-    chunk(X0,xs[0],A0_,φ0,acc);
+    /* до поляризатора: естественный свет — смесь всех направлений колебаний.
+       Рисуем его как в учебнике: две взаимно перпендикулярные составляющие
+       равной силы (каждая несёт половину I₀), а не одну скачущую плоскость. */
+    if(p.nat){ chunk(X0,xs[0],A0_/Math.SQRT2,Math.PI/2,ink3); chunk(X0,xs[0],A0_/Math.SQRT2,0,acc); }
+    else chunk(X0,xs[0],A0_,0,acc);
     c2.forEach((q,i)=>chunk(xs[i],i+1<N?xs[i+1]:X1,A0_*Math.sqrt(q.I),q.a*Math.PI/180,acc));
     // экран: яркость = I
     const I=c2[N-1].I, [m0,m1,m2]=[0,1,2].map(i=>parseInt((meas.match(/#?([0-9a-f]{6})/i)||[0,'e0a44a'])[1].substr(2*i,2),16));

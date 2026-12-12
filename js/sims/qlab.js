@@ -225,7 +225,9 @@ const LAB={
         v.text(ctx,numberOnScene(t,2),x-this.px(4),Y,c.ink3,fontPx,'right'); }
     }
     if(G.xl) v.text(ctx,G.xl,x+w,y-this.px(19),c.ink2,9,'right');
-    if(G.yl) v.text(ctx,G.yl,G.x+G.w-this.px(8),G.y+G.h-this.px(G.name_?10:6),c.ink2,9,'right');
+    if(G.yl){ // единица справа в шапке; если не помещается рядом с заголовком — строкой ниже, над осью
+      const wPx=G.w*(typeof ppm==='function'?ppm():40), fits=!G.name_||(String(G.name_).length*5.9+String(G.yl).length*5.6+30<wPx);
+      v.text(ctx,G.yl,G.x+G.w-this.px(8),G.y+G.h-this.px(G.name_?(fits?10:21):6),c.ink2,9,'right'); }
     return M;
   },
   insideOf(M,X,Y){ return X>=M.x-1e-9&&X<=M.x+M.w+1e-9&&Y>=M.y-1e-9&&Y<=M.y+M.h*1.05; },

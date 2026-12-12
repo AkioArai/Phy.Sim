@@ -210,6 +210,8 @@ function fanStep(q,h){                         // q = [θ1, θ2, ω1, ω2]
 function homeFan(cv){
   if(!cv||cv._alive) return; cv._alive=true;
   const ctx=cv.getContext('2d');
+  // подвес справа, если слева на рисунке лежит текст
+  const fanX=()=>W>=640?0.74:0.5;
   let W=0,H=0,pendulums=[],time=0,colors=null,th0_=null,frameCount=0;
   const launch=(θ1,θ2)=>{ time=0;
     pendulums=Array.from({length:FAN.N},(_,i)=>({q:[θ1+i*FAN.scatter,θ2,0,0],traceOf:[]})); };
@@ -225,13 +227,13 @@ function homeFan(cv){
     for(const m of pendulums) for(let k=0;k<n;k++) fanStep(m.q,h);
     time+=dt; };
   // касание: поднять маятники в точку касания и отпустить
-  cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(), x=e.clientX-r.left-W/2, y=e.clientY-r.top-H*0.5;
+  cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(), x=e.clientX-r.left-W*fanX(), y=e.clientY-r.top-H*0.5;
     const θ=Math.atan2(x,y); launch(θ,θ+0.0001); },{passive:true});
   const draw_=()=>{
     if(!colors||th0_!==darkTheme()){ th0_=darkTheme(); colors={bg:color_('--hero-bg',[243,241,234]),aa_:color_('--accent',[35,70,200]),bb_:color_('--danger',[194,59,34]),hOf:color_('--ink',[28,27,24])}; }
     const dpr=cv.width/W; ctx.setTransform(dpr,0,0,dpr,0,0);
     const f=colors.bg; ctx.fillStyle=`rgb(${f[0]},${f[1]},${f[2]})`; ctx.fillRect(0,0,W,H);
-    const ox=W/2, oy=H*0.5, L=Math.min(H*0.235,W*0.2), N=pendulums.length;
+    const ox=W*fanX(), oy=H*0.5, L=Math.min(H*0.235,W*0.2), N=pendulums.length;
     const mixOf=k=>colors.aa_.map((v,i)=>Math.round(v+(colors.bb_[i]-v)*k));
     // насколько веер раскрылся: пока маятники идут вместе, стержни плотные;
     // когда разошлись — стержни бледнеют, и рисунок держат следы концов
@@ -265,9 +267,9 @@ function homeFan(cv){
 }
 
 /* ---------------- главная ----------------
-   Устроена как у лучших учебных приложений: сверху одна крупная карточка
-   «Продолжить» — точное место и прогресс, ниже разделы плитками, внизу
-   задача дня и «Мой путь». Никаких номеров выпуска, подписей к рисункам
+   Сверху шапка во всю ширину: живой веер маятников, поверх слева — куда
+   продолжить и три числа. Ниже курс нумерованным списком разделов: прогресс
+   и тема, с которой откроется раздел. Внизу задача дня и «Мой путь». Никаких номеров выпуска, подписей к рисункам
    и кнопок, которые уже есть в верхней панели (поиск, мастерская). */
 const SECTION_ART={
   mech:'<path d="M5 41h38"/><path d="M8 41C13 15 30 9 38 33" stroke-dasharray="3 4"/><circle cx="38" cy="33" r="4" class="f"/>',
@@ -278,7 +280,7 @@ const SECTION_ART={
   rel:'<path d="M24 5v38M6 24h36"/><path d="M8 8l32 32M40 8L8 40" stroke-dasharray="3 3"/><path d="M14 43c6-8 6-14 10-19s4-11 10-19"/>',
   quantum:'<path d="M4 34h7c2 0 3-7 5-7s3 14 5 14 3-20 4-20 3 20 4 20 3-14 5-14 3 7 5 7h5"/><circle cx="24" cy="11" r="3" class="f"/><path d="M14 11a10 4 0 1 0 20 0a10 4 0 1 0-20 0"/>'
 };
-function sectionArt(id){ const d=SECTION_ART[id]; return d?`<svg class="hm10-art" viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`:''; }
+function sectionArt(id){ const d=SECTION_ART[id]; return d?`<svg class="hm12-art" viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`:''; }
 function drawHome(h){
   const stateOf=(typeof hasPath==='function'&&hasPath())?pathState():null;
   const last_=LS.get('lastTopic',null), tLast=last_&&last_!=='intro'?ALL.find(t=>t.id===last_):null;
@@ -287,66 +289,81 @@ function drawHome(h){
   const mastered=id=>{ const x=status2(id); return !!x&&(x.status==='done'||x.status==='due'); };
   const first=ALL.find(t=>t.id==='mech.1d')||ALL[1];
   const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const cur=tLast||first, currentSection=topicSection(cur), curStatus=status2(cur.id);
-  const pr2=curStatus?Math.round(curStatus.mastery*100):0;
-  const problemCount=(cur.problems||[]).length;
-  const continueIt=`<section class="hm10-go sx" style="${sectionCss(currentSection)}" aria-label="${tLast?'Продолжить':'Начать'}">
-      <div class="hm10-go-txt">
-        <div class="hm10-lbl">${tLast?'Продолжить':'Начать с первой темы'}</div>
-        <h2 class="hm10-go-t">${esc(cur.title)}</h2>
-        <div class="hm10-go-s">${esc(currentSection?currentSection.title:'')}${cur.ch&&cur.kind!=='recap'?` · § ${esc(cur.ch)}`:''}${problemCount?` · ${plural(problemCount,'задача','задачи','задач')}`:''}</div>
-        ${curStatus&&curStatus.status!=='new'?`<div class="hm10-prog"><span class="hm10-bar"><i style="width:${pr2}%"></i></span><span>${pr2} %</span></div>`:''}
-        <div class="hm10-go-btns">
-          <button class="btn primary hm10-open" data-topic="${cur.id}">${tLast?'Продолжить':'Начать'}${ic('<path d="M5 12h14M13 6l6 6-6 6"/>')}</button>
-          ${tLast?'':'<button class="btn hm10-intro" data-topic="intro">Как устроено пособие</button>'}
+  const arrow=ic('<path d="M5 12h14M13 6l6 6-6 6"/>');
+  const cur=tLast||first, curSec=topicSection(cur), curStatus=status2(cur.id);
+  const pct=curStatus?Math.round(curStatus.mastery*100):0;
+  const nProblems=(cur.problems||[]).length;
+  const courseTopics=ALL.filter(t=>t.kind!=='recap'&&t.id!=='intro');
+  const nSims=typeof SIMS==='object'?Object.keys(SIMS).length:0;
+  const nAll=courseTopics.reduce((a,t)=>a+(t.problems||[]).length,0);
+  const log=stateOf?journalOf():null;
+  const solved=log?Object.values(log.problems_).filter(z=>z&&z.isSolved).length:0;
+  const done=stateOf?courseTopics.filter(t=>mastered(t.id)).length:0;
+  const w=(n,a,b2,c)=>plural(n,a,b2,c).replace(/^\S+\s/,'');
+  const stats=solved||done
+    ? [[done,w(done,'тема освоена','темы освоены','тем освоено')],[solved,w(solved,'задача решена','задачи решены','задач решено')],[courseTopics.length-done,'впереди']]
+    : [[courseTopics.length,w(courseTopics.length,'тема','темы','тем')],[nSims,w(nSims,'симуляция','симуляции','симуляций')],[nAll,w(nAll,'задача','задачи','задач')]];
+  const nextIn=sec=>{ const ts=sectionTopics(sec); return (stateOf&&ts.find(x=>!mastered(x.id)))||ts[0]; };
+  const hero=`<section class="hm12-hero sx" style="${sectionCss(curSec)}" aria-label="${tLast?'Продолжить':'Начать'}">
+      <canvas id="hm-cv" aria-hidden="true"></canvas>
+      <div class="hm12-hero-in">
+        <div class="hm12-lbl">${tLast?'Продолжить':'Начните здесь'}</div>
+        <h2 class="hm12-title">${esc(cur.title)}</h2>
+        <div class="hm12-meta">${esc(curSec?curSec.title:'')}${nProblems?` · ${plural(nProblems,'задача','задачи','задач')}`:''}</div>
+        ${curStatus&&curStatus.status!=='new'?`<div class="hm12-prog"><span class="hm12-bar"><i style="width:${pct}%"></i></span><span>${pct} %</span></div>`:''}
+        <div class="hm12-btns">
+          <button class="btn primary hm12-go" data-topic="${cur.id}">${tLast?'Продолжить':'Начать'}${arrow}</button>
+          ${tLast?'':'<button class="btn hm12-ghost" data-topic="intro">Как устроено пособие</button>'}
         </div>
       </div>
-      <div class="hm10-plate"><canvas id="hm-cv" aria-hidden="true"></canvas></div>
+      <dl class="hm12-stats">${stats.map(([n,w])=>`<div><dt>${n}</dt><dd>${w}</dd></div>`).join('')}</dl>
     </section>`;
-  const tiles=SECTIONS.filter(s=>s.id!=='intro').map(sec=>{
-    const topics_=sectionTopics(sec), n=stateOf?topics_.filter(t=>mastered(t.id)).length:0;
-    return `<li><button class="hm10-sec sx" style="${sectionCss(sec)}" data-sec="${sec.id}">
+  let k=0;
+  const rows=SECTIONS.filter(s=>s.id!=='intro').map(sec=>{ k++;
+    const ts=sectionTopics(sec), n=stateOf?ts.filter(t=>mastered(t.id)).length:0, nx=nextIn(sec);
+    const pc=ts.length?Math.round(100*n/ts.length):0;
+    return `<li><button class="hm12-sec sx" style="${sectionCss(sec)}" data-sec="${sec.id}">
+        <span class="hm12-num">${String(k).padStart(2,'0')}</span>
         ${sectionArt(sec.id)}
-        <span class="hm10-sec-t">${esc(sec.title)}</span>
-        <span class="hm10-sec-n">${n?`${n} из ${topics_.length}`:plural(topics_.length,'тема','темы','тем')}</span>
-        ${n?`<span class="hm10-bar"><i style="width:${Math.round(100*n/topics_.length)}%"></i></span>`:''}
+        <span class="hm12-sec-b">
+          <span class="hm12-sec-t">${esc(sec.title)}</span>
+          <span class="hm12-sec-n">${n?`${n} из ${ts.length} · дальше: `:plural(ts.length,'тема','темы','тем')+' · с темы '}«${esc(nx?nx.title:'')}»</span>
+          ${n?`<span class="hm12-bar"><i style="width:${pc}%"></i></span>`:""}
+        </span>
+        <span class="hm12-chev">${ic('<path d="M9 6l6 6-6 6"/>')}</span>
       </button></li>`; }).join('');
   const pod=problemOfDay(stateOf);
-  const problem=pod?`<section class="hm10-card hm10-task">
-      <div class="hm10-lbl">Задача дня</div>
+  const task=pod?`<section class="hm12-card hm12-task">
+      <div class="hm12-lbl">Задача дня · ${esc(pod.t.title)}</div>
       <div class="hm4-stmt">${pod.pr.statement}</div>
-      <div class="hm10-card-f"><span>${esc(pod.t.title)}</span><button class="btn" id="hm-task-go" data-t="${pod.t.id}" data-i="${pod.i}">Решить</button></div>
+      <div class="hm12-card-f"><button class="btn" id="hm-task-go" data-t="${pod.t.id}" data-i="${pod.i}">Решить${arrow}</button></div>
     </section>`:'';
   let path_='';
   if(stateOf){
-    const log=journalOf(), fixes=LEARN.skillsToFix(log), empty=!Object.keys(log.problems_).length&&!log.diagnostic;
-    const total=ALL.filter(t=>t.kind!=='recap'&&t.id!=='intro'&&(t.problems||[]).length).length;
-    const masteredCount=Object.values(stateOf.topics_).filter(x=>x.status==='done'||x.status==='due').length;
+    const fixes=LEARN.skillsToFix(log), empty=!Object.keys(log.problems_).length&&!log.diagnostic;
     path_=empty
-      ? `<section class="hm10-card hm10-path"><div class="hm10-lbl">Мой путь</div>
-          <div class="hm10-big">Диагностика</div><p>12 задач покажут, с какой темы начать.</p>
-          <div class="hm10-card-f"><span>около 20 минут</span><button class="btn" data-path="diag">Пройти</button></div></section>`
-      : `<section class="hm10-card hm10-path"><div class="hm10-lbl">Мой путь</div>
-          <div class="hm10-big">${masteredCount} <small>из ${total} тем освоено</small></div>
-          <p>Повторить: ${stateOf.review.length} · навыков починить: ${fixes.length}</p>
-          <div class="hm10-card-f"><span></span><button class="btn" data-path="today">Открыть</button></div></section>`;
+      ? `<section class="hm12-card hm12-path"><div class="hm12-lbl">Мой путь</div>
+          <div class="hm12-big">Диагностика</div><p>12 задач, около 20 минут. Покажут, с какой темы начать.</p>
+          <div class="hm12-card-f"><button class="btn" data-path="diag">Пройти${arrow}</button></div></section>`
+      : `<section class="hm12-card hm12-path"><div class="hm12-lbl">Мой путь</div>
+          <div class="hm12-big">${stateOf.review.length} <small>${plural(stateOf.review.length,'тема','темы','тем').replace(/^\d+ /,'')} пора повторить</small></div>
+          <p>${fixes.length?`Навыков починить: ${fixes.length}`:'Навыки в порядке'}</p>
+          <div class="hm12-card-f"><button class="btn" data-path="today">Открыть${arrow}</button></div></section>`;
   }
-  h.innerHTML=`<div class="hm hm10">
-    <div class="hm10-page">
+  h.innerHTML=`<div class="hm hm12">
+    <div class="hm12-page">
       <h1 class="sr-only">Phy.Sim — главная</h1>
-      ${continueIt}
-      <section class="hm10-secs" aria-label="Разделы">
-        <div class="hm10-h">Разделы</div>
-        <ol class="hm10-grid">${tiles}</ol>
+      ${hero}
+      <section class="hm12-course" aria-label="Курс">
+        <div class="hm12-h"><span>Курс</span><span class="hm12-h-n">${plural(SECTIONS.length-1,'раздел','раздела','разделов')}</span></div>
+        <ol class="hm12-list">${rows}</ol>
       </section>
-      ${problem||path_?`<div class="hm10-row">${problem}${path_}</div>`:''}
+      ${task||path_?`<div class="hm12-row">${task}${path_}</div>`:''}
     </div>
   </div>`;
   h.querySelectorAll('[data-topic]').forEach(b=>b.onclick=()=>{ openTopic(b.dataset.topic); closeHome(); });
   h.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{
-    const sec=SECTIONS.find(s=>s.id===b.dataset.sec);
-    const topics_=sectionTopics(sec);
-    const t=(stateOf&&topics_.find(x=>stateOf.topics_[x.id]&&stateOf.topics_[x.id].status!=='done'&&stateOf.topics_[x.id].status!=='due'))||topics_[0];
+    const sec=SECTIONS.find(s=>s.id===b.dataset.sec), t=nextIn(sec);
     if(S.open&&!S.open.includes(sec.id)){ S.open.push(sec.id); LS.set('open',S.open); }
     openTopic(t.id); closeHome();
   });

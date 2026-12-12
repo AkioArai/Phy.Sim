@@ -107,7 +107,8 @@ function mark9(){
   const w=sp.getBoundingClientRect().width;
   if(w>0) app.classList.toggle('b9-tight',w<860);
   const t=S.topic, toc=document.getElementById('b9-toc');
-  if(toc&&t){ const sec=typeof topicSection==='function'?topicSection(t):null;
+  if(toc&&typeof homeOpen==='function'&&homeOpen()){ toc.querySelector('.b9-sec').textContent=''; toc.querySelector('.b9-t').textContent='Содержание'; }
+  else if(toc&&t){ const sec=typeof topicSection==='function'?topicSection(t):null;
     toc.querySelector('.b9-sec').textContent=sec?sec.title:(t.section||'');
     toc.querySelector('.b9-t').textContent=(t.ch&&t.kind!=='recap'?t.ch+' · ':'')+t.title; }
   const shown=!document.getElementById('sidebar').classList.contains('hidden');
@@ -170,6 +171,8 @@ function updateLayout(){
 
 /* После выбора темы: содержание закрыть, если оно лежит поверх; подписи
    обновить. Тема без сцены открывается конспектом на всё окно. */
+bus.on('home',()=>mark9());
+bus.on('home-close',()=>mark9());
 bus.on('topic',()=>{
   if(benchLayout()){
     if(overlay9()) toggleSidebar(true);
