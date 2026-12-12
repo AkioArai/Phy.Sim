@@ -958,72 +958,51 @@ periodic:{
     {name:'Калий: снова провал',values:{Z:19}},
     {name:'Хлор: галоген',values:{Z:17}}
   ],
-  fit(p,vp){
-    const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-70)/(13*PX_PER_M),(H-70)/(9*PX_PER_M)),0.002,30);
-    return {x:0,y:0,scale};
-  },
+  textRef:34,
+  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* число электронов по оболочкам (упрощённо, порядок заполнения до Kr) */
+  shells(Z){ const caps=[2,8,8,18], out=[]; let left=Z;
+    if(Z>18){ const k=Math.min(2,Z-18), d=Math.max(0,Z-20), pp=Math.max(0,Z-30); return [2,8,8+Math.min(10,d),k+pp]; }
+    for(const c of caps){ if(left<=0) break; out.push(Math.min(c,left)); left-=c; } return out; },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    /* Раскладка: таблица занимает верх сцены, график — низ, между ними зазор.
-       Раньше они делили одну область и налезали друг на друга. */
-    // график энергии ионизации
-    if(p.graph){
-      const gx=-5.6, gy=-3.0, gw=11.2, gh=2.9, Emax=26;
-      ctx.strokeStyle=ink3; ctx.globalAlpha=.6; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx,gy+gh); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke();
-      ctx.globalAlpha=1;
-      v.label(ctx,'энергия ионизации, эВ',gx+gw,gy+gh,-150,-4,ink3);
-      v.label(ctx,'Z',gx+gw,gy,8,4,ink3);
-      const X=Z=>gx+gw*(Z/36), Y=E=>gy+gh*(E/Emax);
-      // кривая
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let Z=1;Z<=36;Z++){ const x=X(Z), y=Y(this.ion[Z]); Z===1?ctx.moveTo(x,y):ctx.lineTo(x,y); }
-      ctx.stroke();
-      // точки: благородные газы и щелочные металлы
-      for(let Z=1;Z<=36;Z++){
-        const noble=this.nobles.includes(Z), alk=this.alkali.includes(Z);
-        if(!noble&&!alk) continue;
-        ctx.fillStyle=noble?dang:sec;
-        ctx.beginPath(); ctx.arc(X(Z),Y(this.ion[Z]),v.lw(3),0,7); ctx.fill();
-        v.label(ctx,this.names[Z],X(Z),Y(this.ion[Z]),-5,noble?-13:19,noble?dang:sec);
-      }
-      // текущий элемент
-      ctx.strokeStyle=meas; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.lineWidth=v.lw(1.4);
-      ctx.beginPath(); ctx.moveTo(X(p.Z),gy); ctx.lineTo(X(p.Z),Y(this.E(p))); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(X(p.Z),Y(this.E(p)),v.lw(4),0,7); ctx.fill();
-      // подпись текущего элемента уводим в сторону, чтобы не легла на кривую
-      v.label(ctx,`${this.names[p.Z]}: ${this.E(p).toFixed(2)} эВ`,
-        X(p.Z), Y(this.E(p)), X(p.Z)>gx+gw*0.72? -96 : 10, -18, meas);
-      v.label(ctx,'пики — благородные газы, провалы — щелочные металлы',gx,gy,2,22,ink3);
-    }
-    /* Таблица — в настоящей раскладке: 18 столбцов, s-элементы слева,
-       p-элементы справа, d-элементы с 4-го периода. Символы рисуются без
-       раскладки подписей (v.text): до 3.1.0 раскладчик разводил их, и символы
-       съезжали в соседние клетки, а «период N» — к чужим строкам. */
+    const d2=x=>x.toFixed(2).replace('.',',');
+    // ---- слева сверху: таблица в настоящей раскладке (18 столбцов)
     if(p.table){
-      const c=0.62, x0=-5.58, y0=3.45;
+      const c=0.5, x0=-9.0, y0=3.7;
       const place=Z=>{ if(Z===1) return [0,0]; if(Z===2) return [17,0];
         if(Z<=10) return [Z<=4?Z-3:Z-10+17,1]; if(Z<=18) return [Z<=12?Z-11:Z-18+17,2]; return [Z-19,3]; };
-      // кегль символа — по размеру клетки: в узком кадре буквы иначе слипаются
-      const fsz=Math.max(6,Math.min(10,c*(typeof ppm==='function'?ppm():40)*0.48/(v.textK||1)));
+      const fsz=Math.max(6,Math.min(10,c*(typeof ppm==='function'?ppm():40)*0.5/(v.textK||1)));
       for(let Z=1;Z<=36;Z++){
-        const [col,row]=place(Z), x=x0+col*c, y=y0-row*c;
-        const on=(Z===p.Z), noble=this.nobles.includes(Z), alk=this.alkali.includes(Z), d=Z>=21&&Z<=30;
-        ctx.fillStyle= on? acc : (noble? dang : (alk? sec : ink3));
-        ctx.globalAlpha= on?1:(noble||alk?.35:(d?.12:.2));
-        ctx.fillRect(x+0.03,y-c/2+0.03,c-0.06,c-0.06);
-        ctx.globalAlpha=1;
+        const [col,row]=place(Z), x=x0+col*c, y=y0-row*c, on=Z===p.Z, noble=this.nobles.includes(Z), alk=this.alkali.includes(Z), d=Z>=21&&Z<=30;
+        ctx.fillStyle=on?acc:(noble?dang:(alk?sec:ink3)); ctx.globalAlpha=on?1:(noble||alk?.35:(d?.12:.2));
+        ctx.fillRect(x+0.03,y-c/2+0.03,c-0.06,c-0.06); ctx.globalAlpha=1;
         v.text(ctx,this.names[Z],x+c/2,y,on?'#fff':ink,fsz,'center',on);
       }
-      for(let r=0;r<4;r++) v.text(ctx,`${r+1}`,x0-0.12,y0-r*c,ink3,10,'right');
-      v.text(ctx,'период',x0-0.12,y0+c*0.85,ink3,9,'right');
-      v.text(ctx,'s',x0+c,y0+c*0.8,ink3,9); v.text(ctx,'d (с 4-го периода)',x0+c*6.5,y0-c*2,ink3,9); v.text(ctx,'p',x0+c*15,y0+c*0.8,ink3,9);
-      v.text(ctx,'каждый период кончается благородным газом — замкнутой оболочкой',x0+9*c,y0-3.45*c,ink3,Math.min(9,fsz),'center');
+      for(let r=0;r<4;r++) v.text(ctx,`${r+1}`,x0-0.12,y0-r*c,ink3,9,'right');
+      v.text(ctx,'s',x0+c,y0+c*0.8,ink3,9); v.text(ctx,'d',x0+c*7,y0-c*2,ink3,9); v.text(ctx,'p',x0+c*15,y0+c*0.8,ink3,9);
     }
-    // итоговая подпись — под графиком, в свободной полосе
-    v.label(ctx,`${this.names[p.Z]} — ${this.kind(p)}`,0,-3.5,
-      -Math.round((this.names[p.Z].length+this.kind(p).length+3)*3),0,acc);
+    // ---- слева снизу: атом выбранного элемента — оболочки и электроны
+    const ax=-6.3, ay=-1.85, sh=this.shells(p.Z), R0=0.55, dR=0.55;
+    ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(ax,ay,0.24,0,7); ctx.fill();
+    v.text(ctx,`+${p.Z}`,ax,ay,'#fff',8.5,'center',true);
+    sh.forEach((n,k)=>{ const r=R0+k*dR, outer=k===sh.length-1;
+      ctx.strokeStyle=ink3; ctx.globalAlpha=.45; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.arc(ax,ay,r,0,7); ctx.stroke(); ctx.globalAlpha=1;
+      for(let i=0;i<n;i++){ const q=i/n*2*Math.PI+(s.t||0)*0.3/(k+1); ART.point(ctx,v,ax+r*Math.cos(q),ay+r*Math.sin(q),outer?3.4:2.6,outer?meas:acc); } });
+    v.text(ctx,`${this.names[p.Z]}, Z = ${p.Z}`,-3.4,-0.6,ink,12,'left',true);
+    v.text(ctx,`оболочки: ${sh.join(' · ')}`,-3.4,-1.15,ink3,10,'left');
+    v.text(ctx,this.kind(p),-3.4,-1.7,acc,10,'left',true);
+    v.text(ctx,`ионизация: ${d2(this.E(p))} эВ`,-3.4,-2.25,meas,10,'left');
+    // ---- справа: первая энергия ионизации от Z
+    if(p.graph){
+      const pts=[]; for(let Z=1;Z<=36;Z++) pts.push([Z,this.ion[Z]]);
+      const M=ART.plot(ctx,v,{x:1.6,y:-3.55,w:7.6,h:7.0,x0:0,x1:36,y0:0,y1:26,nx:4,ny:3,title:'первая энергия ионизации',yl:'E, эВ',xl:'Z',
+        series:[{pts,color:acc,width:1.8}],dots:[{x:p.Z,y:this.E(p),color:meas}]});
+      for(let Z=1;Z<=36;Z++){ const noble=this.nobles.includes(Z), alk=this.alkali.includes(Z); if(!noble&&!alk) continue;
+        ART.point(ctx,v,M.X(Z),M.Y(this.ion[Z]),3,noble?dang:sec);
+        v.text(ctx,this.names[Z],M.X(Z),M.Y(this.ion[Z])+(noble?0.35:-0.38),noble?dang:sec,9.5,'center',true); }
+      v.text(ctx,'пики — благородные газы, провалы — щелочные металлы',M.X(36),M.Y(1.6),ink3,9,'right');
+    }
   }
 },
 

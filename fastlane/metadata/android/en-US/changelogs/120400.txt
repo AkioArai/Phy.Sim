@@ -1,0 +1,4 @@
+12.4.0 — atoms, matter, nuclei and particles rebuilt.
+• 13 scenes: Franck–Hertz, hydrogen spectrum, Rutherford, periodic table, X-rays, bands, crystals, Fermi level, nucleus, binding energy, decay, annihilation, quarks.
+• Scenes use the full width: drawing on the left, plot on the right.
+• See electrons in the tube, transitions between levels, decaying nuclei, atomic shells.
