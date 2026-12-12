@@ -118,12 +118,15 @@ const LAB={
   },
   /* табло: тёмное окно с крупными цифрами и подписью над ним */
   displayOf(ctx,v,x,y,w,h,text_,opts){
+    /* табло — окно в цвет фона сцены с тонкой рамкой; цифры цветом акцента, единица слева мелко.
+       Раньше окно заливалось цветом чернил: на тёмной теме выходил белый прямоугольник. */
     const c=this.colOf(v); opts=opts||{};
-    this.rectOf(ctx,x,y,w,h,this.px(3));
-    ctx.fillStyle=c.ink; ctx.fill();
-    const fontPx=opts.fontPx||Math.max(10,Math.min(22,h*ppm()*0.55));
-    v.text(ctx,text_,x+w-this.px(8),y+h/2,opts.color_||c.canvas,fontPx,'right',true);
-    if(opts.unitOf_) v.text(ctx,opts.unitOf_,x+this.px(7),y+h/2,c.canvas,Math.max(8,fontPx*0.55),'left');
+    this.rectOf(ctx,x,y,w,h,this.px(4));
+    ctx.fillStyle=c.canvas; ctx.fill();
+    ctx.strokeStyle=c.line; ctx.lineWidth=v.lw(1.2); ctx.stroke();
+    const fontPx=opts.fontPx||Math.max(10,Math.min(20,h*ppm()*0.5));
+    v.text(ctx,text_,x+w-this.px(9),y+h/2,opts.color_||c.acc,fontPx,'right',true);
+    if(opts.unitOf_) v.text(ctx,opts.unitOf_,x+this.px(8),y+h/2,c.ink3,Math.max(8,Math.min(10,fontPx*0.6)),'left');
     if(opts.name_) v.text(ctx,opts.name_,x,y+h+this.px(8),c.ink3,opts.nameFontSize||9,'left');
   },
   /* кнопка на приборе. Прямоугольник запоминается в экранных пикселях —
@@ -169,12 +172,16 @@ const LAB={
   },
   /* источник: корпус с выходным окном справа (повёрнутый на угол ang) */
   sourceOf(ctx,v,x,y,w,h,name_,ang){
+    /* корпус источника: тёмный блок с рёбрами охлаждения и светлым выходным окном справа */
     const c=this.colOf(v);
     ctx.save(); ctx.translate(x,y); if(ang) ctx.rotate(ang);
-    this.rectOf(ctx,-w,-h/2,w,h,this.px(3)); ctx.fillStyle=c.ink2; ctx.fill();
-    ctx.fillStyle=c.canvas; ctx.fillRect(-this.px(4),-h*0.18,this.px(4),h*0.36);
+    this.rectOf(ctx,-w,-h/2,w,h,this.px(4)); ctx.fillStyle=c.panel2; ctx.fill(); ctx.strokeStyle=c.ink3; ctx.lineWidth=v.lw(1.3); ctx.stroke();
+    ctx.strokeStyle=c.line; ctx.lineWidth=v.lw(1);
+    for(let i=1;i<4;i++){ const xx=-w+i*w*0.18; ctx.beginPath(); ctx.moveTo(xx,-h*0.32); ctx.lineTo(xx,h*0.32); ctx.stroke(); }
+    ctx.fillStyle=c.ink3; ctx.fillRect(-this.px(3),-h*0.22,this.px(6),h*0.44);
+    ctx.fillStyle=c.meas; ctx.fillRect(this.px(1),-h*0.14,this.px(3),h*0.28);
     ctx.restore();
-    if(name_) v.text(ctx,name_,x-w/2,y-h/2-this.px(10),c.ink3,9.5,'center');
+    if(name_) v.text(ctx,name_,x-w/2,y-h/2-this.px(11),c.ink3,9.5,'center');
   },
   /* детектор: корпус с окном, повёрнут окном к углу ang; вкл — подсвечен */
   detector(ctx,v,x,y,ang,opts){

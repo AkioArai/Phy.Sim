@@ -557,39 +557,41 @@ blackbody:{
     {name:'Вдвое горячее — в 16 раз ярче',values:{T:6000,eps:1,cmp:true,T2:3000}},
     {name:'Ультрафиолетовая катастрофа',values:{T:5800,eps:1,cmp:false,rj:true}}
   ],
-  fit(p,vp){ const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320; return {x:0.4,y:0,scale:clamp(Math.min((W-30)/(14*PX_PER_M),(H-30)/(7.4*PX_PER_M)),1e-3,30)}; },
+  textRef:34,
+  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger');
-    // тело и его фотоны
-    const bx=-4.6, by=0, c2=this.color_(p.T), bright=clamp(Math.log10(this.M(p)/1e3+1)/4.6,0.07,1);
+    const acc=v.c('--accent'), ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger'), line=v.c('--line');
+    const sci=x=>numberOnScene(x,3);
+    // слева: само тело — цвет, каким его видит глаз, и главные числа
+    const bx=-7.0, by=1.6, c2=this.color_(p.T), bright=clamp(Math.log10(this.M(p)/1e3+1)/4.6,0.07,1);
     const cT=`rgb(${Math.round(c2[0]*bright)},${Math.round(c2[1]*bright)},${Math.round(c2[2]*bright)})`;
-    for(const f of s.phot||[]){ const x=bx+f.x, y=by+f.y, a=Math.max(0,1-f.ascending/1.6);
-      if(f.λ>=380&&f.λ<=780){ ctx.fillStyle=WAVES7.waveColor(f.λ); ctx.globalAlpha=a; ctx.beginPath(); ctx.arc(x,y,v.lw(2),0,7); ctx.fill(); ctx.globalAlpha=1; }
-      else { ctx.fillStyle=ink3; ctx.globalAlpha=a*0.35; ctx.beginPath(); ctx.arc(x,y,v.lw(1.4),0,7); ctx.fill(); ctx.globalAlpha=1; } }
-    ctx.fillStyle=cT; ctx.beginPath(); ctx.arc(bx,by,1,0,7); ctx.fill();
-    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.stroke();
-    v.text(ctx,`${p.T} К`,bx,by-2.75,ink2,11,'center');
-    // спектр: видимая часть закрашена своими цветами
-    const gx=-1.4, gy=-2.5, gw=7.6, gh=5;
-    const Tmin=Math.min(p.T,p.cmp?p.T2:p.T), lMax=clamp(this.λmax(Tmin)*4,1200,40000);
-    const Y=Math.max(this.Mλ(p.T,this.λmax(p.T)),p.cmp?this.Mλ(p.T2,this.λmax(p.T2)):0)*p.eps*1.1;
-    const curveOf=(T,l)=>gy+gh*Math.min(1.05,p.eps*this.Mλ(T,l)/Y);
-    ctx.fillStyle=ink3; ctx.globalAlpha=.16; ctx.beginPath(); ctx.moveTo(gx,gy);
-    for(let i=1;i<=400;i++){ const l=lMax*i/400; ctx.lineTo(gx+gw*l/lMax,curveOf(p.T,l)); } ctx.lineTo(gx+gw,gy); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-    for(let l=380;l<780&&l<lMax;l+=4){ ctx.fillStyle=WAVES7.waveColor(l+2); ctx.globalAlpha=.9; const x=gx+gw*l/lMax; ctx.fillRect(x,gy,gw*4/lMax+0.004,curveOf(p.T,l+2)-gy); }
+    // излучаемые фотоны: видимые — своим цветом, инфракрасные и ультрафиолетовые — бледными точками
+    for(const q of s.phot||[]){ const r=1.7*Math.hypot(q.x,q.y)/1.05, k=1-q.ascending/1.6; if(r>3.0) continue;
+      const x=bx+q.ux*r, y=by+q.uy*r, vis=q.λ>=380&&q.λ<=780;
+      ctx.fillStyle=vis?WAVES7.waveColor(q.λ):ink3; ctx.globalAlpha=Math.max(0,k)*(vis?0.9:0.35); ctx.beginPath(); ctx.arc(x,y,v.lw(vis?2.2:1.5),0,7); ctx.fill(); }
     ctx.globalAlpha=1;
-    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke();
-    if(p.cmp){ ctx.strokeStyle=ink2; ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.lineWidth=v.lw(1.4); ctx.beginPath();
-      for(let i=1;i<=400;i++){ const l=lMax*i/400; i>1?ctx.lineTo(gx+gw*l/lMax,curveOf(p.T2,l)):ctx.moveTo(gx+gw*l/lMax,curveOf(p.T2,l)); } ctx.stroke(); ctx.setLineDash([]);
-      v.text(ctx,`${p.T2} К`,gx+gw*Math.min(0.92,this.λmax(p.T2)/lMax),curveOf(p.T2,this.λmax(p.T2))+0.3,ink2,10,'center'); }
-    ctx.strokeStyle=acc; ctx.lineWidth=v.lw(2.2); ctx.beginPath();
-    for(let i=1;i<=400;i++){ const l=lMax*i/400; i>1?ctx.lineTo(gx+gw*l/lMax,curveOf(p.T,l)):ctx.moveTo(gx+gw*l/lMax,curveOf(p.T,l)); } ctx.stroke();
-    if(p.rj){ ctx.setLineDash([v.lw(5),v.lw(4)]); ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.6); ctx.beginPath(); let startOf=false;
-      for(let i=1;i<=400;i++){ const l=lMax*i/400, m=p.eps*this.Rj(p.T,l)/Y; if(m>1.05) continue; const x=gx+gw*l/lMax, y=gy+gh*m; startOf?ctx.lineTo(x,y):ctx.moveTo(x,y); startOf=true; }
-      ctx.stroke(); ctx.setLineDash([]); v.text(ctx,'классика: уходит в бесконечность',gx+gw*0.35,gy+gh*1.02,dang,10,'left'); }
-    const xm=gx+gw*this.λmax(p.T)/lMax;
-    if(xm<gx+gw){ v.text(ctx,`λ_max = ${numberOnScene(this.λmax(p.T),3)} нм`,xm,curveOf(p.T,this.λmax(p.T))+0.32,meas,10.5,'center'); }
-    v.text(ctx,`λ → ${numberOnScene(lMax,3)} нм`,gx+gw,gy-0.32,ink3,9.5,'right');
+    ctx.fillStyle=cT; ctx.beginPath(); ctx.arc(bx,by,1.7,0,7); ctx.fill(); ctx.strokeStyle=line; ctx.lineWidth=v.lw(1.2); ctx.stroke();
+    v.text(ctx,`T = ${p.T} К`,bx,by-2.35,ink,13,'center',true);
+    const rows=[[`λ_max = b/T = ${sci(this.λmax(p.T))} нм`,meas],[`M = εσT⁴ = ${sci(this.M(p))} Вт/м²`,ink2],
+      [`видимого света ${Math.round(100*this.visiblePart(p.T))} %`,ink2]];
+    if(p.cmp) rows.push([`M₁/M₂ = (T₁/T₂)⁴ = ${sci(Math.pow(p.T/p.T2,4))}`,ink2]);
+    rows.forEach(([t,col],i)=>v.text(ctx,t,-9.3,-1.55-0.58*i,col,10.5,'left',i===0));
+    // справа: спектр Планка в настоящих единицах
+    const Tmin=Math.min(p.T,p.cmp?p.T2:p.T), lMax=clamp(this.λmax(Tmin)*4,1200,40000);
+    const f=(T,l)=>p.eps*this.Mλ(T,l)*1e-9;                       // Вт/(м²·нм)
+    const ymax=Math.max(f(p.T,this.λmax(p.T)),p.cmp?f(p.T2,this.λmax(p.T2)):0)*1.12;
+    const G={x:-2.3,y:-3.55,w:11.3,h:7.0,x0:0,x1:lMax,y0:0,y1:ymax,nx:5,ny:3,title:'спектр излучения (закон Планка)',yl:'M_λ, Вт/(м²·нм)',xl:'λ, нм'};
+    const M=ART.plot(ctx,v,Object.assign({},G,{series:[]}));
+    // видимая часть — своими цветами под кривой
+    for(let l=380;l<780&&l<lMax;l+=4){ ctx.fillStyle=WAVES7.waveColor(l+2); ctx.globalAlpha=.85; const x=M.X(l); ctx.fillRect(x,G.y,M.X(l+4)-x+0.003,Math.min(G.h,M.Y(f(p.T,l+2))-G.y)); }
+    ctx.globalAlpha=1;
+    const series=[{f:l=>f(p.T,l),color:acc,width:2.4}];
+    if(p.cmp) series.push({f:l=>f(p.T2,l),color:ink2,dash:true,width:1.6});
+    if(p.rj) series.push({f:l=>{ const m=p.eps*this.Rj(p.T,l)*1e-9; return m<=ymax?m:NaN; },color:dang,dash:true,width:1.6});
+    ART.plot(ctx,v,Object.assign({},G,{series,title:'',yl:'',xl:'',marks:this.λmax(p.T)<lMax?[{x:this.λmax(p.T),color:meas,label:'λ_max'}]:[]}));
+    if(p.cmp){ const lm=this.λmax(p.T2); if(lm<lMax) v.text(ctx,`${p.T2} К`,M.X(lm),M.Y(f(p.T2,lm))+0.3,ink2,10,'center',true); }
+    if(p.rj) v.text(ctx,'Рэлей — Джинс (классика): уходит в бесконечность',M.X(lMax*0.3),G.y+G.h*0.72,dang,10,'left',true);
+    v.text(ctx,'видимый свет',M.X(580),G.y-0.75,ink3,9,'center');
   }
 },
 

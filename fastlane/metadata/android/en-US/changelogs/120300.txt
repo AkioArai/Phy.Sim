@@ -1,0 +1,4 @@
+12.3.0 — the quantum lab rebuilt.
+• Photoelectric effect, Compton, electron diffraction, double slit, uncertainty, particle in a box, tunnelling, blackbody: larger, orderly setups.
+• Instrument displays are dark, no more white boxes.
+• Levels and |ψ|² inside the well, ψ decaying in the barrier, Planck spectrum in real units.
