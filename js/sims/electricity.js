@@ -669,8 +669,9 @@ capacitor:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-80)/(10*PX_PER_M),(H-80)/(9*PX_PER_M)),0.002,30);
-    return {x:0,y:0,scale};
+    // рисунок занимает около 6 × 4,8 условных единиц — по нему и вписываем, а не по пустому полю
+    const scale=clamp(Math.min((W-60)/(6.4*PX_PER_M),(H-60)/(5*PX_PER_M)),0.002,30);
+    return {x:0.8,y:-0.25,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink3=v.c('--ink-3');

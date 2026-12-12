@@ -136,7 +136,13 @@ const LAB={
     this.rectOf(ctx,x,y,w,h,this.px(4));
     ctx.fillStyle=fresh?c.acc:(opts.on?c.acc:c.canvas); ctx.fill();
     ctx.strokeStyle=c.acc; ctx.lineWidth=v.lw(1.4); ctx.stroke();
-    v.text(ctx,text_,x+w/2,y+h/2,(fresh||opts.on)?(v.c('--on-accent')||'#fff'):c.acc,opts.fontPx||10,'center',true);
+    // подпись ужимается под ширину кнопки, а не вылезает на соседнюю
+    const wPx=w*(typeof ppm==='function'?ppm():40)-10, k=v.textK||1;
+    let fs=opts.fontPx||10, label_=String(text_);
+    const need=f=>label_.length*f*k*0.62;
+    while(fs>7&&need(fs)>wPx) fs-=0.5;
+    while(label_.length>3&&need(fs)>wPx) label_=label_.slice(0,-2)+'…';
+    v.text(ctx,label_,x+w/2,y+h/2,(fresh||opts.on)?(v.c('--on-accent')||'#fff'):c.acc,fs,'center',true);
     if(typeof toScreen==='function'){
       const [x0,y0]=toScreen(x,y+h), [x1,y1]=toScreen(x+w,y);
       this._buttons.push({x0:Math.min(x0,x1)-4,x1:Math.max(x0,x1)+4,y0:Math.min(y0,y1)-4,y1:Math.max(y0,y1)+4,text_: text_,actionOf});
@@ -212,7 +218,9 @@ const LAB={
     ctx.strokeStyle=c.line; ctx.lineWidth=v.lw(1);
     ctx.beginPath(); ctx.moveTo(x,y+h); ctx.lineTo(x,y); ctx.lineTo(x+w,y); ctx.stroke();
     const fontPx=8.5;
-    for(const t of this.ticks(G.x0,G.x1,G.nx||5)){ const X=M.X(t); if(X<x-1e-9||X>x+w+1e-9) continue;
+    // деления прореживаем по месту в пикселях: подписи не должны слипаться
+    const ppm_=typeof ppm==='function'?ppm():40, thin=(arr,room)=>{ while(arr.length>Math.max(2,room)) arr=arr.filter((_,i)=>i%2===0); return arr; };
+    for(const t of thin(this.ticks(G.x0,G.x1,G.nx||5),w*ppm_/34)){ const X=M.X(t); if(X<x-1e-9||X>x+w+1e-9) continue;
       ctx.beginPath(); ctx.moveTo(X,y); ctx.lineTo(X,y+this.px(4)); ctx.stroke();
       v.text(ctx,numberOnScene(t,2),X,y-this.px(9),c.ink3,fontPx,'center'); }
     if(G.logY){
@@ -220,7 +228,7 @@ const LAB={
         ctx.beginPath(); ctx.moveTo(x,Y); ctx.lineTo(x+this.px(4),Y); ctx.stroke();
         v.text(ctx,(e>=-2&&e<=3)?String(+Math.pow(10,e).toFixed(Math.max(0,-e))):'10'+String(e).replace('-','⁻').replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]),x-this.px(4),Y,c.ink3,fontPx,'right'); }
     } else {
-      for(const t of this.ticks(G.y0,G.y1,G.ny||4)){ const Y=M.Y(t); if(Y<y-1e-9||Y>y+h+1e-9) continue;
+      for(const t of thin(this.ticks(G.y0,G.y1,G.ny||4),h*ppm_/15)){ const Y=M.Y(t); if(Y<y-1e-9||Y>y+h+1e-9) continue;
         ctx.beginPath(); ctx.moveTo(x,Y); ctx.lineTo(x+this.px(4),Y); ctx.stroke();
         v.text(ctx,numberOnScene(t,2),x-this.px(4),Y,c.ink3,fontPx,'right'); }
     }

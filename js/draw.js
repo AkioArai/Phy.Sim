@@ -203,7 +203,10 @@ globalThis.ART={
     ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
     ctx.fillStyle=v.c('--panel')||'#fff'; ctx.globalAlpha=.55; ctx.fill(); ctx.globalAlpha=1;
     ctx.strokeStyle=v.c('--line')||'#ccc'; ctx.lineWidth=v.lw(1); ctx.stroke();
-    if(title) v.text(ctx,title,x+0.18,y+h-0.28,v.c('--ink-3'),11,'left',true);
+    if(title){ // заголовок ужимается по ширине панели
+      const wPx=w*(typeof ppm==='function'?ppm():40)-16, k=v.textK||1; let fs=11;
+      while(fs>7&&String(title).length*fs*k*0.62>wPx) fs-=0.5;
+      v.text(ctx,title,x+0.18,y+h-0.28,v.c('--ink-3'),fs,'left',true); }
   },
   dashed(ctx,v,x0,y0,x1,y1,color,alpha){
     ctx.save(); ctx.strokeStyle=color; ctx.globalAlpha=alpha==null?.45:alpha; ctx.lineWidth=v.lw(1.1);

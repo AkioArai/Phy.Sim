@@ -149,7 +149,7 @@ bands:{
       ART.point(ctx,v,gx+gw2*idx/100, gy+gh*0.9*(vals[idx]/mx),3.6,meas);
       let y=ART.paragraph(ctx,v,metal?'У металла проводимость ПАДАЕТ с нагревом: электроны рассеиваются на колебаниях решётки.'
         :'У полупроводника проводимость РАСТЁТ с нагревом: тепло забрасывает электроны через щель.',px+0.3,py+2.35,pw-0.6,metal?dang:acc,9.5);
-      ART.paragraph(ctx,v,this.kind(p),px+0.3,y-0.1,pw-0.6,ink3,9.5);
+      // тип вещества и так в показаниях («тип») — здесь не повторяем: в узкой панели текст вылезал за рамку
     }
   }
 }
@@ -237,7 +237,7 @@ nucleus:{
       v.text(ctx,`● протонов Z = ${Z}`,bx+0.3,by+2.05,dang,10,'left',true);
       v.text(ctx,`● нейтронов N = ${N}`,bx+0.3,by+1.7,meas,10,'left',true);
       v.text(ctx,`R = R₀·∛A = ${this.R(p).toFixed(2)} фм`,bx+0.3,by+1.3,ink,10,'left');
-      ART.paragraph(ctx,v,`плотность ${numberOnScene(this.density(p),3)} кг/м³ — одна у всех ядер: нуклоны уложены плотно, как в капле`,bx+0.3,by+0.85,bw-0.6,ink3,9.5);
+      ART.paragraph(ctx,v,`плотность ${numberOnScene(this.density(p),3)} кг/м³ — одна у всех ядер`,bx+0.3,by+0.85,bw-0.6,ink3,9);
     }
     // ---- 2. карта стабильности N–Z
     if(p.map){
@@ -266,7 +266,7 @@ nucleus:{
         ART.point(ctx,v,X(A-z),Y(z),2.4,ink3); v.text(ctx,nm,X(A-z)+0.1,Y(z)-0.2,ink3,9,'left'); }
       // текущее ядро
       ART.point(ctx,v,X(N),Y(Z),5,steady?meas:dang);
-      v.text(ctx,steady?'устойчиво':'распадётся',X(N)-0.15,Y(Z)+0.25,steady?meas:dang,10,'right',true);
+      v.text(ctx,steady?'устойчиво':'распадётся',X(N)+0.2,Y(Z)-0.25,steady?meas:dang,10,'left',true);
       ART.paragraph(ctx,v,'полоса вдоль кривой — устойчивые ядра; у тяжёлых нейтронов больше, чем протонов',bx+0.3,by+1.05,bw-0.6,ink3,9.5);
     }
   }

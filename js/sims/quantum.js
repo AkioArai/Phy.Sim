@@ -994,7 +994,7 @@ periodic:{
       ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(X(p.Z),Y(this.E(p)),v.lw(4),0,7); ctx.fill();
       // подпись текущего элемента уводим в сторону, чтобы не легла на кривую
       v.label(ctx,`${this.names[p.Z]}: ${this.E(p).toFixed(2)} эВ`,
-        X(p.Z), Y(this.E(p)), X(p.Z)>gx+gw*0.72? -96 : 10, -8, meas);
+        X(p.Z), Y(this.E(p)), X(p.Z)>gx+gw*0.72? -96 : 10, -18, meas);
       v.label(ctx,'пики — благородные газы, провалы — щелочные металлы',gx,gy,2,22,ink3);
     }
     /* Таблица — в настоящей раскладке: 18 столбцов, s-элементы слева,
@@ -1005,6 +1005,8 @@ periodic:{
       const c=0.62, x0=-5.58, y0=3.45;
       const place=Z=>{ if(Z===1) return [0,0]; if(Z===2) return [17,0];
         if(Z<=10) return [Z<=4?Z-3:Z-10+17,1]; if(Z<=18) return [Z<=12?Z-11:Z-18+17,2]; return [Z-19,3]; };
+      // кегль символа — по размеру клетки: в узком кадре буквы иначе слипаются
+      const fsz=Math.max(6,Math.min(10,c*(typeof ppm==='function'?ppm():40)*0.48/(v.textK||1)));
       for(let Z=1;Z<=36;Z++){
         const [col,row]=place(Z), x=x0+col*c, y=y0-row*c;
         const on=(Z===p.Z), noble=this.nobles.includes(Z), alk=this.alkali.includes(Z), d=Z>=21&&Z<=30;
@@ -1012,12 +1014,12 @@ periodic:{
         ctx.globalAlpha= on?1:(noble||alk?.35:(d?.12:.2));
         ctx.fillRect(x+0.03,y-c/2+0.03,c-0.06,c-0.06);
         ctx.globalAlpha=1;
-        v.text(ctx,this.names[Z],x+c/2,y,on?'#fff':ink,10,'center',on);
+        v.text(ctx,this.names[Z],x+c/2,y,on?'#fff':ink,fsz,'center',on);
       }
       for(let r=0;r<4;r++) v.text(ctx,`${r+1}`,x0-0.12,y0-r*c,ink3,10,'right');
       v.text(ctx,'период',x0-0.12,y0+c*0.85,ink3,9,'right');
       v.text(ctx,'s',x0+c,y0+c*0.8,ink3,9); v.text(ctx,'d (с 4-го периода)',x0+c*6.5,y0-c*2,ink3,9); v.text(ctx,'p',x0+c*15,y0+c*0.8,ink3,9);
-      v.label(ctx,'каждый период кончается благородным газом — замкнутой оболочкой',x0,y0-3.5*c,0,4,ink3);
+      v.text(ctx,'каждый период кончается благородным газом — замкнутой оболочкой',x0+9*c,y0-3.45*c,ink3,Math.min(9,fsz),'center');
     }
     // итоговая подпись — под графиком, в свободной полосе
     v.label(ctx,`${this.names[p.Z]} — ${this.kind(p)}`,0,-3.5,
