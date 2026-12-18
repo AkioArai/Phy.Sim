@@ -1315,13 +1315,14 @@ async function watchdog(b) {
       const hErrs = []; hp.on('pageerror', e => hErrs.push(e.message));
       await hp.route('**cdnjs.cloudflare.com**', r => r.abort());
       await hp.goto(url); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
-      const home = await hp.evaluate(() => ({ isVisible: homeOpen(), sectionCount: document.querySelectorAll('#home .hm12-sec').length,
-        colors: [...document.querySelectorAll('#home .hm12-sec')].map(x => getComputedStyle(x).getPropertyValue('--sec').trim()),
-        searchOf: !document.querySelector('#hm-search'), thumbs: document.querySelectorAll('#home .hm12-art').length }));
-      await hp.click('#home .hm12-sec[data-sec="optics"]'); await hp.waitForTimeout(250);
+      // 12.5: главная — карта курса: раздел — линия своего цвета, тема — станция
+      const home = await hp.evaluate(() => ({ isVisible: homeOpen(), sectionCount: document.querySelectorAll('#home .h13-sname').length,
+        colors: [...document.querySelectorAll('#home .h13-line')].map(x => getComputedStyle(x).getPropertyValue('--sec').trim()),
+        searchOf: !document.querySelector('#hm-search'), thumbs: document.querySelectorAll('#home .h13-art').length }));
+      await hp.click('#home .h13-sname[data-sec="optics"]'); await hp.waitForTimeout(250);
       const topic_ = await hp.evaluate(() => ({ topic_: S.topic.id, isHiddenNow: !homeOpen() }));
       await hp.click('#tbrand'); await hp.waitForTimeout(200);
-      const again_ = await hp.evaluate(() => ({ isVisible: homeOpen(), continueIt: (document.querySelector('#home .hm12-hero') || {}).textContent || '' }));
+      const again_ = await hp.evaluate(() => ({ isVisible: homeOpen(), continueIt: (document.querySelector('#home .h13-cont') || {}).textContent || '' }));
       await hp.evaluate(() => { S.settings.startScreen = 'last'; applySettings(); });
       await hp.reload(); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
       const noHome = await hp.evaluate(() => ({ isVisible: homeOpen(), topic_: S.topic.id }));
@@ -1657,10 +1658,38 @@ async function watchdog(b) {
         openHome();
         const bg = (el, pseudo) => el ? getComputedStyle(el, pseudo || null).backgroundImage : 'нет элемента';
         const r = { header_: bg(document.querySelector('.chead'), '::before'), hero: bg(document.querySelector('.hm-hero'), '::before'),
-          sectionOf: bg(document.querySelector('.hm12-sec'), '::before'), buttonOf: bg(document.querySelector('.btn.primary')) };
+          sectionOf: bg(document.querySelector('.h13-stops'), '::before'), buttonOf: bg(document.querySelector('.btn.primary')) };
         closeHome(); return r;
       });
       ok('декоративных градиентов нет', Object.values(deg).every(x => !/gradient/.test(x)), deg);
+    }
+
+    /* Доска (12.5): круг — шар, линия от тела — вектор, прямая с массой — стержень;
+       шар с g падает на g·t²/2, лестница между полом и стеной сползает и ложится на пол */
+    {
+      const bd = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        LS.set('boardHelpSeen', true); openBoard(); await sleep(200);
+        const P = (x, y) => bdS(x, y), seg = (x1, y1, x2, y2) => { const q = []; for (let i = 0; i <= 12; i++) q.push(P(x1 + (x2 - x1) * i / 12, y1 + (y2 - y1) * i / 12)); bdStroke(q); };
+        BOARD.objs = []; BOARD.snap = null; BOARD.t = 0;
+        const c = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * 2 * Math.PI; c.push(P(4 + 0.4 * Math.cos(a), 5 + 0.4 * Math.sin(a))); }
+        bdStroke(c); document.querySelector('#bd-pop [data-c="m = 2 кг"]').click();
+        seg(4, 5, 4, 4); document.querySelector('#bd-pop [data-c="g = 9,8 м/с²"]').click();
+        const kinds = BOARD.objs.map(o => o.type).join(), ball = BOARD.objs[0];
+        bdGo(); for (let i = 0; i < 240; i++) bdStep(1 / 240); bdStop();
+        const fell = 5 - ball.y;
+        bdReset(); BOARD.objs = []; BOARD.mu = 0;
+        seg(1, 1, 14, 1); bdHidePop(); seg(2, 1, 2, 7); bdHidePop(); seg(4.43, 1.03, 2.03, 4.77);
+        const inp = document.querySelector('#bd-pop .bd-in'); inp.value = 'm = 10 кг'; document.querySelector('#bd-pop .bd-x').click();
+        const rod = BOARD.objs.find(o => o.type === 'rod'); seg(rod.x, rod.y, rod.x, rod.y - 0.8); document.querySelector('#bd-pop [data-c="g = 9,8 м/с²"]').click();
+        bdGo(); for (let i = 0; i < 480; i++) bdStep(1 / 240); bdStop();
+        const e = bdRodEnds(rod), parsed = [bdParse('F = 20 Н'), bdParse('v=3 м/с'), bdParse('g = 9,8 м/с²'), bdParse('m 500 г')].map(x => x && x.kind + ':' + x.val);
+        bdReset(); BOARD.objs = []; closeBoard();
+        return { kinds, fell, ladder: e.map(x => +x.toFixed(2)), parsed };
+      });
+      ok('доска: шар с g падает на 4,9 м за секунду, лестница сползает и ложится на пол, подписи разбираются',
+        bd.kinds === 'ball,vec' && Math.abs(bd.fell - 4.9) < 0.05 && Math.min(bd.ladder[1], bd.ladder[3]) > 0.98 && Math.max(bd.ladder[1], bd.ladder[3]) < 1.2
+        && bd.parsed.join() === 'force:20,vel:3,acc:9.8,mass:0.5', bd);
     }
 
     /* ============ Панель, знак Φ, шрифты ============ */
@@ -1682,8 +1711,8 @@ async function watchdog(b) {
         r.fontsOf = document.fonts.check('600 20px "IBM Plex Sans"', 'Ая') && document.fonts.check('12px "IBM Plex Mono"', 'Ая') && document.fonts.check('16px Literata', 'Ая')
           && [...document.fonts].some(f => /Literata/.test(f.family) && f.status === 'loaded');
         openHome(); await sleep(400);
-        const cv = document.querySelector('#hm-cv');
-        r.fieldOf = !!cv && cv.width > 0 && document.querySelectorAll('#home .hm12-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
+        r.fieldOf = document.querySelectorAll('#home .h13-line').length === 7 && document.querySelectorAll('#home .h13-stop').length >= 30
+          && document.querySelectorAll('#home .h13-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
         r.signOf = !!document.querySelector('#tbrand svg ellipse') && /svg/.test(document.querySelector('link[rel=icon]').href);
         r.noExtras = !document.querySelector('#home .hm-q, #home .hm-tools, #home .hm4-heat, #home .hm-foot');
         const btnOf = document.querySelector('#hm-task-go'), pod = { term: btnOf.dataset.t, i: btnOf.dataset.i };
@@ -1727,9 +1756,9 @@ async function watchdog(b) {
         const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {};
         S.settings.theme = 'light'; applySettings(); openHome(); await sleep(300);
-        const bg = getComputedStyle(document.querySelector('.hm12-hero')).backgroundColor.match(/\d+/g).map(Number);
+        const bg = getComputedStyle(document.querySelector('#home .hm13')).backgroundColor.match(/\d+/g).map(Number);
         r.lightTheme = bg[0] > 200 && bg[1] > 200 && bg[2] > 200;
-        const logo = [...document.querySelectorAll('#home .hm12-art')];
+        const logo = [...document.querySelectorAll('#home .h13-art')];
         // 10.3: на плитках главной — плоские рисунки разделов; в оглавлении — квадратик цвета раздела
         r.icons = logo.length === 7 && logo.every(svg => !svg.querySelector('linearGradient') && getComputedStyle(svg).backgroundColor.match(/\d+/g).slice(3).join() === '0')
           && document.querySelectorAll('#tree .sec-ic.sec-mark circle, .sec>.hd .sec-mark circle').length >= 7;
@@ -1765,13 +1794,9 @@ async function watchdog(b) {
         // на рисунке должны быть линии, заметно отличные от фона
         r.spectrum = typeof homeFan === 'function';
         S.settings.theme = 'dark'; applySettings(); openHome(); await sleep(1500);
-        const cv = document.querySelector('#hm-cv'), cx = cv.getContext('2d');
-        const bg = cx.getImageData(1, 1, 1, 1).data, bgLum = bg[0] + bg[1] + bg[2];
-        let differing = 0;
-        for (let i = 0; i < 48; i++) for (let j = 0; j < 36; j++) {
-          const c = cx.getImageData(Math.floor(cv.width * (0.02 + 0.96 * i / 48)), Math.floor(cv.height * (0.02 + 0.96 * j / 36)), 1, 1).data;
-          if (Math.abs(c[0] + c[1] + c[2] - bgLum) > 30) differing++; }
-        r.film = cv.width > 0 && differing >= 4;
+        // 12.5: вместо картинки — карта курса; линии раздела видны на тёмной теме
+        const rail = getComputedStyle(document.querySelector('#home .h13-stops'), '::before').backgroundColor;
+        r.film = document.querySelectorAll('#home .h13-stop').length >= 30 && !/rgba\(0, 0, 0, 0\)/.test(rail);
         closeHome();
         // гидромеханика — тема механики сразу после импульса; отдельного раздела нет
         const mech = SECTIONS.find(s => s.id === 'mech').topics.map(t => t.id);
@@ -1900,8 +1925,8 @@ async function watchdog(b) {
         // титульный лист: заглавие, «Продолжить», оглавление с отточиями, рисунок с рябью
         openHome(); await sleep(300);
         // 10.3: «Продолжить» с кнопкой, разделы плитками, рисунок без подписи; ни выпуска, ни поиска, ни мастерской
-        r.title_ = !!$('#home .hm12-hero [data-topic]') && document.querySelectorAll('#home .hm12-list .hm12-sec').length === 7
-          && !!$('#home .hm12-hero #hm-cv') && !$('#home figcaption') && !/выпуск|Рис\. 1/.test($('#home').textContent)
+        r.title_ = !!$('#home .h13-cont [data-topic]') && document.querySelectorAll('#home .h13-map .h13-sname').length === 7
+          && !!$('#home #hm-board') && !$('#home figcaption') && !/выпуск|Рис\. 1/.test($('#home').textContent)
           && !$('#home #hm-search') && !$('#home #hm-workshop');
         closeHome();
         // облик: чернила вместо фиолетового, прямые углы, книжный шрифт темы
@@ -2204,10 +2229,13 @@ async function watchdog(b) {
         prefSet('deskLayout', 'bench'); await sleep(150);
         const met = S.marks.slice(); S.marks = ['mech.2d']; toggleSidebar(true);
         const btnOf = document.getElementById('tab-marks');
-        btnOf.click(); await sleep(80); const openedIt = S.markMode && !document.getElementById('sidebar').classList.contains('hidden');
-        btnOf.click(); await sleep(80); const closedIt = !S.markMode && document.getElementById('sidebar').classList.contains('hidden');
+        // 12.5: закладки — своё меню у кнопки; панель содержания они не трогают
+        const pop_ = () => document.getElementById('marks-pop');
+        btnOf.click(); await sleep(80); const openedIt = !!pop_() && !pop_().classList.contains('hidden') && /Двумерное/.test(pop_().textContent)
+          && document.getElementById('sidebar').classList.contains('hidden') && !S.markMode;
+        btnOf.click(); await sleep(80); const closedIt = pop_().classList.contains('hidden');
         btnOf.click(); await sleep(80); document.getElementById('b9-toc').click(); await sleep(80);
-        r.bookmarks = openedIt && closedIt && !S.markMode || { openedIt, closedIt, mode: S.markMode };
+        r.bookmarks = openedIt && closedIt && !S.markMode && pop_().classList.contains('hidden') || { openedIt, closedIt, mode: S.markMode };
         toggleSidebar(true); S.marks = met; prefSet('deskLayout', prevLayout);
         // темы движка: токены и цвет текста на светлом акценте
         S.settings.theme = 'dark'; S.settings.palette = 'blueprint'; S.settings.accent = 'ink'; applySettings();
@@ -2559,12 +2587,19 @@ async function watchdog(b) {
     });
     await m.p.waitForTimeout(400);
     const gk = await (await m.p.$('#gbox canvas.gcv')).boundingBox();
-    await m.p.touchscreen.tap(gk.x + gk.width * 0.5, gk.y + gk.height / 2); await m.p.waitForTimeout(400);
-    const bodyGraph = await m.p.evaluate(() => {
-      const box = document.querySelector('#g-an'), r = box.getBoundingClientRect();
-      return { text_: box.innerText.replace(/\s+/g, ' '), isVisibleNow: r.height > 0 && r.top < innerHeight && r.bottom > 0 };
-    });
-    ok('на телефоне касание графика даёт касательную и сверку', bodyGraph.isVisibleNow && /Касательная в момент/.test(bodyGraph.text_) && /совпадает/.test(bodyGraph.text_), bodyGraph);
+    /* 12.5: короткое касание пальцем разбор не ставит (случайно задеть график легко),
+       касательная — долгим нажатием; страница при этом никуда не прокручивается */
+    const scrollAt = () => m.p.evaluate(() => [...document.querySelectorAll('*')].reduce((a, e) => a + e.scrollTop, 0));
+    const tch = await m.p.context().newCDPSession(m.p), pt = { x: gk.x + gk.width * 0.5, y: gk.y + gk.height / 2 };
+    await m.p.touchscreen.tap(pt.x, pt.y); await m.p.waitForTimeout(300);
+    const quickTap = await m.p.evaluate(() => document.querySelector('#g-an').innerText.trim());
+    const s0 = await scrollAt();
+    await tch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] }); await m.p.waitForTimeout(550);
+    await tch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.p.waitForTimeout(300);
+    const bodyGraph = await m.p.evaluate(() => ({ text_: document.querySelector('#g-an').innerText.replace(/\s+/g, ' ') }));
+    bodyGraph.quickTap = quickTap; bodyGraph.stayed = (await scrollAt()) === s0;
+    ok('на телефоне: короткое касание графика ничего не ставит, долгое — касательная и сверка, без прокрутки',
+      !bodyGraph.quickTap && /Касательная в момент/.test(bodyGraph.text_) && /совпадает/.test(bodyGraph.text_) && bodyGraph.stayed, bodyGraph);
 
     /* 2.0.0 на телефоне: «Мой путь» во весь экран; закрытие сцены
        возвращает конспект (раньше при закрытии не через кнопку оставался

@@ -1,0 +1,6 @@
+12.5.0 — the board, the course map and fixes.
+• Board: draw a ball, a support and an arrow labelled g, F or v, then press Animate.
+• Home is now a course map: a section is a line, a topic is a station.
+• The calculator has its own keypad; no system keyboard on tablets.
+• Contents slide in smoothly and open in full screen; bookmarks are a separate menu.
+• Scenes resume after scrubbing, tapping a graph no longer jumps down, the pencil draws everywhere.

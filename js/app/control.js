@@ -285,6 +285,16 @@ function scrubTo(i){
   $('#tl-range').value=String(idx);
   updateTimeline();
 }
+/* Продолжить расчёт с кадра перемотки: всё, что было «после», отбрасываем —
+   и снимки шкалы, и точки графиков, иначе кривая раздвоится. */
+function resumeFromScrub(a){
+  const idx=S.scrub; S.scrub=null;
+  if(a.tape&&idx!=null&&idx<a.tape.length){ a.tape.length=idx+1; try{ a.state=JSON.parse(a.tape[idx].s); }catch(_){} }
+  const t=a.state&&a.state.t||0;
+  if(a.hist) a.hist=a.hist.filter(h=>h.t<=t+1e-9);
+  a.state.__stop=null; a.state.event=null;
+  updateTimeline();
+}
 function scrubLive(){
   const a=A(); if(!a) return;
   if(S.scrub!==null&&S.scrub!==undefined&&a.tape&&a.tape.length){

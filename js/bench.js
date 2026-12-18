@@ -45,22 +45,28 @@ function build9(){
   const sb=document.getElementById('sidebar');
   const shp=document.createElement('div'); shp.className='b9-tochead'; shp.id='b9-tochead';
   shp.innerHTML='<b id="b9-tocttl">Содержание</b><button class="b9-allt hidden" id="b9-allt" title="Показать все темы курса">все темы</button><span class="spacer"></span>';
-  shp.append(btn9('b9-tocx','iconbtn',sign9.cross,'Закрыть содержание (B)'));
   sb.prepend(shp);
+  /* затемнение под содержанием, когда оно лежит поверх: касание закрывает.
+     Отдельного крестика нет — закрывает та же кнопка «Содержание», Esc,
+     касание мимо или выбор темы. */
+  const scrim=document.createElement('div'); scrim.id='b9-scrim'; sb.parentNode.insertBefore(scrim,sb);
   attach9();
 }
 
 function attach9(){
   const contents=()=>{ if(typeof closeHome==='function') closeHome();
+    { const mp=document.getElementById('marks-pop'); if(mp) mp.classList.add('hidden'); const kz=document.getElementById('tab-marks'); if(kz) kz.classList.remove('on'); }
     if(typeof pathOpen==='function'&&pathOpen()&&typeof closePathPanel==='function') closePathPanel();
     // «Содержание» — всегда весь курс, даже если перед этим смотрели закладки
     const openState=!document.getElementById('sidebar').classList.contains('hidden');
     if(S.markMode){ bookmarkMode(false); if(openState){ mark9(); return; } }
-    toggleSidebar(); LS.set('b9Toc',!document.getElementById('sidebar').classList.contains('hidden')); mark9();
+    const sb=document.getElementById('sidebar');
+    if(!sb.classList.contains('hidden')){ hide9(); return; }
+    toggleSidebar(false); LS.set('b9Toc',true); mark9(); focusCur9();
     requestAnimationFrame(()=>{ try{ resize(); }catch(_){} }); };
   document.getElementById('b9-toc').onclick=e=>{ e.stopPropagation(); contents(); };
-  const closeIt=()=>{ toggleSidebar(true); LS.set('b9Toc',false); if(S.markMode) bookmarkMode(false); mark9(); requestAnimationFrame(()=>{ try{ resize(); }catch(_){} }); };
-  document.getElementById('b9-tocx').onclick=closeIt;
+  const closeIt=()=>{ if(S.markMode) bookmarkMode(false); hide9(); };
+  document.getElementById('b9-scrim').addEventListener('click',closeIt);
   document.getElementById('b9-allt').onclick=()=>bookmarkMode(false);
   // Esc закрывает содержание и закладки, если поверх ничего другого не открыто
   document.addEventListener('keydown',e=>{
@@ -73,23 +79,35 @@ function attach9(){
   // на узком экране содержание лежит поверх: щелчок мимо закрывает
   document.addEventListener('pointerdown',e=>{
     if(!benchLayout()||!overlay9()) return; const sb=document.getElementById('sidebar');
-    if(sb&&!sb.classList.contains('hidden')&&!e.target.closest('#sidebar,#b9-toc,#tab-marks,#tab-topics,.pop,.modal-bg,.cmdk,.prefs')){ toggleSidebar(true); mark9(); }
+    if(sb&&!sb.classList.contains('hidden')&&!sb.classList.contains('b9-out')&&!e.target.closest('#sidebar,#b9-toc,#b9-scrim,#tab-marks,#tab-topics,.pop,.modal-bg,.cmdk,.prefs')) hide9();
   },true);
   const closing=document.getElementById('tab-marks');
   // обработчик в app.js уже переключил режим: открыть панель с закладками или закрыть её
   // закрыв закладки, возвращаем панель как была: на широком экране содержание обычно открыто
   let prevOpen=false;
-  if(closing) closing.addEventListener('click',()=>{ if(!benchLayout()) return; const sb=document.getElementById('sidebar');
-    if(S.markMode){ prevOpen=!sb.classList.contains('hidden')&&!overlay9(); toggleSidebar(false); }
-    else toggleSidebar(!prevOpen);
-    mark9(); requestAnimationFrame(()=>{ try{ resize(); }catch(_){} }); });
+
   const course=document.getElementById('tab-topics');
   if(course) course.addEventListener('click',()=>{ if(benchLayout()){ toggleSidebar(false); mark9(); } });
   document.getElementById('rail').addEventListener('click',()=>{ if(benchLayout()) setTimeout(mark9,0); });
 }
+/* закрыть содержание: поверх — с короткой анимацией ухода влево */
+function hide9(){
+  const sb=document.getElementById('sidebar'); if(!sb||sb.classList.contains('hidden')) return;
+  LS.set('b9Toc',false);
+  const done=()=>{ sb.classList.remove('b9-out'); toggleSidebar(true); mark9(); requestAnimationFrame(()=>{ try{ resize(); }catch(_){} }); };
+  const calm=document.documentElement.dataset.motion==='reduced'||(matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if(!overlay9()||calm){ done(); return; }
+  sb.classList.add('b9-out'); document.getElementById('app').classList.remove('b9-tocopen');
+  setTimeout(done,170);
+}
+/* открыв содержание, показываем текущую тему: раздел раскрыт, строка в середине */
+function focusCur9(){
+  const sb=document.getElementById('sidebar'), cur=sb&&sb.querySelector('.topic-item.active');
+  if(cur) try{ cur.scrollIntoView({block:'center'}); }catch(_){ }
+}
 /* содержание поверх конспекта, а не рядом: окно уже 1600 px — иначе
    стенду остаётся меньше половины экрана */
-function overlay9(){ return innerWidth<1600; }
+function overlay9(){ const app=document.getElementById('app'); return innerWidth<1600||!!(app&&app.classList.contains('simfull')); }
 
 function width9(){
   const c=document.getElementById('content'); if(!c) return;
@@ -117,6 +135,7 @@ function mark9(){
   if(all) all.classList.toggle('hidden',!S.markMode);
   const kz=document.getElementById('tab-marks'); if(kz) kz.classList.toggle('on',S.markMode&&shown);
   if(toc){ toc.classList.toggle('on',shown); toc.setAttribute('aria-expanded',String(shown)); }
+  app.classList.toggle('b9-tocopen',shown&&overlay9());
 }
 
 /* ---- перестановка узлов: туда и обратно ---- */

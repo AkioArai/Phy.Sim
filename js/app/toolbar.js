@@ -605,10 +605,31 @@ function bookmarkMode(on){
   if(typeof mark9==='function') mark9();
 }
 document.querySelectorAll('#side-seg button').forEach(b=>b.onclick=()=>bookmarkMode(b.dataset.m==='1'));
-$$('#tab-marks').onclick=()=>{
-  const openList=S.markMode&&!$('#sidebar').classList.contains('hidden');
-  bookmarkMode(!openList);
-};
+/* Закладки — своё маленькое меню у кнопки, а не режим панели содержания:
+   раньше они открывали ту же панель, что и «Содержание», и после них
+   содержание приходилось переключать обратно на весь курс. */
+function marksPop(){
+  let pop=document.getElementById('marks-pop');
+  const shut=()=>{ pop.classList.add('hidden'); $('#tab-marks').classList.remove('on'); };
+  if(pop&&!pop.classList.contains('hidden')){ shut(); return; }
+  if(!pop){ pop=document.createElement('div'); pop.id='marks-pop'; pop.className='pop marks-pop hidden'; document.body.append(pop);
+    document.addEventListener('pointerdown',e=>{ if(pop.classList.contains('hidden')) return;
+      if(!e.target.closest('#marks-pop,#tab-marks')) shut(); },true);
+    document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!pop.classList.contains('hidden')) shut(); }); }
+  const t=S.topic, on=!!(t&&S.marks.includes(t.id));
+  const list=S.marks.map(id=>ALL.find(x=>x.id===id)).filter(Boolean);
+  const e_=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  pop.innerHTML='<div class="ttl">Закладки</div>'
+    +(t?`<button class="item mk-toggle${on?' on':''}" type="button"><span class="mk-star">${on?'★':'☆'}</span>${on?'Убрать эту тему':'Добавить эту тему'}<small>${e_(t.title)}</small></button>`:'')
+    +(list.length?`<div class="mk-list">${list.map(x=>`<button class="item mk-go${t&&x.id===t.id?' cur':''}" type="button" data-to="${x.id}"><span class="mk-sec">${e_(x.section||'')}</span>${e_(x.title)}</button>`).join('')}</div>`
+      :'<div class="mk-empty">Пока пусто. Отмечайте темы, к которым хотите вернуться.</div>');
+  const r=$('#tab-marks').getBoundingClientRect();
+  pop.style.position='fixed'; pop.style.top=(r.bottom+6)+'px'; pop.style.right=Math.max(8,innerWidth-r.right)+'px'; pop.style.left='auto';
+  pop.classList.remove('hidden'); $('#tab-marks').classList.add('on');
+  const tg=pop.querySelector('.mk-toggle'); if(tg) tg.onclick=()=>{ toggleMark(t.id); shut(); marksPop(); };
+  pop.querySelectorAll('.mk-go').forEach(b=>b.onclick=()=>{ shut(); openTopic(b.dataset.to); });
+}
+$$('#tab-marks').onclick=e=>{ if(e) e.stopPropagation(); marksPop(); };
 $$('#search').oninput=e=>{ S.markMode=false; renderTree(e.target.value); };
 $$('#search').onkeydown=e=>e.stopPropagation();
 
@@ -648,7 +669,8 @@ $$('#btn-simfull').onclick=()=>{
   const closeIt= on || $('#app').classList.contains('mid');   // на средней ширине панель поверх и так закрыта
   sb.classList.toggle('hidden',closeIt);
   $('#btn-rail').setAttribute('aria-pressed',String(!closeIt));
-  if(on) toast('Список тем — кнопка слева вверху или клавиша B');
+  if(on) toast('Содержание — кнопка слева вверху или клавиша B');
+  if(typeof mark9==='function') mark9();
   requestAnimationFrame(resize);
 };
 $$('#btn-play').onclick=()=>{

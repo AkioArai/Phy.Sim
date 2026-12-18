@@ -100,7 +100,10 @@ $$('#cwrap').addEventListener('pointerdown',e=>{
     } else drag={mode:'pan',px,py,vx:a.view.x,vy:a.view.y};
     return;
   }
-  if((a.def.clickAt || a.def.wireStart) && e.button===0 && S.tool!=='select'){  // строит ТОЛЬКО левая кнопка; ПКМ — меню
+  /* Рисующие инструменты, резинка и заметка в конструкторе рисуют, а не
+     строят: раньше нажатие уходило конструктору при любом инструменте, и
+     карандаш в таких сценах молчал. */
+  if((a.def.clickAt || a.def.wireStart) && e.button===0 && S.tool!=='select' && !DRAWING_TOOLS.has(S.tool) && S.tool!=='eraser' && S.tool!=='note'){  // строит ТОЛЬКО левая кнопка; ПКМ — меню
     if(a.def.wireStart){
       const h=a.def.wireStart(a.params,wx,wy);       // попали в узел → тянем провод
       if(h){ drag={mode:'simdraw',handle:h}; return; }

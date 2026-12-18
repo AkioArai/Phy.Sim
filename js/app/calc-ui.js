@@ -58,13 +58,16 @@ function buildCalc(){
   c.setAttribute('role','dialog'); c.setAttribute('aria-label','Вычислитель');
   c.innerHTML=`
     <div class="calc-h">
-      <div class="calc-tabs"><button data-ct="expr" class="on">Счёт</button><button data-ct="form">Формула</button></div>
+      <div class="calc-tabs" role="tablist"><button data-ct="expr" class="on" role="tab">Счёт</button><button data-ct="form" role="tab">По формуле</button></div>
+      <button class="iconbtn calc-kb" title="Клавиатура устройства" aria-label="Клавиатура устройства" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button>
       <button class="iconbtn calc-x" title="Закрыть (Esc)" aria-label="Закрыть">×</button>
     </div>
     <div class="calc-page" data-cp="expr">
-      <input class="calc-in" id="calc-in" type="text" inputmode="text" autocomplete="off" autocorrect="off"
-        autocapitalize="off" spellcheck="false" placeholder="72 км/ч в м/с">
-      <div class="calc-out" id="calc-out"></div>
+      <div class="calc-screen">
+        <input class="calc-in" id="calc-in" type="text" inputmode="text" autocomplete="off" autocorrect="off"
+          autocapitalize="off" spellcheck="false" placeholder="72 км/ч в м/с">
+        <div class="calc-out" id="calc-out"></div>
+      </div>
       <div class="calc-l">Попробуйте</div>
       <div class="calc-ex">${['72 км/ч в м/с','(2,5 ± 0,1) м / (3,0 ± 0,2) с','½ · 2 кг · (3 м/с)²','h c / (500 нм) в эВ',
         '√(2 g · 10 м)','sin(30°)','Н = кг·м/с²','1500 об/мин в рад/с'].map(x=>`<button class="calc-chip">${esc(x)}</button>`).join('')}</div>
@@ -98,7 +101,8 @@ function buildCalc(){
         <div class="calc-fields" id="calc-fields"></div>
         <div class="calc-fres" id="calc-fres"></div>
       </div>
-    </div>`;
+    </div>
+    <div class="calc-pad" id="calc-pad"></div>`;
   document.body.appendChild(c);
   c.querySelector('.calc-x').onclick=closeCalc;
   c.querySelectorAll('[data-ct]').forEach(b=>b.onclick=()=>calcTab(b.dataset.ct));
@@ -110,11 +114,14 @@ function buildCalc(){
     if(e.key==='Enter'){ evalLine(); rememberLine(input.value); }
     if(e.key==='Escape'){ e.preventDefault(); closeCalc(); }
   });
-  c.querySelectorAll('.calc-chip').forEach(b=>b.onclick=()=>{ input.value=b.textContent; evalLine(); input.focus(); });
+  c.querySelectorAll('.calc-chip').forEach(b=>b.onclick=()=>{ input.value=b.textContent; evalLine(); if(!padOnly()) input.focus(); });
+  input.addEventListener('focus',()=>{ calcState.target=input; markTarget(); });
+  c.querySelector('.calc-kb').onclick=()=>{ LS.set('calcKbd',padOnly()); applyPad(); const t=calcState.target||input; if(!padOnly()) t.focus(); };
+  buildPad(c.querySelector('#calc-pad'));
   const searchOf=c.querySelector('#calc-fq');
   searchOf.addEventListener('input',()=>formulaList(searchOf.value));
   searchOf.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'){ e.preventDefault(); closeCalc(); } });
-  c.querySelector('.calc-back').onclick=()=>{ calcState.formula=null; showFormula(); };
+  c.querySelector('.calc-back').onclick=()=>{ calcState.formula=null; showFormula(); applyPad(); };
   // клавиши сцены внутри панели не нужны
   c.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); closeCalc(); } e.stopPropagation(); });
   return c;
@@ -125,7 +132,8 @@ function calcTab(id){
   c.querySelectorAll('[data-ct]').forEach(b=>b.classList.toggle('on',b.dataset.ct===id));
   c.querySelectorAll('[data-cp]').forEach(p=>p.classList.toggle('hidden',p.dataset.cp!==id));
   if(id==='form') showFormula();
-  else { drawHistory(); setTimeout(()=>{ const i=$('#calc-in'); if(i&&!isNarrow()) i.focus(); },30); }
+  else { drawHistory(); calcState.target=$('#calc-in'); markTarget(); setTimeout(()=>{ const i=$('#calc-in'); if(i&&!isNarrow()&&!padOnly()) i.focus(); },30); }
+  applyPad();
 }
 function openCalc(options){
   if(!hasCalc()){ toast('Вычислитель не загрузился'); return; }
@@ -143,6 +151,60 @@ function closeCalc(){
   requestAnimationFrame(resize);
 }
 const calcOpen=()=>{ const c=document.getElementById('calc'); return !!c&&!c.classList.contains('hidden'); };
+
+/* ---------- Клавиатура вычислителя ----------
+   На планшете и телефоне системная клавиатура закрывает полэкрана и не
+   знает ни «м/с²», ни «±». Поэтому по умолчанию на сенсорном экране поля
+   не вызывают её (inputmode="none"), а ввод идёт с этой клавиатуры; кнопка
+   с клавиатурой в шапке включает системную. На компьютере печатать удобнее
+   руками — там клавиатура вычислителя просто подсказка под полем. */
+const CALC_KEYS=[
+  ['7','8','9','÷','(',')'],
+  ['4','5','6','×','^','√('],
+  ['1','2','3','−','±','°'],
+  ['0',',','π','+','⌫','=']];
+const CALC_UNITS=['м','с','кг','Н','Дж','Вт','Па','В','А','Ом','м/с','м/с²','км/ч','К','эВ','Гц','Кл','Ф','Тл'];
+const CALC_MORE=['sin(','cos(','tg(','ln(','lg(','g','c','h','e','10^',' в ','²','³','мк','м','к','М','н'];
+function touchy(){ return !!(window.matchMedia&&matchMedia('(pointer:coarse)').matches); }
+function padOnly(){ const v=LS.get('calcKbd',null); return v===null?touchy():!v; }
+function buildPad(box){
+  const key=(t,cls)=>`<button type="button" class="ck${cls?' '+cls:''}" data-k="${esc(t)}">${esc(t==='√('?'√':t==='10^'?'10ˣ':t===' в '?'в …':(t.length>1?t.replace(/\($/,''):t))}</button>`;
+  box.innerHTML=`<div class="ck-strip">${CALC_UNITS.map(u=>key(u,'unit')).join('')}</div>`+
+    `<div class="ck-grid">${CALC_KEYS.map(r=>r.map(t=>key(t,/[0-9,π]/.test(t)&&t.length===1?'num':t==='='?'eq':t==='⌫'?'del':'op')).join('')).join('')}</div>`+
+    `<div class="ck-strip">${CALC_MORE.map(u=>key(u,'fn')).join('')}<button type="button" class="ck fn clr" data-k="AC">очистить</button></div>`;
+  box.addEventListener('pointerdown',e=>{ if(e.target.closest('.ck')) e.preventDefault(); });   // фокус и курсор остаются в поле
+  box.querySelectorAll('.ck').forEach(b=>b.onclick=()=>padKey(b.dataset.k));
+}
+function padKey(k){
+  const t=calcState.target&&document.body.contains(calcState.target)&&!calcState.target.closest('.hidden')?calcState.target:(calcState.tab==='form'?document.querySelector('#calc-fields .calc-val'):$('#calc-in'));
+  if(!t) return;
+  const v=t.value, a=t.selectionStart==null||document.activeElement!==t?v.length:t.selectionStart, b=t.selectionEnd==null||document.activeElement!==t?v.length:t.selectionEnd;
+  let nv=v, pos=a;
+  if(k==='⌫'){ if(a===b&&a>0){ nv=v.slice(0,a-1)+v.slice(b); pos=a-1; } else { nv=v.slice(0,a)+v.slice(b); pos=a; } }
+  else if(k==='AC'){ nv=''; pos=0; }
+  else if(k==='='){ if(t.id==='calc-in'){ evalLine(); rememberLine(v); } return; }
+  else {
+    // единица после числа — через пробел, как в курсе: «72 км/ч»
+    let ins=k==='×'?' · ':k==='÷'?' / ':k==='+'?' + ':k==='−'?' − ':k==='±'?' ± ':k;
+    if(/^[А-Яа-яЁё]/.test(k)&&a>0&&/[0-9)]$/.test(v.slice(0,a))) ins=' '+ins;
+    nv=v.slice(0,a)+ins+v.slice(b); pos=a+ins.length;
+  }
+  t.value=nv;
+  try{ t.setSelectionRange(pos,pos); }catch(_){}
+  t.dispatchEvent(new Event('input',{bubbles:true}));
+}
+function applyPad(){
+  const c=document.getElementById('calc'); if(!c) return;
+  const only=padOnly();
+  c.classList.toggle('pad-only',only);
+  c.querySelectorAll('.calc-in#calc-in,.calc-val').forEach(i=>i.setAttribute('inputmode',only?'none':'text'));
+  const kb=c.querySelector('.calc-kb'); if(kb){ kb.setAttribute('aria-pressed',String(!only)); kb.classList.toggle('on',!only); }
+  // в списке формул клавиатура не нужна: там ищут словами
+  const pad=c.querySelector('#calc-pad'); if(pad) pad.classList.toggle('hidden',calcState.tab==='form'&&!calcState.formula);
+}
+function markTarget(){
+  document.querySelectorAll('#calc .calc-in,#calc .calc-val').forEach(i=>i.classList.toggle('tgt',i===calcState.target));
+}
 
 /* ---------- Счёт ---------- */
 function evalLine(){
@@ -205,14 +267,18 @@ function showFormula(){
     const value=calcState.valuesOf[p]||'';
     return `<label class="calc-row"><span class="calc-var">$${p}$</span>
       <input class="calc-val" data-v="${esc(p)}" type="text" autocomplete="off" spellcheck="false"
-        value="${esc(value)}" placeholder="${esc(pm&&pm.unitOf_&&pm.unitOf_!=='—'?'например, 2 '+pm.unitOf_.split(/[ ;(]/)[0]:'num')}">
+        value="${esc(value)}" placeholder="${esc(pm&&pm.unitOf_&&pm.unitOf_!=='—'?'например, 2 '+pm.unitOf_.split(/[ ;(]/)[0]:'число')}">
       <span class="calc-hint">${esc(pm?pm.whatIs:'')}${post?' · постоянная, подставлена':''}</span></label>`;
   }).join('');
-  fields.querySelectorAll('.calc-val').forEach(i=>{
+  fields.querySelectorAll('.calc-val').forEach((i,k)=>{
+    if(k===0&&(!calcState.target||!calcState.target.classList.contains('calc-val'))) calcState.target=i;
+    i.addEventListener('focus',()=>{ calcState.target=i; markTarget(); });
+    i.addEventListener('pointerdown',()=>{ calcState.target=i; markTarget(); });
     i.addEventListener('input',()=>{ calcState.valuesOf[i.dataset.v]=i.value; solveFormula(); });
     i.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'){ e.preventDefault(); closeCalc(); } });
   });
   typeset($('#calc-fsel'));
+  applyPad(); markTarget();
   solveFormula();
 }
 function solveFormula(){

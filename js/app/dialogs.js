@@ -242,6 +242,7 @@ const CMDS=[
   {k:'Вид',t:'Показать/скрыть графики', run:()=>prefSet('graphs',!prefGet('graphs'))},
   {k:'Инструмент',t:'Перемещение', hint:'V', run:()=>setTool('pan')},
   {k:'Инструмент',t:'Выделение: выбрать и двигать нарисованное', hint:'Q', run:()=>setTool('select')},
+  {k:'Открыть',t:'Доска: нарисовать задачу и оживить', run:()=>{ if(typeof openBoard==='function') openBoard(); }},
   {k:'Инструмент',t:'Карандаш', hint:'P', run:()=>setTool('pencil')},
   {k:'Инструмент',t:'Линейка', hint:'L', run:()=>setTool('ruler')},
   {k:'Инструмент',t:'Линейка с выносками', hint:'D', run:()=>rulerWithLeaders()},

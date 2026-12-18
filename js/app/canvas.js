@@ -1219,28 +1219,39 @@ function timeAtPoint(cv,clientX){
   const W=r.width, x=clientX-r.left;
   return t0+Math.max(0,Math.min(1,(x-2)/(W-4)))*span;
 }
+/* Жесты на графике. Мышью: щелчок — касательная, протяжка — площадь.
+   Пальцем случайно задеть график легко (листали панель — и вот уже
+   касательная), поэтому на сенсорном экране касательная ставится только
+   долгим нажатием, площадь — протяжкой вдоль оси времени, а короткое касание
+   лишь убирает разбор. Вертикальная прокрутка через график проходит как
+   обычно. Результат пишется прямо на графике, страницу никуда не уводит. */
 function attachAnalysis(c){
-  let thrust=null;
+  let thrust=null, hold=null;
+  c.style.touchAction='pan-y';
+  const clearHold=()=>{ if(hold){ clearTimeout(hold); hold=null; } };
   c.addEventListener('pointerdown',e=>{
     const t=timeAtPoint(c,e.clientX); if(t===null) return;
-    thrust={x:e.clientX,t,offsetBy:false};
-    try{ c.setPointerCapture(e.pointerId); }catch(_){}
+    const touch=e.pointerType!=='mouse';
+    thrust={x:e.clientX,y:e.clientY,t,offsetBy:false,touch,held:false};
+    if(touch){ clearHold(); hold=setTimeout(()=>{ if(thrust&&!thrust.offsetBy){ thrust.held=true; analysis={viewKind:'tangent',t1:thrust.t,g:+c.dataset.g}; drawGraphs(); if(navigator.vibrate) try{ navigator.vibrate(8); }catch(_){} } },380); }
+    else try{ c.setPointerCapture(e.pointerId); }catch(_){}
   });
   c.addEventListener('pointermove',e=>{
     if(!thrust) return;
-    if(Math.abs(e.clientX-thrust.x)>6) thrust.offsetBy=true;
+    const dx=Math.abs(e.clientX-thrust.x), dy=Math.abs(e.clientY-thrust.y);
+    if(!thrust.offsetBy&&dx>(thrust.touch?12:6)&&dx>dy*1.3){ thrust.offsetBy=true; clearHold(); if(thrust.touch) try{ c.setPointerCapture(e.pointerId); }catch(_){} }
+    else if(thrust.touch&&dy>10&&!thrust.offsetBy){ clearHold(); thrust=null; return; }   // это прокрутка
     if(thrust.offsetBy){ const t=timeAtPoint(c,e.clientX); if(t!==null) analysis={viewKind:'площадь',t1:thrust.t,t2:t,g:+c.dataset.g}; drawGraphs(); }
   });
-  const end=e=>{
-    if(!thrust) return;
-    if(!thrust.offsetBy) analysis={viewKind:'tangent',t1:thrust.t,g:+c.dataset.g};
+  c.addEventListener('pointerup',()=>{
+    clearHold(); if(!thrust) return;
+    if(!thrust.offsetBy&&!thrust.held){
+      if(thrust.touch) analysis=null;                    // короткое касание пальцем — убрать разбор
+      else analysis={viewKind:'tangent',t1:thrust.t,g:+c.dataset.g};
+    }
     thrust=null; drawGraphs();
-    // сверка стоит под графиками — показываем её, но только когда палец отпущен:
-    // прокрутка во время протяжки увела бы график из-под пальца
-    const r=document.getElementById('g-an'); if(r&&r.scrollIntoView) r.scrollIntoView({block:'nearest'});
-  };
-  c.addEventListener('pointerup',end);
-  c.addEventListener('pointercancel',()=>{ thrust=null; });
+  });
+  c.addEventListener('pointercancel',()=>{ clearHold(); thrust=null; });
 }
 /* значение ряда в момент t — линейная интерполяция по истории */
 function valueIn(H,gi,s,t){
@@ -1316,6 +1327,16 @@ function drawAnalysis(ctx,a,gi,X,Y,W,Hh){
       ctx.lineTo(X(b1),Y(0)); ctx.closePath();
       ctx.globalAlpha=0.22; ctx.fillStyle=color_(s); ctx.fill(); ctx.globalAlpha=1;
     }
+  }
+  // итог — подписью на самом графике (по первому ряду), подробности — под графиками
+  { const num=v=>typeof CALC!=='undefined'?CALC.num(v,3):(+v).toFixed(3), u=g.unit||'';
+    let txt='';
+    if(anion.viewKind==='tangent'){ const k=slopeIn(H,gi,0,anion.t1); if(k!==null&&isFinite(k)) txt=`наклон ${num(k)} ${u?u+'/с':''}`.trim(); }
+    else { const v=areaIn(H,gi,0,Math.min(anion.t1,anion.t2),Math.max(anion.t1,anion.t2)); if(v!==null&&isFinite(v)) txt=`площадь ${num(v)} ${u?u+'·с':''}`.trim(); }
+    if(txt){ ctx.font='600 11px ui-sans-serif,system-ui,sans-serif'; const w=ctx.measureText(txt).width+12, x0=W-w-4, y0=4;
+      ctx.fillStyle=css('--panel'); ctx.globalAlpha=.92; ctx.fillRect(x0,y0,w,18); ctx.globalAlpha=1;
+      ctx.strokeStyle=css('--measure'); ctx.lineWidth=1; ctx.strokeRect(x0+.5,y0+.5,w-1,17);
+      ctx.fillStyle=css('--measure'); ctx.fillText(txt,x0+6,y0+13); }
   }
   ctx.restore();
 }

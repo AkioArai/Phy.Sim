@@ -91,13 +91,15 @@ function fillSimPick(sims){
   paintSimPick();
   const box=$('#pop-sims-body'); if(!box) return;
   box.innerHTML='';
-  for(const id of simPickIds){
+  simPickIds.forEach((id,i)=>{
     const b=document.createElement('button');
-    b.className='item'+(id===S.active?' on':'');
-    b.textContent=SIMS[id]?SIMS[id].title:id;
-    b.onclick=()=>{ $('#pop-sims').classList.add('hidden'); openSim(id); };
+    b.className='item sp-row'+(id===S.active?' on':''); b.type='button';
+    const full=SIMS[id]?SIMS[id].title:id, m=full.match(/^(.*?)(?:\s*[:—]\s+)(.+)$/);
+    const e_=x=>String(x).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+    b.innerHTML=`<span class="sp-n">${i+1}</span><span class="sp-t"><b>${e_(m?m[1]:full)}</b>${m?`<small>${e_(m[2])}</small>`:''}</span>${id===S.active?'<span class="sp-on">открыта</span>':''}`;
+    b.onclick=()=>{ $('#pop-sims').classList.add('hidden'); if(id!==S.active) openSim(id); };
     box.appendChild(b);
-  }
+  });
 }
 /* В шапку телефона ставим короткое имя, в списке — полное. Почти все длинные
    названия построены как «Суть: подробности», «Суть — подробности» или
@@ -220,6 +222,7 @@ window.physimBack=function(){
   const vis=sel=>{ const e=$(sel); return e && !e.classList.contains('hidden'); };
   const pop=[...document.querySelectorAll('.pop')].find(p=>!p.classList.contains('hidden'));
   if(pop){ pop.classList.add('hidden'); return true; }
+  if(typeof boardOpen==='function'&&boardOpen()){ closeBoard(); return true; }
   if(vis('#cmdk')){ cmdkClose(); return true; }
   if(vis('#modal-kb')){ $('#modal-kb').classList.add('hidden'); return true; }
   if(vis('#prefs')){ closePrefs(); return true; }

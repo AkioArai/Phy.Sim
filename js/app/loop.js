@@ -14,6 +14,9 @@ function loop(now){
   }
   const a=A();
   const idle=S.settings.bgPause&&(document.hidden||$('#simpane').classList.contains('hidden'));
+  /* Нажали «пуск», стоя на перемотке: продолжаем с этого момента. Раньше
+     расчёт так и стоял, пока не сбросишь сцену целиком. */
+  if(a&&S.playing&&S.scrub!==null&&S.scrub!==undefined&&typeof resumeFromScrub==='function') resumeFromScrub(a);
   const scrubbing=S.scrub!==null&&S.scrub!==undefined;   // на перемотке расчёт стоит
   if(a&&S.playing&&!idle&&!scrubbing){
     acc+=Math.min(raw,0.05)*S.speed;                       // ускорение/замедление времени
