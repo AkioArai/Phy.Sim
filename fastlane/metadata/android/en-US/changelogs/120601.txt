@@ -1,0 +1,4 @@
+12.6.1 — board fixes.
+• The eraser works again and highlights what it will erase.
+• A double tap no longer deletes a shape: deleting asks for confirmation.
+• Label and menu popups close on an outside tap and no longer cover buttons.

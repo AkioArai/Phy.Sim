@@ -3277,3 +3277,5 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 .board.chalk .bd-ttl,.board.chalk .bd-t{color:#f2f0e6}
 .board.chalk .bd-hint{color:#a9b8a9}
 @media (max-width:700px){.bd-pal{flex-basis:46px}.bd-t{width:36px;height:36px;flex-basis:36px}.bd-graph{width:220px;height:120px;left:54px}.bd-gtabs{left:54px;bottom:142px}.bd-info{left:54px}.bd-menu-pop{width:auto;left:10px}.bd-mgrid{grid-template-columns:1fr}}
+
+.bd-del.sure{background:var(--danger);color:var(--on-accent,#fff);border-radius:8px;padding:6px 10px}

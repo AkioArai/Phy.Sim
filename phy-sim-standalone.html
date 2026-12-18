@@ -21,7 +21,7 @@
      файлом (file://) браузер их просто не запросит — на однофайловую сборку,
      .apk и .exe это никак не влияет. -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="physim-build" content="12.6.0">
+<meta name="physim-build" content="12.6.1">
 <script>
   /* СТОРОЖ ЗАГРУЗКИ. Написан на ES5 нарочно: он обязан дожить до конца на
      любом движке, иначе на старом планшете некому объяснить, что случилось.
@@ -3414,6 +3414,8 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 .board.chalk .bd-ttl,.board.chalk .bd-t{color:#f2f0e6}
 .board.chalk .bd-hint{color:#a9b8a9}
 @media (max-width:700px){.bd-pal{flex-basis:46px}.bd-t{width:36px;height:36px;flex-basis:36px}.bd-graph{width:220px;height:120px;left:54px}.bd-gtabs{left:54px;bottom:142px}.bd-info{left:54px}.bd-menu-pop{width:auto;left:10px}.bd-mgrid{grid-template-columns:1fr}}
+
+.bd-del.sure{background:var(--danger);color:var(--on-accent,#fff);border-radius:8px;padding:6px 10px}
 </style>
 </head>
 <body>
@@ -51605,7 +51607,7 @@ startup();
    когда её нет, значит скрипт умер по дороге, и надо чинить кэш.
    Номер выпуска тут же: сторож сверяет его с номером в разметке и ловит
    случай, когда служебный поток отдал файлы от разных версий. */
-window.PHYSIM_BUILD = '12.6.0';
+window.PHYSIM_BUILD = '12.6.1';
 window.PHYSIM_READY = true;
 
 ;
@@ -53589,6 +53591,12 @@ function bdApplyLabel(o,p){
 }
 
 /* ---------------- окно подписи у фигуры ---------------- */
+/* касание мимо окна подписи или меню закрывает их — и сразу срабатывает там, куда нажали */
+document.addEventListener('pointerdown',e=>{ if(!boardOpen()||!e.target.closest) return;
+  if(!e.target.closest('#bd-pop')) bdHidePop();
+  if(!e.target.closest('#bd-menu-pop,#bd-menu')) hideMenus(); },true);
+/* окно подписи глушит нажатия первые 0,4 с: это второе касание двойного тапа, а не выбор */
+document.addEventListener('click',e=>{ const p=e.target&&e.target.closest&&e.target.closest('#bd-pop'); if(e.isTrusted&&p&&p._openedAt&&performance.now()-p._openedAt<400){ e.stopPropagation(); e.preventDefault(); } },true);
 function bdHidePop(){ const p=document.getElementById('bd-pop'); if(p) p.classList.add('hidden'); }
 function bdEdit(o,fresh){
   const pop=document.getElementById('bd-pop'); if(!pop) return;
@@ -53627,8 +53635,12 @@ function bdEdit(o,fresh){
     `<div class="bd-err hidden"></div><div class="bd-row bd-end"><button class="bd-del">Удалить</button></div>`;
   const anc=bdAnchorPt(o), [sx,sy]=bdS(anc[0],anc[1]), cvr=document.getElementById('bd-cv').getBoundingClientRect();
   pop.classList.remove('hidden'); const w=pop.offsetWidth, h=pop.offsetHeight;
-  pop.style.left=Math.max(8,Math.min(cvr.left+sx-w/2,innerWidth-w-8))+'px';
-  pop.style.top=Math.max(cvr.top+8,Math.min(cvr.top+sy-h-18<cvr.top+8?cvr.top+sy+22:cvr.top+sy-h-18,innerHeight-h-8))+'px';
+  /* Окно — над фигурой, а если там тесно — под ней, но никогда не под пальцем,
+     которым только что коснулись: второе касание «двойного тапа» иначе
+     попадало в кнопку окна. И не поверх панели инструментов. */
+  pop.style.left=Math.max(cvr.left+8,Math.min(cvr.left+sx-w/2,innerWidth-w-8))+'px';
+  let top=cvr.top+sy-h-28; if(top<cvr.top+8) top=cvr.top+sy+34; pop.style.top=Math.max(cvr.top+8,Math.min(top,innerHeight-h-110))+'px';
+  pop._openedAt=performance.now();
   const inp=pop.querySelector('.bd-in'), err=pop.querySelector('.bd-err');
   const touch=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
   if(inp&&!touch) setTimeout(()=>inp.focus(),30);
@@ -53642,7 +53654,8 @@ function bdEdit(o,fresh){
   if(inp) inp.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter') apply(inp.value); if(e.key==='Escape') bdHidePop(); });
   pop.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ if(inp) inp.value=b.dataset.c; apply(b.dataset.c); });
   pop.querySelector('.bd-x').onclick=()=>apply(inp?inp.value:'');
-  pop.querySelector('.bd-del').onclick=()=>{ bdPush(); bdRemove([o]); bdSave(); bdHidePop(); };
+  const del=pop.querySelector('.bd-del');
+  del.onclick=()=>{ if(!del.classList.contains('sure')){ del.classList.add('sure'); del.textContent='Точно удалить?'; return; } bdPush(); bdRemove([o]); bdSave(); bdHidePop(); };
   pop.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>{ bdPush(); BOARD.objs=BOARD.objs.filter(q=>!(q.type==='pin'&&q.a&&q.a.on===o.id));
     const k=b.dataset.pin; if(k!=='none'){ let lx=0; if(k==='a') lx=o.type==='rod'?-o.L/2:-o.bw/2; if(k==='b') lx=o.type==='rod'?o.L/2:o.bw/2; const p=bdL2W(o,lx,0);
       BOARD.objs.push({id:bdNewId(),type:'pin',a:{on:o.id,lx,ly:0},x:p[0],y:p[1]}); } bdSave(); bdEdit(o); });
@@ -53664,6 +53677,11 @@ function bdAnchorPt(o){
   if(o.type==='pulley') return [o.x,o.y+o.r];
   if(o.type==='pin') return bdEnd(o.a)||[0,0];
   return [0,0];
+}
+/* ластик: стирает фигуру под точкой; рукописные штрихи — тоже, по одному */
+function bdEraseAt(px,py){
+  const [x,y]=bdM(px,py), o=bdAnyAt(x,y,16*bdPx()); if(!o) return false;
+  bdRemove([o]); BOARD.t=0; return true;
 }
 /* удалить фигуры и всё, что к ним прицеплено */
 function bdRemove(list){
@@ -54059,6 +54077,7 @@ function bdAttach(el,cv){
     g={k:'draw',pts:[[px,py]],pres:[e.pressure||0.5]};
   });
   cv.addEventListener('pointermove',e=>{
+    if(BOARD.tool==='erase'||g&&g.k==='erase'){ const q=pos(e); BOARD.cursor=q; } else BOARD.cursor=null;
     if(!ptrs.has(e.pointerId)) return; const [px,py]=pos(e); const p=ptrs.get(e.pointerId); p.x=px; p.y=py;
     if(pinch){ const ts=[...ptrs.values()].filter(q=>q.type==='touch'); if(ts.length<2) return; const [a,b]=ts, d=Math.hypot(a.x-b.x,a.y-b.y), cx=(a.x+b.x)/2, cy=(a.y+b.y)/2;
       const k=Math.max(0.25,Math.min(5,d/(pinch.d||1))), v0=pinch.v, ppm=Math.max(15,Math.min(400,v0.ppm*k));
@@ -54092,6 +54111,7 @@ function bdAttach(el,cv){
     if(s.k==='draw') bdStroke(s.pts,s.pres);
   };
   cv.addEventListener('pointerup',end); cv.addEventListener('pointercancel',e=>{ ptrs.delete(e.pointerId); g=null; pinch=null; BOARD.draft=null; });
+  cv.addEventListener('pointerleave',()=>{ BOARD.cursor=null; });
   cv.addEventListener('wheel',e=>{ e.preventDefault(); const [px,py]=pos(e), v=BOARD.view, k=Math.exp(-e.deltaY*0.0015), ppm=Math.max(15,Math.min(400,v.ppm*k));
     const wx=(px-v.ox)/v.ppm, wy=(bdH-py+v.oy)/v.ppm; BOARD.view={ppm,ox:px-wx*ppm,oy:py-bdH+wy*ppm}; },{passive:false});
   cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -54287,6 +54307,9 @@ function bdDraw(){
       const mx=Math.max(...keys.map(k=>Math.hypot(F[k].fx,F[k].fy))), sc=Math.min(80/mx,90)/ppm;
       for(const k of keys){ const f=F[k], m=Math.hypot(f.fx,f.fy); if(m<mx*0.02) continue; const p=S(f.x,f.y), e=S(f.x+f.fx*sc,f.y+f.fy*sc);
         bdArrow(ctx,p[0],p[1],e[0],e[1],colOf[k]||dang,2); ctx.fillStyle=colOf[k]||dang; ctx.font=font(11,true); ctx.fillText(`${k} ${bdNum2(m)}`,e[0]+4,e[1]-4); } } }
+  // кольцо ластика: что попадёт в него, то и сотрётся
+  if(BOARD.cursor&&BOARD.tool==='erase'){ const c=BOARD.cursor; ctx.strokeStyle=dang; ctx.lineWidth=1.5; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.arc(c[0],c[1],16,0,7); ctx.stroke(); ctx.setLineDash([]);
+    const [x,y]=bdM(c[0],c[1]), o=bdAnyAt(x,y,16*bdPx()); if(o){ ctx.save(); ctx.globalAlpha=.35; ctx.strokeStyle=dang; ctx.lineWidth=8; if(isBody(o)){ bdShapePath(ctx,o); ctx.stroke(); } else if(o.type==='line'){ const a=S(o.x1,o.y1), b=S(o.x2,o.y2); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } ctx.restore(); } }
   // рамка выделения и черновик штриха
   if(BOARD.band){ const g=BOARD.band; ctx.strokeStyle=acc; ctx.setLineDash([5,4]); ctx.lineWidth=1.2; ctx.strokeRect(Math.min(g.x0,g.x1),Math.min(g.y0,g.y1),Math.abs(g.x1-g.x0),Math.abs(g.y1-g.y0)); ctx.setLineDash([]); }
   if(BOARD.draft){ ctx.strokeStyle=BOARD.tool==='predict'?meas:(BOARD.ink||ink); ctx.lineWidth=2.5; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.beginPath(); BOARD.draft.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke();

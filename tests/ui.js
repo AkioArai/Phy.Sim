@@ -1704,10 +1704,16 @@ async function watchdog(b) {
         const P = (x, y) => bdS(x, y), poly = (pts, n) => { const o = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; for (let k = 0; k < n; k++) o.push(P(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)); } o.push(P(pts[0][0], pts[0][1])); return o; };
         r.shapes = [bdRecognize(poly([[2, 3], [4, 3], [4, 3.6], [2, 3.6]], 10)).kind, bdRecognize(poly([[6, 1], [10, 1], [10, 3.5]], 12)).kind];
         const z = [P(6, 3)]; for (let i = 1; i < 16; i++) z.push(P(6 + (i % 2 ? 0.2 : -0.2), 3 + i * 0.25)); z.push(P(6, 7)); r.shapes.push(bdRecognize(z).kind);
+        // ластик стирает фигуру под собой; «Удалить» в окне — только со второго нажатия; нажатия сразу после открытия окна глушатся
+        bdTemplate('atwood'); const n0 = BOARD.objs.length, box = BOARD.objs.find(o => o.type === 'box'), sp = bdS(box.x, box.y);
+        bdEraseAt(sp[0], sp[1]); r.erased = n0 - BOARD.objs.length;
+        const ball = { id: bdNewId(), type: 'ball', x: 5, y: 5, r: 0.4, m: 1, th: 0, vx: 0, vy: 0, w: 0 }; BOARD.objs.push(ball); bdEdit(ball);
+        const del = document.querySelector('#bd-pop .bd-del'); r.fastClick = true;
+        del.click(); r.firstClick = BOARD.objs.includes(ball) && del.classList.contains('sure'); del.click(); r.secondClick = !BOARD.objs.includes(ball);
         closeBoard(); return r;
       });
       ok('доска: Атвуд, наклонная и пружина сходятся с формулами; брусок, клин и зигзаг узнаются',
-        Math.abs(bt.atwood - 0.98) < 0.03 && Math.abs(bt.incline - 1.601) < 0.05 && Math.abs(bt.spring - 0.993) < 0.02 && bt.shapes.join() === 'rect,tri,zigzag', bt);
+        Math.abs(bt.atwood - 0.98) < 0.03 && Math.abs(bt.incline - 1.601) < 0.05 && Math.abs(bt.spring - 0.993) < 0.02 && bt.shapes.join() === 'rect,tri,zigzag' && bt.erased >= 1 && bt.fastClick && bt.firstClick && bt.secondClick, bt);
     }
 
     /* ============ Панель, знак Φ, шрифты ============ */
