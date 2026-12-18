@@ -1,0 +1,5 @@
+12.6.0 — the board becomes a real tool.
+• Move and zoom shapes and the sheet, select, undo and redo.
+• Blocks, wedges, springs, strings, pulleys, hinges, charges; live forces with values, graphs, energy.
+• Eight problem templates and an "On the board" button for mechanics problems.
+• Save, file, PNG and link; palm rejection with a stylus; handwriting from your own samples.

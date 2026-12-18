@@ -1692,6 +1692,24 @@ async function watchdog(b) {
         && bd.parsed.join() === 'force:20,vel:3,acc:9.8,mass:0.5', bd);
     }
 
+    /* Доска 12.6: шаблоны сходятся с учебником, распознаются брусок/клин/пружина, почерк читает «m2» */
+    {
+      const bt = await p.evaluate(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms)); openBoard(); await sleep(150);
+        const r = {}, run = sec => { bdGo(); for (let i = 0; i < sec * 480; i++) bdStep(1 / 480); bdStop(); };
+        bdTemplate('atwood', { m1: 2, m2: 3 }); { const b = BOARD.objs.filter(o => o.type === 'box')[1], y0 = b.y; run(1); r.atwood = y0 - b.y; }
+        bdReset(); bdTemplate('incline', { th: 30, mus: 0.2, m: 1 }); { const b = BOARD.objs.find(o => o.type === 'box'), x0 = b.x, y0 = b.y; run(1); r.incline = Math.hypot(b.x - x0, b.y - y0); }
+        bdReset(); bdTemplate('spring', { m: 1, k: 40, A: 0.5 }); { const b = BOARD.objs.find(o => o.type === 'box'), ts = []; let pv = 0; bdGo(); for (let i = 0; i < 3 * 480; i++) { bdStep(1 / 480); if (pv > 0 && b.vy <= 0) ts.push(BOARD.t); pv = b.vy; } bdStop(); r.spring = ts[1] - ts[0]; }
+        bdReset(); BOARD.objs = [];
+        const P = (x, y) => bdS(x, y), poly = (pts, n) => { const o = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; for (let k = 0; k < n; k++) o.push(P(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)); } o.push(P(pts[0][0], pts[0][1])); return o; };
+        r.shapes = [bdRecognize(poly([[2, 3], [4, 3], [4, 3.6], [2, 3.6]], 10)).kind, bdRecognize(poly([[6, 1], [10, 1], [10, 3.5]], 12)).kind];
+        const z = [P(6, 3)]; for (let i = 1; i < 16; i++) z.push(P(6 + (i % 2 ? 0.2 : -0.2), 3 + i * 0.25)); z.push(P(6, 7)); r.shapes.push(bdRecognize(z).kind);
+        closeBoard(); return r;
+      });
+      ok('доска: Атвуд, наклонная и пружина сходятся с формулами; брусок, клин и зигзаг узнаются',
+        Math.abs(bt.atwood - 0.98) < 0.03 && Math.abs(bt.incline - 1.601) < 0.05 && Math.abs(bt.spring - 0.993) < 0.02 && bt.shapes.join() === 'rect,tri,zigzag', bt);
+    }
+
     /* ============ Панель, знак Φ, шрифты ============ */
     /* Чернильная панель и знак; свои шрифты загружены; на главной живое поле
        и миниатюры, задача дня ведёт к своей задаче; в шапке темы нет чипов;

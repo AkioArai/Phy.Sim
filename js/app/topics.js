@@ -839,6 +839,7 @@ function renderPane(){
             <input type="text" autocomplete="off" spellcheck="false" placeholder="ответ${pr.unit?', '+pr.unit:''} — можно с единицами">
             <button class="btn primary check">Проверить</button>
             ${pr.setup&&pr.sim?'<button class="btn setup" title="Открыть модель с параметрами из условия">Собрать в модели</button>':''}
+            ${pr.sim&&typeof boardTemplateFor==='function'&&boardTemplateFor(pr.sim)?'<button class="btn board-go" title="Нарисовать условие на доске и оживить">На доске</button>':''}
             ${pr.hint?'<button class="btn hint">Подсказка</button>':''}
             <button class="btn reveal">Показать ответ</button>
             <span class="verdict" role="status" aria-live="polite"></span>
@@ -856,6 +857,7 @@ function renderPane(){
     pane.querySelectorAll('.problem').forEach(el=>{
       const i=+el.dataset.i, pr=t.problems[i], key=problemId(t,pr);
       const out=el.querySelector('.verdict'), inp=el.querySelector('input');
+      const bg=el.querySelector('.board-go'); if(bg) bg.onclick=()=>openBoardFor(pr.sim,pr.setup);
       const P=()=>pr.sim?rt(pr.sim).params:{};
       /* Ответ можно ввести с единицами: «2,5 мДж» в задаче про мкДж
          переводится сам, а «3 Н» в задаче про джоули получает не «не
