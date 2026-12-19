@@ -58,7 +58,7 @@ function bdDistTo(o,x,y){
   if(o.type==='ball') return Math.max(0,Math.hypot(x-o.x,y-o.y)-o.r);
   if(o.type==='rod'){ const e=bdRodEnds(o); return bdSegDist(x,y,e[0],e[1],e[2],e[3]).d; }
   if(o.type==='box'){ const l=bdW2L(o,x,y), dx=Math.max(0,Math.abs(l[0])-o.bw/2), dy=Math.max(0,Math.abs(l[1])-o.bh/2); return Math.hypot(dx,dy); }
-  if(o.type==='line') return bdSegDist(x,y,o.x1,o.y1,o.x2,o.y2).d;
+  if(o.type==='line'||o.type==='el') return bdSegDist(x,y,o.x1,o.y1,o.x2,o.y2).d;
   if(o.type==='pulley') return Math.max(0,Math.hypot(x-o.x,y-o.y)-o.r);
   if(o.type==='vec'){ const h=bdVecPts(o); return h?bdSegDist(x,y,h[0],h[1],h[2],h[3]).d:1e9; }
   if(o.type==='link'){ const a=bdEnd(o.a), b=bdEnd(o.b); if(!a||!b) return 1e9; if(o.via!=null){ const p=BOARD.objs.find(q=>q.id===o.via); if(p) return Math.min(bdSegDist(x,y,a[0],a[1],p.x,p.y).d,bdSegDist(x,y,b[0],b[1],p.x,p.y).d); } return bdSegDist(x,y,a[0],a[1],b[0],b[1]).d; }
@@ -354,11 +354,12 @@ function bdApplyLabel(o,p){
 /* касание мимо окна подписи или меню закрывает их — и сразу срабатывает там, куда нажали */
 document.addEventListener('pointerdown',e=>{ if(!boardOpen()||!e.target.closest) return;
   if(!e.target.closest('#bd-pop')) bdHidePop();
-  if(!e.target.closest('#bd-menu-pop,#bd-menu')) hideMenus(); },true);
+  if(!e.target.closest('#bd-menu-pop,#bd-menu,#bd-parts')) hideMenus(); },true);
 /* окно подписи глушит нажатия первые 0,4 с: это второе касание двойного тапа, а не выбор */
 document.addEventListener('click',e=>{ const p=e.target&&e.target.closest&&e.target.closest('#bd-pop'); if(e.isTrusted&&p&&p._openedAt&&performance.now()-p._openedAt<400){ e.stopPropagation(); e.preventDefault(); } },true);
 function bdHidePop(){ const p=document.getElementById('bd-pop'); if(p) p.classList.add('hidden'); }
 function bdEdit(o,fresh){
+  if(o.type==='el'&&typeof bcEdit==='function'){ bcEdit(o); return; }
   const pop=document.getElementById('bd-pop'); if(!pop) return;
   BOARD.focus=isBody(o)?o.id:BOARD.focus;
   const chip=(t,extra)=>`<button class="bd-chip" data-c="${t}"${extra||''}>${t}</button>`;
@@ -431,7 +432,7 @@ function bdEdit(o,fresh){
 }
 function bdAnchorPt(o){
   if(isBody(o)) return [o.x,o.y+(o.type==='ball'?o.r:o.type==='box'?o.bh/2:0)];
-  if(o.type==='line') return [(o.x1+o.x2)/2,(o.y1+o.y2)/2];
+  if(o.type==='line'||o.type==='el') return [(o.x1+o.x2)/2,(o.y1+o.y2)/2];
   if(o.type==='vec'){ const h=bdVecPts(o); return h?[h[2],h[3]]:[0,0]; }
   if(o.type==='link'){ const a=bdEnd(o.a), b=bdEnd(o.b)||a; return a?[(a[0]+b[0])/2,(a[1]+b[1])/2]:[0,0]; }
   if(o.type==='pulley') return [o.x,o.y+o.r];
@@ -460,6 +461,8 @@ function bdPrepare(){
 function bdGo(){
   bdHidePop();
   const bodies=bdBodies();
+  if(!bodies.length&&typeof bcHas==='function'&&bcHas()){ if(!BOARD.snap){ BOARD.snap={objs:JSON.parse(JSON.stringify(BOARD.objs))}; BOARD.t=0; }
+    BOARD.run=true; bdGoBtn(); bdHint(BOARD.objs.some(o=>o.kind==='sw'&&!o.on)?'Цепь собрана. Коснитесь ключа, чтобы замкнуть его':''); return; }
   if(!bodies.length){ bdHint('Сначала нарисуйте тело: круг — шар, прямоугольник — брусок, прямая с массой — стержень'); return; }
   const unl=BOARD.objs.filter(o=>o.type==='vec'&&!o.label);
   if(unl.length){ bdHint('Есть стрелка без подписи — нажмите на неё и подпишите (F = 20 Н, g = 9,8 м/с²)'); bdEdit(unl[0]); return; }
@@ -474,7 +477,7 @@ function bdGo(){
   BOARD.E0=null; BOARD.run=true; bdGoBtn();
 }
 function bdStop(){ if(BOARD.run&&BOARD.pred) bdComparePred(); BOARD.run=false; bdGoBtn(); }
-function bdReset(){ bdStop(); if(BOARD.snap){ BOARD.objs=BOARD.snap.objs; BOARD.snap=null; } BOARD.t=0; BOARD.hist=[]; BOARD.trails={}; BOARD.strobe=[];
+function bdReset(){ bdStop(); if(BOARD.snap){ BOARD.objs=BOARD.snap.objs; BOARD.snap=null; } BOARD.t=0; BOARD.hist=[]; BOARD.trails={}; BOARD.strobe=[]; if(typeof bcReset==='function') bcReset();
   for(const o of BOARD.objs) if(isBody(o)){ o.vx=0; o.vy=0; o.w=0; o._F={}; } bdSave(); }
 function bdGoBtn(){ const b=document.getElementById('bd-go'); if(!b) return; b.classList.toggle('on',BOARD.run);
   b.querySelector('span').textContent=BOARD.run?'Пауза':(BOARD.snap&&BOARD.t>0?'Дальше':'Оживить');
@@ -612,7 +615,8 @@ function bdLinks(dt,forcesOnly){
     const B=p.b&&p.b.on!=null?BOARD.objs.find(o=>o.id===p.b.on):null; bdPinSolve(A,[p.a.lx||0,p.a.ly||0],B,B?[p.b.lx||0,p.b.ly||0]:null,p.x,p.y,dt); }
 }
 function bdStep(dt){
-  const bodies=bdBodies(); if(!bodies.length) return; bdPrepare();
+  if(typeof bcStep==='function') bcStep(dt);
+  const bodies=bdBodies(); if(!bodies.length){ BOARD.t+=dt; return; } bdPrepare();
   for(const o of bodies){ o._acc={}; o._ext=[]; bdLoads(o,o._ext); }
   for(const L of BOARD.objs) if(L.type==='link'){ L._T=0; }
   bdLinks(dt,true);
@@ -709,6 +713,7 @@ function buildBoard(){
         ${T('bd-o-trail','След траектории','<path d="M4 18c4-10 10-12 16-12" stroke-dasharray="2 3"/><circle cx="20" cy="6" r="2"/>',' data-opt="trail"')}
         ${T('bd-o-strobe','Стробоскоп: тело каждые 0,2 с','<circle cx="5" cy="17" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="15" cy="9" r="2"/><circle cx="20" cy="8" r="2"/>',' data-opt="strobe"')}
         ${T('bd-pred','Предсказать: нарисуйте путь до запуска','<path d="M4 18c4-10 10-12 16-12"/><path d="M15 4l5 2-2 5"/>',' data-tool="predict"')}
+        ${T('bd-parts','Детали: блок, грузы, нить, элементы цепи','<path d="M4 4h7v7H4z"/><circle cx="16.5" cy="7.5" r="3.5"/><path d="M4 17h4M16 17h4M8 15v4M16 15v4M10 17h4"/>')}
         <i class="bd-sep"></i>
         <span class="bd-ink" id="bd-ink"></span>
       </div>
@@ -737,6 +742,7 @@ function buildBoard(){
         <li><b>Касание фигуры</b> — подпись, ось, сопротивление воздуха, удар. <b>Рука</b> двигает фигуры и лист, двумя пальцами — масштаб.</li>
         <li>Со стилусом палец только двигает лист — ладонь не рисует. Кнопка на стилусе — ластик.</li>
         <li><b>Почерк</b> в меню: напишите буквы и цифры по два раза — и доска начнёт читать подписи от руки.</li>
+        <li><b>Детали</b> (кнопка на панели): блок, груз и нить через блок — машина Атвуда за три касания; резистор, конденсатор, батарея, ключ, лампа и приборы — цепь, которую проводят от узла к узлу. Касание ключа во время работы замыкает его.</li>
       </ol>
       <button class="btn" id="bd-helpx">Понятно</button>
     </div>
@@ -766,6 +772,8 @@ function bdSetTool(t){ BOARD.tool=t; const el=document.getElementById('board'); 
   b.querySelector('svg').innerHTML=er?'<path d="M7 21h10M5 15l9-9 5 5-9 9H8z"/>':'<path d="M4 19l4-1 10-10-3-3L5 15z"/>';
   document.getElementById('bd-cv').style.cursor=t==='hand'?'grab':t==='erase'?'cell':'crosshair';
   if(t==='predict') bdHint('Нарисуйте путь, по которому, по-вашему, пойдёт выбранное тело');
+  const pb=el.querySelector('#bd-parts'); if(pb) pb.classList.toggle('on',t==='wire'||t==='rope');
+  if(t!=='rope') BOARD.ropeSel=null;
   if(t!=='select'){ BOARD.sel=[]; bdSelBar(); } }
 function bdPaint(){ const el=document.getElementById('board'); if(!el) return;
   el.querySelectorAll('[data-opt]').forEach(b=>b.classList.toggle('on',!!BOARD.opts[b.dataset.opt]));
@@ -781,7 +789,7 @@ function bdSelBar(){ const b=document.getElementById('bd-selbar'); if(b) b.class
 /* перемещение фигуры целиком (с тем, что на ней «написано») */
 function bdMoveObj(o,dx,dy){
   if(isBody(o)||o.type==='pulley'){ o.x+=dx; o.y+=dy; if(isBody(o)) for(const p of BOARD.objs) if(p.type==='pin'&&p.a.on===o.id){ p.x+=dx; p.y+=dy; } }
-  else if(o.type==='line'){ o.x1+=dx; o.y1+=dy; o.x2+=dx; o.y2+=dy; }
+  else if(o.type==='line'||o.type==='el'){ o.x1+=dx; o.y1+=dy; o.x2+=dx; o.y2+=dy; }
   else if(o.type==='vec'&&o.on==null){ o.x+=dx; o.y+=dy; }
   else if(o.type==='ink') o.pts=o.pts.map(p=>[p[0]+dx,p[1]+dy]);
   else if(o.type==='link'){ for(const e of [o.a,o.b]) if(e&&e.on==null&&e.x!=null){ e.x+=dx; e.y+=dy; } }
@@ -790,7 +798,7 @@ function bdMoveObj(o,dx,dy){
 function bdRotateObj(o,ang,cx,cy){
   const R=(x,y)=>{ const c=Math.cos(ang), s=Math.sin(ang), dx=x-cx, dy=y-cy; return [cx+dx*c-dy*s, cy+dx*s+dy*c]; };
   if(isBody(o)){ const p=R(o.x,o.y); o.x=p[0]; o.y=p[1]; o.th+=ang; }
-  else if(o.type==='line'){ const a=R(o.x1,o.y1), b=R(o.x2,o.y2); o.x1=a[0]; o.y1=a[1]; o.x2=b[0]; o.y2=b[1]; }
+  else if(o.type==='line'||o.type==='el'){ const a=R(o.x1,o.y1), b=R(o.x2,o.y2); o.x1=a[0]; o.y1=a[1]; o.x2=b[0]; o.y2=b[1]; }
   else if(o.type==='vec'){ const c=Math.cos(ang), s=Math.sin(ang), dx=o.dx, dy=o.dy; o.dx=dx*c-dy*s; o.dy=dx*s+dy*c; if(o.on==null){ const p=R(o.x,o.y); o.x=p[0]; o.y=p[1]; } }
   else if(o.type==='ink') o.pts=o.pts.map(p=>R(p[0],p[1]));
   else if(o.type==='pulley'){ const p=R(o.x,o.y); o.x=p[0]; o.y=p[1]; }
@@ -806,7 +814,7 @@ function bdGrabAt(px,py){
   const o=bdAnyAt(x,y,16*bdPx()); return o?{o,h:'move'}:null;
 }
 function bdAttach(el,cv){
-  const ctx=cv.getContext('2d');
+  const ctx=cv.getContext('2d'); if(typeof SKETCH!=='undefined') SKETCH.wrap(ctx);
   const fit=()=>{ const r=cv.getBoundingClientRect(), d=Math.min(devicePixelRatio||1,2); if(!r.width) return; bdW=r.width; bdH=r.height;
     cv.width=Math.round(bdW*d); cv.height=Math.round(bdH*d); ctx.setTransform(d,0,0,d,0,0); };
   BOARD.fit=fit; BOARD.ctx=ctx; BOARD.cv=cv;
@@ -826,6 +834,9 @@ function bdAttach(el,cv){
     let tool=BOARD.tool; if(e.button===5||(e.buttons&32)||(e.pointerType==='pen'&&e.button===2)) tool='erase';
     if(e.button===1||e.button===2&&e.pointerType==='mouse') tool='pan';
     if(panOnly) tool='pan';
+    if(tool!=='pan'&&typeof bcTapSwitch==='function'&&bcTapSwitch(px,py)) return;
+    if(tool==='wire'){ g={k:'wire'}; bcWireStart(px,py); return; }
+    if(tool==='rope'){ bcRopeTap(px,py); return; }
     if(BOARD.run&&tool!=='pan'&&tool!=='hand') bdStop();
     if(tool==='erase'){ bdPush(); g={k:'erase'}; bdEraseAt(px,py); return; }
     if(tool==='pan'){ g={k:'pan',x:px,y:py,v:Object.assign({},BOARD.view)}; return; }
@@ -846,6 +857,7 @@ function bdAttach(el,cv){
       BOARD.view={ppm,ox:cx-wx*ppm,oy:cy-bdH+wy*ppm}; return; }
     if(!g) return;
     if(g.k==='erase'){ bdEraseAt(px,py); return; }
+    if(g.k==='wire'){ bcWireMove(px,py); return; }
     if(g.k==='pan'){ BOARD.view.ox=g.v.ox+(px-g.x); BOARD.view.oy=g.v.oy+(py-g.y); return; }
     if(g.k==='band'){ g.x1=px; g.y1=py; BOARD.band=g; return; }
     if(g.k==='selmove'){ const [x,y]=bdM(px,py), dx=x-g.last[0], dy=y-g.last[1]; g.last=[x,y]; for(const o of BOARD.objs) if(BOARD.sel.includes(o.id)) bdMoveObj(o,dx,dy); return; }
@@ -864,6 +876,7 @@ function bdAttach(el,cv){
     ptrs.delete(e.pointerId); if(pinch){ if([...ptrs.values()].filter(q=>q.type==='touch').length<2) pinch=null; return; }
     const s=g; g=null; BOARD.draft=null; BOARD.band=null; if(!s) return;
     if(s.k==='erase'){ bdSave(); return; }
+    if(s.k==='wire'){ bcWireEnd(); return; }
     if(s.k==='grab'){ if(!s.moved) bdEdit(s.hit.o); bdSave(); return; }
     if(s.k==='selmove'){ bdSave(); return; }
     if(s.k==='band'){ const a=bdM(Math.min(s.x0,s.x1),Math.max(s.y0,s.y1)), b=bdM(Math.max(s.x0,s.x1),Math.min(s.y0,s.y1));
@@ -895,6 +908,7 @@ function bdAttach(el,cv){
     else if(b.dataset.s==='rot'){ let cx=0,cy=0; sel.forEach(o=>{ const p=bdAnchorPt(o); cx+=p[0]; cy+=p[1]; }); cx/=sel.length; cy/=sel.length; sel.forEach(o=>bdRotateObj(o,Math.PI/12,cx,cy)); }
     bdSelBar(); bdSave(); });
   $b('#bd-menu').onclick=e=>{ e.stopPropagation(); bdMenu(); };
+  $b('#bd-parts').onclick=e=>{ e.stopPropagation(); const m=$b('#bd-menu-pop'); if(!m.classList.contains('hidden')&&m.classList.contains('bd-parts')){ m.classList.add('hidden'); return; } bcPartsMenu(); };
   $b('#bd-file').onchange=()=>{ const f=$b('#bd-file').files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); bdPush(); bdLoad(d); BOARD.name=d.name||f.name.replace(/\.json$/,''); $b('#bd-name').textContent=BOARD.name; bdSave(); bdToast('Доска открыта из файла'); }catch(_){ bdToast('Это не файл доски'); } }; rd.readAsText(f); $b('#bd-file').value=''; };
   el.addEventListener('keydown',e=>{
     if(e.target.closest('input,textarea')) return;
@@ -912,9 +926,11 @@ function bdAttach(el,cv){
 }
 function hideMenus(){ const m=document.getElementById('bd-menu-pop'); if(m) m.classList.add('hidden'); }
 function bdMenu(){
-  const m=document.getElementById('bd-menu-pop'); if(!m.classList.contains('hidden')){ m.classList.add('hidden'); return; }
+  const m=document.getElementById('bd-menu-pop'); if(!m.classList.contains('hidden')&&!m.classList.contains('bd-parts')){ m.classList.add('hidden'); return; }
+  m.classList.remove('bd-parts'); m.style.left=''; m.style.top=''; m.style.right='';
   const boards=Object.keys(LS.get('boards',{})||{});
   m.innerHTML=`<div class="bd-mh">Шаблоны задач</div><div class="bd-mgrid">${Object.keys(BD_TEMPLATES).map(k=>`<button data-tpl="${k}">${BD_TEMPLATES[k].t}</button>`).join('')}</div>
+    <div class="bd-mh">Цепи</div><div class="bd-mgrid">${typeof BC_TEMPLATES!=='undefined'?Object.keys(BC_TEMPLATES).map(k=>`<button data-ct="${k}">${BC_TEMPLATES[k].t}</button>`).join(''):''}</div>
     <div class="bd-mh">Доски</div>
     <div class="bd-mrow"><button data-m="new">Новая</button><button data-m="dup">Копия этой</button>${boards.length>1?`<select data-m="open"><option value="">Открыть…</option>${boards.map(n=>`<option${n===BOARD.name?' selected':''}>${n.replace(/</g,'&lt;')}</option>`).join('')}</select>`:''}</div>
     <div class="bd-mrow"><button data-m="png">Картинка PNG</button><button data-m="json">В файл</button><button data-m="load">Из файла</button><button data-m="link">Ссылка</button></div>
@@ -925,6 +941,7 @@ function bdMenu(){
   m.classList.remove('hidden');
   const close=()=>m.classList.add('hidden');
   m.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{ close(); bdTemplate(b.dataset.tpl); });
+  m.querySelectorAll('[data-ct]').forEach(b=>b.onclick=()=>{ close(); bcTemplate(b.dataset.ct); });
   m.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{ BOARD.opts[b.dataset.o]=!BOARD.opts[b.dataset.o]; bdPaint(); b.classList.toggle('on'); });
   const sel=m.querySelector('select[data-m="open"]'); if(sel) sel.onchange=()=>{ const all=LS.get('boards',{})||{}; if(all[sel.value]){ bdSave(); BOARD.name=sel.value; bdLoad(all[sel.value]); document.getElementById('bd-name').textContent=BOARD.name; close(); } };
   m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{ const k=b.dataset.m; close();
@@ -940,7 +957,7 @@ function bdMenu(){
   });
 }
 function bdFitAll(){
-  const pts=[]; for(const o of BOARD.objs){ if(o.type==='vec'&&o.on==null) continue; pts.push(bdAnchorPt(o)); if(o.type==='line') pts.push([o.x1,o.y1],[o.x2,o.y2]); if(isBody(o)) pts.push([o.x,o.y]); }
+  const pts=[]; for(const o of BOARD.objs){ if(o.type==='vec'&&o.on==null) continue; pts.push(bdAnchorPt(o)); if(o.type==='line'||o.type==='el') pts.push([o.x1,o.y1],[o.x2,o.y2]); if(isBody(o)) pts.push([o.x,o.y]); }
   if(!pts.length) return; let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const p of pts){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
   // свободная часть листа: снизу кнопки и график, сверху таблица сил
   const top=110, bottom=BOARD.opts.graph?220:120, H=Math.max(120,bdH-top-bottom), W=Math.max(120,bdW-40);
@@ -988,7 +1005,7 @@ function bdLoop(){
     const dt=Math.min(0.05,(now-prev)/1000); prev=now;
     if(BOARD.run){ const n=Math.max(1,Math.round(dt*480)); for(let i=0;i<n;i++) bdStep(dt/n); acc+=dt; if(acc>=1/30){ acc=0; bdRecord(); }
       const vw=bdW/BOARD.view.ppm, vh=bdH/BOARD.view.ppm;
-      if(bdBodies().every(o=>{ const s=bdS(o.x,o.y); return s[0]<-bdW*2||s[0]>bdW*3||s[1]<-bdH*2||s[1]>bdH*3; })) bdStop(); void vw; void vh; }
+      if(bdBodies().length&&bdBodies().every(o=>{ const s=bdS(o.x,o.y); return s[0]<-bdW*2||s[0]>bdW*3||s[1]<-bdH*2||s[1]>bdH*3; })) bdStop(); void vw; void vh; }
     bdDraw(); BOARD.raf=requestAnimationFrame(tick);
   };
   BOARD.raf=requestAnimationFrame(tick);
@@ -1022,7 +1039,7 @@ function bdDraw(){
   if(BOARD.opts.strobe) for(const fr of BOARD.strobe) for(const b of fr){ ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=b.type==='rod'?4:1.5; bdShapePath(ctx,b); ctx.stroke(); ctx.globalAlpha=1; }
   for(const o of BOARD.objs){
     const hl=sel.has(o.id);
-    if(o.type==='ink'){ ctx.strokeStyle=o.color||ink2; ctx.lineWidth=o.wd||2.2; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.beginPath(); o.pts.forEach((p,i)=>{ const q=S(p[0],p[1]); i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]); }); ctx.stroke(); }
+    if(o.type==='ink'){ ctx.strokeStyle=o.color||ink2; ctx.lineWidth=o.wd||2.2; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.beginPath(); o.pts.forEach((p,i)=>{ const q=S(p[0],p[1]); i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]); }); ctx._skOff=true; ctx.stroke(); ctx._skOff=false; }
     else if(o.type==='line'){ const a=S(o.x1,o.y1), b=S(o.x2,o.y2);
       ctx.strokeStyle=hl?acc:ink; ctx.lineWidth=3; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
       const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, ux=(b[0]-a[0])/L, uy=(b[1]-a[1])/L; ctx.lineWidth=1.2; ctx.strokeStyle=ink3;
@@ -1072,10 +1089,11 @@ function bdDraw(){
     const [x,y]=bdM(c[0],c[1]), o=bdAnyAt(x,y,16*bdPx()); if(o){ ctx.save(); ctx.globalAlpha=.35; ctx.strokeStyle=dang; ctx.lineWidth=8; if(isBody(o)){ bdShapePath(ctx,o); ctx.stroke(); } else if(o.type==='line'){ const a=S(o.x1,o.y1), b=S(o.x2,o.y2); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } ctx.restore(); } }
   // рамка выделения и черновик штриха
   if(BOARD.band){ const g=BOARD.band; ctx.strokeStyle=acc; ctx.setLineDash([5,4]); ctx.lineWidth=1.2; ctx.strokeRect(Math.min(g.x0,g.x1),Math.min(g.y0,g.y1),Math.abs(g.x1-g.x0),Math.abs(g.y1-g.y0)); ctx.setLineDash([]); }
-  if(BOARD.draft){ ctx.strokeStyle=BOARD.tool==='predict'?meas:(BOARD.ink||ink); ctx.lineWidth=2.5; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.beginPath(); BOARD.draft.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke();
+  if(BOARD.draft){ ctx.strokeStyle=BOARD.tool==='predict'?meas:(BOARD.ink||ink); ctx.lineWidth=2.5; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.beginPath(); BOARD.draft.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx._skOff=true; ctx.stroke(); ctx._skOff=false;
     // пока ведёте прямую — длина и угол
     const d=BOARD.draft, a=d[0], b=d[d.length-1]; if(d.length>4){ const A=bdM(a[0],a[1]), B=bdM(b[0],b[1]), L=Math.hypot(B[0]-A[0],B[1]-A[1]);
       if(L>0.3){ ctx.fillStyle=ink3; ctx.font=font(11); ctx.fillText(`${bdNum2(L)} м · ${Math.round(Math.atan2(B[1]-A[1],B[0]-A[0])*180/Math.PI)}°`,b[0]+10,b[1]+16); } } }
+  if(typeof bcDraw==='function') bcDraw(ctx);
   bdInfo(); if(BOARD.opts.graph) bdGraph();
 }
 function bdInfo(){
@@ -1093,6 +1111,7 @@ function bdGraph(){
   const cv=document.getElementById('bd-graph'); if(!cv) return; const c=cv.getContext('2d'), W=cv.width, H=cv.height, k=BOARD.gk||'v', h=BOARD.hist;
   c.fillStyle=bdCss('--panel'); c.fillRect(0,0,W,H); c.strokeStyle=bdCss('--line'); c.strokeRect(0.5,0.5,W-1,H-1);
   c.fillStyle=bdCss('--ink-3'); c.font='11px ui-monospace,monospace';
+  if(!bdBodies().length&&typeof bcGraphInto==='function'&&bcGraphInto(c,W,H)) return;
   if(h.length<2){ c.fillText('графики — после «Оживить»',12,H/2); return; }
   const series=k==='E'?[['K',r=>r.K,bdCss('--accent')],['U',r=>r.U,bdCss('--measure')],['K+U+пружины',r=>r.K+r.U+r.S,bdCss('--ink-2')]]:[[k,r=>r[k],bdCss('--accent')]];
   let lo=1e9,hi=-1e9; for(const r of h) for(const s of series){ const y=s[1](r); lo=Math.min(lo,y); hi=Math.max(hi,y); } if(hi-lo<1e-6){ hi+=1; lo-=1; }

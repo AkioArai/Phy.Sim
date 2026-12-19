@@ -1306,7 +1306,7 @@ async function watchdog(b) {
         reading_: document.querySelector('#readbar i').style.transform, upward: !document.querySelector('.to-top').classList.contains('hidden') };
     });
     ok('раздел в цвете: значок в дереве, в шапке только время чтения (5.0), полоса чтения и «наверх»',
-      sectionOf.treeColor && sectionOf.color_ === '#ea580c' && sectionOf.noChips && /^· \d+ мин$/.test(sectionOf.summary) &&
+      sectionOf.treeColor && /^#|^rgb/.test(sectionOf.color_) && sectionOf.noChips && /^· \d+ мин$/.test(sectionOf.summary) &&
       /scaleX\(0\.[1-9]/.test(sectionOf.reading_) && sectionOf.upward, sectionOf);
 
     /* Главный экран: при запуске, разделы открывают первую неосвоенную тему */
@@ -1316,18 +1316,19 @@ async function watchdog(b) {
       await hp.route('**cdnjs.cloudflare.com**', r => r.abort());
       await hp.goto(url); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
       // 12.5: главная — карта курса: раздел — линия своего цвета, тема — станция
-      const home = await hp.evaluate(() => ({ isVisible: homeOpen(), sectionCount: document.querySelectorAll('#home .h13-sname').length,
-        colors: [...document.querySelectorAll('#home .h13-line')].map(x => getComputedStyle(x).getPropertyValue('--sec').trim()),
-        searchOf: !document.querySelector('#hm-search'), thumbs: document.querySelectorAll('#home .h13-art').length }));
-      await hp.click('#home .h13-sname[data-sec="optics"]'); await hp.waitForTimeout(250);
+      // 13.0: главная — тетрадь: оглавление разделов с формулой и засечками прогресса
+      const home = await hp.evaluate(() => ({ isVisible: homeOpen(), sectionCount: document.querySelectorAll('#home .nb-name[data-sec]').length,
+        formulas: [...document.querySelectorAll('#home .nb-f')].map(x => x.textContent.trim()),
+        searchOf: !document.querySelector('#hm-search'), tallies: document.querySelectorAll('#home .nb-tally').length }));
+      await hp.click('#home .nb-name[data-sec="optics"]'); await hp.waitForTimeout(250);
       const topic_ = await hp.evaluate(() => ({ topic_: S.topic.id, isHiddenNow: !homeOpen() }));
       await hp.click('#tbrand'); await hp.waitForTimeout(200);
-      const again_ = await hp.evaluate(() => ({ isVisible: homeOpen(), continueIt: (document.querySelector('#home .h13-cont') || {}).textContent || '' }));
+      const again_ = await hp.evaluate(() => ({ isVisible: homeOpen(), continueIt: (document.querySelector('#home .nb-cont') || {}).textContent || '' }));
       await hp.evaluate(() => { S.settings.startScreen = 'last'; applySettings(); });
       await hp.reload(); await hp.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {}); await hp.waitForTimeout(500);
       const noHome = await hp.evaluate(() => ({ isVisible: homeOpen(), topic_: S.topic.id }));
-      ok('главный экран: 7 разделов в своих цветах, раздел ведёт в тему, «Главная» возвращает, настройка «сразу тема»',
-        home.isVisible && home.sectionCount === 7 && new Set(home.colors).size === 7 && home.searchOf && home.thumbs === 7 &&
+      ok('главный экран: 7 разделов с формулой и прогрессом, раздел ведёт в тему, «Главная» возвращает, настройка «сразу тема»',
+        home.isVisible && home.sectionCount === 7 && new Set(home.formulas).size === 7 && home.searchOf && home.tallies === 7 &&
         topic_.topic_ === 'op.matter' && topic_.isHiddenNow && again_.isVisible && /Взаимодействие излучения/.test(again_.continueIt) &&
         !noHome.isVisible && noHome.topic_ === 'op.matter' && hErrs.length === 0, { home: home, topic_: topic_, again_, noHome, hErrs });
 
@@ -1658,7 +1659,7 @@ async function watchdog(b) {
         openHome();
         const bg = (el, pseudo) => el ? getComputedStyle(el, pseudo || null).backgroundImage : 'нет элемента';
         const r = { header_: bg(document.querySelector('.chead'), '::before'), hero: bg(document.querySelector('.hm-hero'), '::before'),
-          sectionOf: bg(document.querySelector('.h13-stops'), '::before'), buttonOf: bg(document.querySelector('.btn.primary')) };
+          sectionOf: bg(document.querySelector('.nb-tally')), buttonOf: bg(document.querySelector('.btn.primary')) };
         closeHome(); return r;
       });
       ok('декоративных градиентов нет', Object.values(deg).every(x => !/gradient/.test(x)), deg);
@@ -1716,6 +1717,26 @@ async function watchdog(b) {
         Math.abs(bt.atwood - 0.98) < 0.03 && Math.abs(bt.incline - 1.601) < 0.05 && Math.abs(bt.spring - 0.993) < 0.02 && bt.shapes.join() === 'rect,tri,zigzag' && bt.erased >= 1 && bt.fastClick && bt.firstClick && bt.secondClick, bt);
     }
 
+    /* Доска (13.0): детали и цепи. RC-цепь за τ = (R + r)·C заряжает конденсатор до 63 % ЭДС;
+       Атвуд со столом из деталей: a = g(1 − μ)/2, нить проводится касаниями груз → блок → груз */
+    {
+      const bc = await p.evaluate(() => {
+        openBoard(); const r = {};
+        bcTemplate('rc'); BOARD.objs.find(o => o.kind === 'sw').on = true; bdGo(); bdStop();
+        const C = BOARD.objs.find(o => o.kind === 'C'), tau = (100 + 0.5) * 1e-3; let t = 0;
+        while (t < tau) { bdStep(1 / 480); t += 1 / 480; } r.rc = C.u / 6;
+        bdReset(); BOARD.objs = []; BOARD.mu = 0.3; bcPart('table'); bcPart('box'); bcPart('box');
+        const bx = BOARD.objs.filter(o => o.type === 'box'), pl = BOARD.objs.find(o => o.type === 'pulley'); bdSetTool('rope');
+        for (const o of [bx[0], pl, bx[1]]) { const q = bdS(o.x, o.y); bcRopeTap(q[0], q[1]); }
+        r.rope = BOARD.objs.filter(o => o.type === 'link' && o.kind === 'rope' && o.b).length;
+        const y0 = bx[1].y; bdGo(); bdStop(); t = 0; while (t < 0.5) { bdStep(1 / 480); t += 1 / 480; }
+        r.drop = y0 - bx[1].y; r.expect = 9.8 * (1 - 0.3) / 2 * 0.25 / 2;
+        bdReset(); BOARD.objs = []; bdSetTool('pen'); closeBoard(); return r;
+      });
+      ok('доска: RC-цепь заряжается до 63 % за τ, Атвуд со столом из деталей сходится с a = g(1 − μ)/2',
+        Math.abs(bc.rc - 0.632) < 0.01 && bc.rope === 1 && Math.abs(bc.drop - bc.expect) / bc.expect < 0.03, bc);
+    }
+
     /* ============ Панель, знак Φ, шрифты ============ */
     /* Чернильная панель и знак; свои шрифты загружены; на главной живое поле
        и миниатюры, задача дня ведёт к своей задаче; в шапке темы нет чипов;
@@ -1729,14 +1750,16 @@ async function watchdog(b) {
         const bar2 = getComputedStyle(document.querySelector('.topbar')).backgroundColor;
         // 9.0: полоса — цвета --bar (бумага днём, графит вечером)
         const barColor = getComputedStyle(document.querySelector('.topbar')).getPropertyValue('--bar').trim().replace('#', '');
-        r.panelOf = document.documentElement.dataset.bar === 'light' && bar2 === `rgb(${[0, 2, 4].map(i => parseInt(barColor.substr(i, 2), 16)).join(', ')})` && !!document.querySelector('#tbrand');
+        // 13.0: полоса — цвета листа, знак — улитка (маска), а не старый Φ
+        const brandMask = getComputedStyle(document.querySelector('#tbrand'), '::before');
+        r.panelOf = !/rgba\(0, 0, 0, 0\)/.test(bar2) && !!barColor && /url/.test(brandMask.maskImage || brandMask.webkitMaskImage || '');
         await document.fonts.ready;
         await Promise.all(['600 20px "IBM Plex Sans"', '16px "IBM Plex Sans"', '12px "IBM Plex Mono"', '16px Literata', 'italic 16px Literata'].map(f => document.fonts.load(f, 'Ая')));
         r.fontsOf = document.fonts.check('600 20px "IBM Plex Sans"', 'Ая') && document.fonts.check('12px "IBM Plex Mono"', 'Ая') && document.fonts.check('16px Literata', 'Ая')
           && [...document.fonts].some(f => /Literata/.test(f.family) && f.status === 'loaded');
         openHome(); await sleep(400);
-        r.fieldOf = document.querySelectorAll('#home .h13-line').length === 7 && document.querySelectorAll('#home .h13-stop').length >= 30
-          && document.querySelectorAll('#home .h13-art').length === 7 && !document.querySelector('#home canvas[data-mini]');
+        r.fieldOf = document.querySelectorAll('#home .nb-sec').length === 7 && document.querySelectorAll('#home .nb-topic').length >= 30
+          && document.querySelectorAll('#home .nb-f').length === 7 && !document.querySelector('#home canvas[data-mini]');
         r.signOf = !!document.querySelector('#tbrand svg ellipse') && /svg/.test(document.querySelector('link[rel=icon]').href);
         r.noExtras = !document.querySelector('#home .hm-q, #home .hm-tools, #home .hm4-heat, #home .hm-foot');
         const btnOf = document.querySelector('#hm-task-go'), pod = { term: btnOf.dataset.t, i: btnOf.dataset.i };
@@ -1780,11 +1803,10 @@ async function watchdog(b) {
         const sleep = ms => new Promise(r => setTimeout(r, ms));
         const r = {};
         S.settings.theme = 'light'; applySettings(); openHome(); await sleep(300);
-        const bg = getComputedStyle(document.querySelector('#home .hm13')).backgroundColor.match(/\d+/g).map(Number);
+        const bg = getComputedStyle(document.querySelector('#home')).backgroundColor.match(/\d+/g).map(Number);
         r.lightTheme = bg[0] > 200 && bg[1] > 200 && bg[2] > 200;
-        const logo = [...document.querySelectorAll('#home .h13-art')];
-        // 10.3: на плитках главной — плоские рисунки разделов; в оглавлении — квадратик цвета раздела
-        r.icons = logo.length === 7 && logo.every(svg => !svg.querySelector('linearGradient') && getComputedStyle(svg).backgroundColor.match(/\d+/g).slice(3).join() === '0')
+        // 13.0: картинок у разделов нет — их главная формула; в оглавлении — метка раздела
+        r.icons = document.querySelectorAll('#home .nb-f').length === 7 && !document.querySelector('#home svg linearGradient')
           && document.querySelectorAll('#tree .sec-ic.sec-mark circle, .sec>.hd .sec-mark circle').length >= 7;
         closeHome(); openTopic('mech.energy'); await sleep(150);
         const sp = document.querySelector('#simpane'); sp.style.width = '500px'; sp.style.flex = '0 0 500px';
@@ -1819,8 +1841,9 @@ async function watchdog(b) {
         r.spectrum = typeof homeFan === 'function';
         S.settings.theme = 'dark'; applySettings(); openHome(); await sleep(1500);
         // 12.5: вместо картинки — карта курса; линии раздела видны на тёмной теме
-        const rail = getComputedStyle(document.querySelector('#home .h13-stops'), '::before').backgroundColor;
-        r.film = document.querySelectorAll('#home .h13-stop').length >= 30 && !/rgba\(0, 0, 0, 0\)/.test(rail);
+        // 13.0: засечки прогресса видны на тёмной теме
+        const tick = document.querySelector('#home .nb-tally path.f');
+        r.film = document.querySelectorAll('#home .nb-topic').length >= 30 && !!tick && getComputedStyle(tick).stroke !== 'none';
         closeHome();
         // гидромеханика — тема механики сразу после импульса; отдельного раздела нет
         const mech = SECTIONS.find(s => s.id === 'mech').topics.map(t => t.id);
@@ -1949,14 +1972,15 @@ async function watchdog(b) {
         // титульный лист: заглавие, «Продолжить», оглавление с отточиями, рисунок с рябью
         openHome(); await sleep(300);
         // 10.3: «Продолжить» с кнопкой, разделы плитками, рисунок без подписи; ни выпуска, ни поиска, ни мастерской
-        r.title_ = !!$('#home .h13-cont [data-topic]') && document.querySelectorAll('#home .h13-map .h13-sname').length === 7
+        r.title_ = !!$('#home .nb-cont [data-topic]') && document.querySelectorAll('#home .nb-name[data-sec]').length === 7
           && !!$('#home #hm-board') && !$('#home figcaption') && !/выпуск|Рис\. 1/.test($('#home').textContent)
           && !$('#home #hm-search') && !$('#home #hm-workshop');
         closeHome();
         // облик: чернила вместо фиолетового, прямые углы, книжный шрифт темы
         const ks = getComputedStyle(document.documentElement);
-        r.look = ks.getPropertyValue('--radius').trim() === '3px' && prefGet('accent') === 'ink' && ks.getPropertyValue('--accent').trim().toLowerCase() === '#2346c8'
-          && /Literata/.test(getComputedStyle($('.chead h1')).fontFamily) && /IBM Plex Sans/.test(getComputedStyle(document.body).fontFamily);
+        // 13.0: тетрадь — прямые углы, одноцветные чернила, заголовки от руки
+        r.look = /^0(px)?$/.test(ks.getPropertyValue('--radius').trim()) && prefGet('accent') === 'ink' && document.documentElement.classList.contains('sketch')
+          && /Caveat/.test(getComputedStyle($('.chead h1')).fontFamily) && /Neucha/.test(getComputedStyle(document.body).fontFamily);
         // назад к колонкам: узлы на своих местах
         prefSet('deskLayout', 'classic'); await sleep(250);
         r.columnsOf = document.documentElement.dataset.lay === 'classic' && $('#app > .statusbar') !== null && $('#simpane > #timeline') !== null

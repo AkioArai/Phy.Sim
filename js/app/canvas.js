@@ -2,6 +2,7 @@
 /* ================================ ХОЛСТЫ =============================== */
 const scene=$('#scene'), overlay=$('#overlay');
 const sctx=scene.getContext('2d'), octx=overlay.getContext('2d');
+if(typeof SKETCH!=='undefined') SKETCH.wrap(sctx);   // линии сцен — карандашом (js/sketch.js)
 let CW=0,CH=0,DPR=1, gcanvas=[];
 function resize(){
   if(typeof layoutColumns==='function') layoutColumns();
@@ -622,9 +623,9 @@ function drawAxes(ctx,step,x0,x1,y0,y1){
   ctx.restore();
 }
 /* Семейство и кегль подписей на сцене — из настроек оформления. */
-const SCENE_FONTS={mono:'"IBM Plex Mono",ui-monospace,monospace',sans:'"IBM Plex Sans",system-ui,sans-serif',serif:'"Literata",Georgia,serif'};
+const SCENE_FONTS={hand:'Neucha,"IBM Plex Sans",system-ui,sans-serif',mono:'"IBM Plex Mono",ui-monospace,monospace',sans:'"IBM Plex Sans",system-ui,sans-serif',serif:'"Literata",Georgia,serif'};
 function sceneFont(px){
-  const f=SCENE_FONTS[prefGet('sceneFont')]||SCENE_FONTS.mono;
+  const f=SCENE_FONTS[prefGet('sceneFont')]||SCENE_FONTS.hand;
   return (px||prefGet('labelSize')||11)+'px '+f;
 }
 /* fit с местом под пояснением: рисунок w×h (центр cx, cy) вписывается в кадр
@@ -1151,7 +1152,7 @@ function drawGraphs(){
      истории уехать вперёд, как кривая переставала доставать до левого края. */
   const {t0,tMax,span}=graphAxis(a);
   a.def.graphs.forEach((g,gi)=>{
-    const cv=gcanvas[gi], ctx=cv.getContext('2d');
+    const cv=gcanvas[gi], ctx=cv.getContext('2d'); if(typeof SKETCH!=='undefined') SKETCH.wrap(ctx,{amp:0.6});
     const W=cv.width/DPR, Hh=cv.height/DPR;
     ctx.setTransform(DPR,0,0,DPR,0,0); ctx.clearRect(0,0,W,Hh);
     let lo=Infinity,hi=-Infinity;

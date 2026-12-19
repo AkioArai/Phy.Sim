@@ -113,14 +113,17 @@ for (const f of [...JS_FILES.filter(f => f.startsWith('js/topics/')), 'js/ops.js
 }
 const bundle = JS_FILES.map((f) => read(f)).join('\n;\n').replace(/<\/script>/gi, '<\\/script>');
 /* Свои шрифты (5.0.0) — туда же, в base64: в одном файле папки vendor/fonts нет. */
-const css = read('css/style.css').replace(/url\(\.\.\/vendor\/fonts\/([A-Za-z0-9_\-]+\.woff2)\)/g,
+const inlineFonts = (t) => t.replace(/url\(\.\.\/vendor\/fonts\/([A-Za-z0-9_\-]+\.woff2)\)/g,
   (_, f) => `url(data:font/woff2;base64,${readFileSync(join(root,'vendor/fonts',f)).toString('base64')})`);
+const css = inlineFonts(read('css/style.css'));
+const sketchCss = inlineFonts(read('css/sketch.css'));
 
 let html = read('index.html');
 /* replace() ВАЖНО: заменяем через функцию, а не строку — у строки-замены
    в String.replace есть спецсимволы ($$, $&, $` и т.п.), а бандл содержит
    буквальные '$$' (KaTeX-делимитер формул); строкой-заменой это бы обрезало. */
 html = html.replace('<link rel="stylesheet" href="css/style.css">', () => `<style>${css}</style>`);
+html = html.replace('<link rel="stylesheet" href="css/sketch.css">', () => `<style>${sketchCss}</style>`);
 // KaTeX: <link> и два <script> заменяем встроенными
 html = html.replace('<link rel="stylesheet" href="vendor/katex/katex.min.css">',
   () => `<style>${katexCssInlined()}</style>`);

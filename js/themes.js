@@ -12,6 +12,9 @@
    чего движок не задаёт (тени, герой главной), остаётся от неё. */
 
 const ENGINE_THEMES={
+  // 13.0: чёрная тетрадь, всё карандашом; цвета — только оттенки серого
+  notebook:  {name_:'Тетрадь',       tone:'dark',  bg:'#0a0a0a',sheet:'#0e0e0e',text_:'#ececec',accentColor:'#f4f4f4',pencil:'#cfcfcf',scene_:'#0b0b0b',mono:true},
+  paper:     {name_:'Лист',          tone:'light', bg:'#f3f2ee',sheet:'#fbfaf7',text_:'#161616',accentColor:'#111111',pencil:'#555555',scene_:'#fdfcfa',mono:true},
   blueprint: {name_:'Чертёж',        tone:'dark',  bg:'#0c2140',sheet:'#11305a',text_:'#e7eefc',accentColor:'#ffd166',pencil:'#ff8a5c',scene_:'#0e2850'},
   chalk:     {name_:'Доска',         tone:'dark',  bg:'#17221c',sheet:'#1e2c25',text_:'#eef1e6',accentColor:'#f2d06b',pencil:'#ff9c7a',scene_:'#1b2821'},
   solar:     {name_:'Солнечная',     tone:'light', bg:'#eee8d5',sheet:'#fdf6e3',text_:'#073642',accentColor:'#2072b8',pencil:'#c4470f'},
@@ -64,8 +67,16 @@ function themeTokens(t){
     '--grid':thMix(k,sc,0.91), '--grid-major':thMix(k,sc,0.82), '--divider':k+'26',
     '--measure':t.pencil, '--danger':c.danger, '--second':c.second, '--ok':c.ok, '--third':c.third,
     '--bar':l, '--bar-2':thMix(l,f,0.55), '--bar-ink':k, '--bar-ink-2':thMix(k,l,0.28),
-    '--bar-line':thMix(k,l,0.8), '--bar-accent':a, '--f-app':a
+    '--bar-line':thMix(k,l,0.8), '--bar-accent':a, '--f-app':a,
+    ...(t.mono?monoTokens(t):{})
   };
+}
+/* одноцветная тема: «второй», «красный», силы и ряды — ступени серого.
+   Различие держится на яркости и пунктире, а не на цвете. */
+function monoTokens(t){
+  const k=t.text_, l=t.sheet, g=x=>thMix(k,l,x);
+  return {'--second':g(0.3),'--danger':k,'--ok':g(0.15),'--third':g(0.45),'--measure':g(0.2),
+    '--f-grav':k,'--f-norm':g(0.25),'--f-fric':g(0.42),'--f-tens':g(0.12),'--f-elas':g(0.35),'--f-arch':g(0.3),'--f-app':k};
 }
 /* оттенки акцента — так же, как applySettings выводит их для своего цвета */
 function accentTokens(a,dark){

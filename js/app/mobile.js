@@ -597,7 +597,9 @@ function applySettings(){
   root.style.setProperty('--fs',s.fs+'pt');
   root.style.setProperty('--hudk',String(prefGet('hudScale')||1));
   // палитра поверх тона: бумага, мята, северная, полночь, контраст
-  const paletteOf=bySchedule?bySchedule.palette:(prefGet('palette')||'std');
+  let paletteOf=bySchedule?bySchedule.palette:(prefGet('palette')||'std');
+  /* «Тетрадь» и «Лист» — одна тема в двух тонах: светлый тон берёт лист, тёмный — тетрадь */
+  if(!bySchedule){ const dk=root.dataset.theme==='dark'; if(paletteOf==='notebook'&&!dk) paletteOf='paper'; else if(paletteOf==='paper'&&dk) paletteOf='notebook'; }
   /* темы движка (themes.js) кладут токены инлайном поверх «Бумаги и графита» */
   const seedTheme=bySchedule&&bySchedule.seed?bySchedule.seed:(typeof themeSeed==='function'?themeSeed(paletteOf,s):null);
   root.dataset.palette = seedTheme?'std':paletteOf;
@@ -661,6 +663,8 @@ function applySettings(){
   try{ fitFormulas($('#pane')); }catch(_){}
   try{ applyWindowMode(!S.__ready); }catch(_){}
   if(typeof updateLayout==='function') try{ updateLayout(); }catch(e){ console.error(e); }
+  root.classList.toggle('sketch',prefGet('sketch')!==false);
+  if(typeof SKETCH!=='undefined') SKETCH.refresh();
   LS.set('settings',s); resize();
 }
 // тема «как в системе» реагирует на смену темы устройства на лету

@@ -1,0 +1,165 @@
+/* ===================== КАРАНДАШ (13.0) =====================
+   Облик «Тетрадь»: чёрная бумага в клетку, светлый карандаш, рукописные
+   заголовки. Всё под html.sketch — настройка «Карандашный стиль» снимает
+   этот слой целиком. Рамки — картинки с неровным прямоугольником
+   (--sk-box, --sk-box2, --sk-lead), их рисует SKETCH.refresh() цветом
+   текста текущей темы. Скругления и тени в этом облике не нужны.        */
+
+@font-face{font-family:Caveat;font-weight:400;font-display:swap;src:url(../vendor/fonts/caveat-cyrillic-400.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Caveat;font-weight:400;font-display:swap;src:url(../vendor/fonts/caveat-latin-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+@font-face{font-family:Caveat;font-weight:700;font-display:swap;src:url(../vendor/fonts/caveat-cyrillic-700.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Caveat;font-weight:700;font-display:swap;src:url(../vendor/fonts/caveat-latin-700.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+@font-face{font-family:Neucha;font-weight:400;font-display:swap;src:url(../vendor/fonts/neucha-cyrillic-400.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Neucha;font-weight:400;font-display:swap;src:url(../vendor/fonts/neucha-latin-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+
+html.sketch{
+  --hand:Caveat,Neucha,"IBM Plex Sans",cursive;
+  --note:Neucha,"IBM Plex Sans",system-ui,sans-serif;
+  --sans:var(--note); --ui-font:var(--note); --head:var(--hand); --serif:var(--note);
+  --radius:0px; --radius-sm:0px;
+  --shadow-md:none; --shadow-lg:none;
+}
+html.sketch *{box-shadow:none!important;border-radius:0!important}
+html.sketch .katex{font-family:KaTeX_Main,"Times New Roman",serif}
+
+/* заголовки — рукой */
+html.sketch h1,html.sketch h2,html.sketch h3,html.sketch .chead h1,html.sketch article h2,html.sketch article h3{
+  font-family:var(--hand);font-weight:700;letter-spacing:.2px}
+html.sketch article h2{font-size:1.75em}
+html.sketch article h3{font-size:1.45em}
+html.sketch .chead h1{font-size:2.4em;line-height:1.05}
+
+/* кнопки, поля, выпадающие списки: неровная рамка */
+html.sketch .btn,html.sketch .seg,html.sketch .tsearch,html.sketch input[type=text],html.sketch input[type=number],
+html.sketch input[type=search],html.sketch input:not([type]),html.sketch select,html.sketch textarea,html.sketch .q-sel{
+  border:2px solid transparent!important;
+  border-image:var(--sk-box) 12 / 9px / 2px stretch!important;
+  background-color:transparent;
+}
+html.sketch .btn{font-family:var(--hand);font-weight:700;font-size:1.12em;color:var(--ink);background:transparent!important}
+html.sketch .btn.primary{border-image:var(--sk-box2) 12 / 10px / 2px stretch!important;background:transparent!important;color:var(--ink)!important;font-weight:700}
+html.sketch .q-s{padding:14px 18px!important;margin-bottom:14px}
+html.sketch .btn.ghost{border-image:var(--sk-lead) 12 / 8px / 2px stretch!important;color:var(--ink-2)}
+html.sketch .btn:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)!important}
+html.sketch .seg>button{font-family:var(--hand);font-size:1.08em}
+html.sketch .seg>button.on,html.sketch .seg>button[aria-pressed=true]{
+  background:transparent!important;color:var(--ink)!important;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+
+/* вкладки и активные кнопки: подчёркивание карандашом вместо заливки */
+html.sketch .tabs button,html.sketch .tbtn{font-family:var(--hand);font-size:1.18em;font-weight:700}
+html.sketch .tabs button.on,html.sketch .tbtn.on{color:var(--ink);background:transparent!important;
+  text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;border-color:transparent!important}
+html.sketch .iconbtn.on,html.sketch .tool.on{background:transparent!important;outline:1.5px dashed var(--ink-2);outline-offset:-3px;color:var(--ink)!important}
+
+/* верхняя полоса и колонки — линии тоньше, как поля тетради */
+html.sketch .topbar,html.sketch .mtop{background:var(--bg)!important;border-bottom:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent)!important}
+html.sketch .tbrand,html.sketch .m-brand{font-family:var(--hand);font-weight:700;font-size:22px}
+html.sketch .tbrand svg,html.sketch .m-brand svg{display:none}
+html.sketch .tbrand::before,html.sketch .m-brand::before{content:"";display:inline-block;width:40px;height:25px;margin-right:6px;vertical-align:-6px;
+  background:currentColor;-webkit-mask:var(--sk-snail) center/contain no-repeat;mask:var(--sk-snail) center/contain no-repeat}
+
+/* задачи и карточки: рамка карандашом */
+html.sketch .problem,html.sketch .pvbox,html.sketch .card,html.sketch .modal,html.sketch .dlg,html.sketch .q-s{
+  border:2px solid transparent!important;border-image:var(--sk-lead) 12 / 9px / 2px stretch!important}
+html.sketch .problem{background:transparent!important}
+
+/* ползунки: нить и бусина карандашом */
+html.sketch input[type=range]{accent-color:var(--ink)}
+
+/* значки-иконки в карандашном облике — тоньше и светлее */
+html.sketch .iconbtn svg{stroke-width:1.6}
+
+/* ---------- движение ---------- */
+.sk-ring{position:fixed;z-index:9000;pointer-events:none;overflow:visible}
+.sk-ring path{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;
+  animation:sk-draw .32s cubic-bezier(.3,.6,.4,1) forwards,sk-fade .28s .4s forwards}
+@keyframes sk-draw{to{stroke-dashoffset:0}}
+@keyframes sk-fade{to{opacity:0}}
+/* смена экрана: новый лист ложится, слегка повернувшись */
+.sk-turn{animation:sk-turn .46s cubic-bezier(.2,.7,.25,1)}
+@keyframes sk-turn{
+  0%{opacity:0;transform:perspective(1400px) rotateY(-9deg) translateX(-18px);transform-origin:left center;filter:blur(.6px)}
+  60%{opacity:1;filter:none}
+  100%{opacity:1;transform:none}}
+html[data-motion=calm] .sk-turn{animation-duration:.2s}
+html[data-motion=off] .sk-turn,html[data-motion=off] .sk-ring{animation:none;display:none}
+
+/* заставка (разметка — в index.html, финал — js/app/plot.js): улитка
+   рисуется контуром, закрашивается, и рядом от руки дописывается имя */
+.splash{background:#0a0a0a!important}
+.splash .sp-mark{width:min(280px,62vw);height:auto;overflow:visible;color:#ececec}
+.splash .sp-mark path{fill:currentColor;fill-opacity:0;stroke:currentColor;stroke-width:2.2;stroke-dasharray:1;stroke-dashoffset:1}
+.splash.run .sp-mark path{animation:sk-draw 1s cubic-bezier(.45,.1,.35,1) forwards,sk-fill .45s .85s forwards}
+.splash.run .sp-mark{animation:sk-crawl 1.6s ease-out}
+@keyframes sk-fill{to{fill-opacity:1;stroke-width:0}}
+@keyframes sk-crawl{from{transform:translateX(-14px)}to{transform:none}}
+.splash .sp-word{font-family:Caveat,cursive;font-weight:700;font-size:46px;letter-spacing:0;color:#ececec;opacity:1;clip-path:inset(0 100% 0 0)}
+.splash.run .sp-word{animation:sk-write .6s .95s steps(14,end) forwards}
+@keyframes sk-write{to{clip-path:inset(0 0 0 0)}}
+.splash.go .sp-mark{animation:sp-fade .42s ease-in forwards}
+
+/* выбранное в группах кнопок — подчёркнуто, а не залито */
+html.sketch button.on:not(.iconbtn):not(.tool):not(.q-theme):not(.q-sw):not(.bd-sw){background:transparent!important;color:var(--ink)!important;
+  text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+html.sketch .t-lvl{border:2px solid transparent!important;border-image:var(--sk-lead) 12 / 8px / 2px stretch!important;background:transparent!important}
+html.sketch .t-lvl button{font-family:var(--hand);font-size:1.1em;background:transparent!important}
+/* одноцветные темы: цвета разделов — тоже серые */
+html.sketch[data-ptheme=notebook] *,html.sketch[data-ptheme=paper] *{--sec:var(--ink-2)!important}
+
+/* ===================== ГЛАВНАЯ: ТЕТРАДЬ ===================== */
+.hm.nb{max-width:1180px;padding:34px 40px 60px;font-family:var(--note);font-size:19px;color:var(--ink)}
+.nb-cols{display:grid;grid-template-columns:1fr 340px;gap:56px;align-items:start}
+.nb-h{font-family:var(--hand);font-weight:700;font-size:34px;margin:0 0 12px;display:inline-block;padding-bottom:6px;
+  background:var(--sk-under) left bottom/100% 8px no-repeat}
+.nb-cont{margin-bottom:44px}
+.nb-say{font-family:var(--hand);font-size:28px;color:var(--ink-3);line-height:1}
+.nb-card{display:flex;align-items:flex-end;gap:26px;margin-top:4px}
+.nb-title{font-family:var(--hand);font-weight:700;font-size:52px;line-height:1.02;text-align:left;color:var(--ink)}
+.nb-meta{color:var(--ink-3);font-size:18px;margin-top:6px;font-family:var(--hand);font-size:22px}
+.nb-aside{color:var(--ink-3);font-size:16px;margin-top:8px;text-decoration:underline dotted;text-underline-offset:4px}
+.nb-go{margin-left:auto;font-family:var(--hand);font-weight:700;font-size:30px;padding:12px 30px;white-space:nowrap;color:var(--ink);
+  background:var(--sk-oval) center/100% 100% no-repeat}
+.nb-go.sm{font-size:24px;padding:6px 18px;margin:12px 0 0}
+.nb-toc ol{list-style:none;margin:0;padding:0}
+.nb-row{display:flex;align-items:baseline;gap:10px;padding:8px 0}
+.nb-name{display:flex;align-items:baseline;gap:10px;font-size:22px;color:var(--ink);text-align:left}
+.nb-no{font-family:var(--hand);font-style:normal;color:var(--ink-3);width:26px;font-size:24px}
+.nb-f{font-family:var(--hand);font-size:20px;color:var(--ink-3);white-space:nowrap}
+.nb-lead{flex:1;min-width:16px;border-bottom:2px dotted color-mix(in srgb,var(--ink) 22%,transparent);transform:translateY(-5px)}
+.nb-tally{align-self:center;overflow:visible;flex:0 0 auto}
+.nb-tally path{fill:none;stroke-linecap:round}
+.nb-tally .b{stroke:var(--ink);stroke-width:1.8}
+.nb-tally .m{stroke:var(--ink-3);stroke-width:1.4}
+.nb-tally .f{stroke:color-mix(in srgb,var(--ink) 25%,transparent);stroke-width:1.1}
+.nb-cnt{font-family:var(--hand);font-size:22px;color:var(--ink-3);min-width:46px;text-align:right}
+.nb-more{font-family:var(--hand);font-size:19px;color:var(--ink-3);padding:0 2px}
+.nb-more::after{content:" ▾"}
+.nb-more.open::after{content:" ▴"}
+.nb-sec.all .nb-name span{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--ink-3)}
+.nb-topics{list-style:none;margin:2px 0 10px 36px;padding:0;columns:2;column-gap:28px}
+.nb-topics.hidden{display:none}
+.nb-topic{display:flex;gap:8px;font-size:17px;color:var(--ink-2);padding:3px 0;text-align:left;break-inside:avoid}
+.nb-topic i{font-style:normal;color:var(--ink-3);font-family:var(--hand);width:18px}
+.nb-topic.done{color:var(--ink-3);text-decoration:line-through}
+.nb-topic.cur{color:var(--ink);background:var(--sk-under) left bottom/100% 6px no-repeat}
+.nb-note{padding:20px 22px;transform:rotate(-1.2deg);margin:8px 0 40px;border:2px solid transparent;border-image:var(--sk-box) 12 / 9px / 2px stretch}
+.nb-note h3{font-family:var(--hand);font-weight:700;font-size:28px;margin:0 0 8px}
+.nb-note .hm4-stmt{font-size:17.5px;line-height:1.4}
+.nb-src{color:var(--ink-3);font-size:15px;margin-top:8px}
+.nb-links{display:flex;flex-direction:column;gap:20px}
+.nb-links button,#home .nb-links #hm-board{background:none;border:0;padding:0;text-align:left;font-family:var(--hand);font-weight:700;font-size:30px;color:var(--ink);width:max-content;max-width:100%}
+.nb-links small{display:block;font-family:var(--note);font-weight:400;font-size:16px;color:var(--ink-3);margin-top:2px}
+#home .nb button:hover .nb-title,#home .nb-name:hover span,#home .nb-links button:hover{text-decoration:underline;text-underline-offset:5px}
+@media (max-width:820px){
+  .hm.nb{padding:18px 16px 40px;font-size:17px}
+  .nb-cols{grid-template-columns:1fr;gap:6px}
+  .nb-card{flex-direction:column;align-items:flex-start;gap:12px;padding:18px}
+  .nb-title{font-size:36px}
+  .nb-f{display:none}
+  .nb-go{margin-left:0}
+  .nb-tally{display:none}
+  .nb-name{font-size:19px}
+  .nb-topics{columns:1;margin-left:28px}
+  .nb-note{transform:none}
+}
+html.sketch #m-home.on,html.sketch #m-home:focus{outline:none!important}

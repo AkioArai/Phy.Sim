@@ -1,0 +1,5 @@
+13.0.0 — new look: a pencil notebook.
+• Black-and-white hand-drawn style across the app and every scene.
+• The logo is a snail, drawn on launch.
+• The home screen is a notebook table of contents.
+• Board: Atwood machine and electric circuit builder (RC, lamp, meters).

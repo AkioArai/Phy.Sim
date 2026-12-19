@@ -12,7 +12,7 @@
   const kill=()=>sp.remove();
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(prefGet('intro')===false || reduce){ kill(); return; }
-  const FALL=1500;      // знак дорисован: орбита, ось, виток частицы, имя
+  const FALL=1750;      // улитка дорисована и закрашена, имя дописано
   const PART=440;       // мягкое затухание с лёгким приближением
   let done=false, timer=0;
   const open=()=>{
@@ -28,8 +28,6 @@
   const start=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
     if(done) return;
     sp.classList.add('run');
-    // частица делает виток по орбите и встаёт на место (SMIL — без него она просто стоит)
-    setTimeout(()=>{ const m=document.getElementById('sp-run'); try{ if(m&&m.beginElement) m.beginElement(); }catch(_){} },520);
     timer=setTimeout(open,FALL);
   }));
   if(document.readyState==='complete') start();

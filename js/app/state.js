@@ -15,7 +15,14 @@ const S={topic:null,tab:'notes',active:null,playing:false,tool:'pan',markMode:fa
   /* Решённые задачи. Ключ — имя задачи (идЗадачи); хранится между запусками,
      иначе при 384 задачах ученик не помнит, докуда дошёл. */
   solved:LS.get('solved',{}),
-  settings:LS.get('settings',{theme:'light',fs:12,quality:'high',bgPause:true,videoQ:'med',nums:true,hud:true,events:true,energy:true})};
+  settings:LS.get('settings',{theme:'dark',palette:'notebook',fs:12,quality:'high',bgPause:true,videoQ:'med',nums:true,hud:true,events:true,energy:true})};
+
+/* 13.0: новый облик — чёрная тетрадь. Тем, у кого настройки остались от
+   прежних версий, его ставим один раз; дальше выбор темы снова за учеником. */
+if(!LS.get('design13',false)){
+  Object.assign(S.settings,{theme:'dark',palette:'notebook',accent:'ink',sceneFont:'hand',radius:0,sketch:true});
+  LS.set('settings',S.settings); LS.set('design13',true);
+}
 
 /* Высота плавающей панели управления на телефоне: она лежит ПОВЕРХ сцены,
    поэтому всё, что рисуется у нижнего края (мини-карта, название сцены),
