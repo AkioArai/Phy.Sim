@@ -1,0 +1,172 @@
+/* Законы сохранения и точные решения на ДОЛГОМ счёте.
+   ===================================================
+   physics.mjs сверяет показания с формулами в отдельные моменты. Здесь
+   сцены прогоняются десятки секунд модельного времени, и проверяется то,
+   что не должно «уплывать»: энергия, импульс, момент импульса, центр масс,
+   нормировка. Плюс общее правило: draw ничего не меняет в состоянии.
+
+   Запуск:  npm run invariants
+*/
+import { chromium } from 'playwright';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript',
+               '.woff2':'font/woff2', '.woff':'font/woff', '.svg':'image/svg+xml', '.png':'image/png' };
+const server = createServer(async (q, s) => {
+  try {
+    const p = join(ROOT, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0]));
+    s.writeHead(200, { 'content-type': MIME[extname(p)] || 'application/octet-stream' });
+    s.end(await readFile(p));
+  } catch { s.writeHead(404); s.end(); }
+});
+await new Promise(r => server.listen(0, r));
+const port = server.address().port;
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const errs = [];
+page.on('pageerror', e => errs.push(String(e)));
+await page.goto(`http://localhost:${port}/index.html`);
+await page.waitForFunction(() => typeof openSim === 'function' && typeof SIMS === 'object');
+
+const res = await page.evaluate(() => {
+  const out = [];
+  const check = (name, got, want, tol) => {
+    const d = Math.abs(got - want) / (Math.abs(want) > 1e-12 ? Math.abs(want) : 1);
+    out.push({ name, ok: isFinite(got) && d <= tol, msg: `получено ${got}, ожидалось ${want} (расх. ${d.toExponential(2)}, допуск ${tol})` });
+  };
+  const truth = (name, ok, msg) => out.push({ name, ok: !!ok, msg });
+  S.playing = false;
+  /* прогон сцены напрямую, без экрана; cb вызывается после каждого шага */
+  const run = (id, over, T, cb, ignoreStop) => {
+    const d = SIMS[id], pr = {};
+    for (const q of d.params) if (q.key) pr[q.key] = q.default;
+    Object.assign(pr, over || {});
+    const st = d.init(pr); const N = Math.round(T / DT);
+    let n = 0;
+    for (; n < N; n++) { d.step(st, DT, pr); if (cb) cb(st, pr, d, n); if (st.__stop && !ignoreStop) break; }
+    return { st, pr, d, n };
+  };
+
+  // Ракета: скорость в конце горения — формула Циолковского (−g·t на Земле)
+  for (const where of ['space', 'earth']) {
+    const o = run('rocket', { where }, 400);
+    check(`rocket ${where}: v в конце горения`, o.st.v, o.d.dvIdeal(o.pr) - (where === 'earth' ? o.d.gLoss(o.pr) : 0), 1e-6);
+    check(`rocket ${where}: момент конца горения`, o.st.t, o.d.tBurn(o.pr), 1e-9);
+  }
+  { // время горения не кратно шагу
+    const o = run('rocket', { where: 'space', q: 217.3 }, 400);
+    check('rocket q=217,3: v в конце горения', o.st.v, o.d.dvIdeal(o.pr), 1e-6);
+    check('rocket q=217,3: момент конца горения', o.st.t, o.d.tBurn(o.pr), 1e-9);
+  }
+  { // тяга меньше веса — стоит на столе
+    const o = run('rocket', { where: 'earth', q: 10, u: 3000 }, 5);
+    truth('rocket: тяга < веса — ракета стоит', o.st.y === 0 && o.st.v === 0, `y=${o.st.y}, v=${o.st.v}`);
+  }
+
+  { // лодка: центр масс неподвижен
+    const xs = [];
+    const o = run('cmass', { mode: 'boat' }, 8, (st, pr, d) => {
+      const L = d.boat(pr, st.t); xs.push((pr.M * (L.X + pr.Lb / 2) + pr.mh * L.xh) / (pr.M + pr.mh)); }, true);
+    truth('cmass лодка: центр масс неподвижен', Math.max(...xs) - Math.min(...xs) < 1e-9, `разброс ${Math.max(...xs) - Math.min(...xs)}`);
+    const L = o.d.boat(o.pr, o.st.t);
+    check('cmass лодка: смещение лодки', L.X, -o.pr.mh * o.pr.Lb / (o.pr.mh + o.pr.M), 1e-9);
+  }
+
+  { // орбита: энергия и момент импульса
+    let E0, L0, E, L;
+    run('orbit', { v0: 3.6, circleV: false, trail: false }, 60, (st, pr, d, n) => {
+      const s_ = d.si(pr), mu = s_.mu || s_.GM;
+      E = (st.vx ** 2 + st.vy ** 2) / 2 - mu / Math.hypot(st.x, st.y); L = st.x * st.vy - st.y * st.vx;
+      if (n === 0) { E0 = E; L0 = L; } });
+    check('orbit: энергия за 60 с', E, E0, 1e-7);
+    check('orbit: момент импульса за 60 с', L, L0, 1e-9);
+  }
+
+  { let E0, E; run('pendulum', { th0: 120, exact: true }, 60, (st, pr, d, n) => {
+      const w = d.w(pr); E = st.v ** 2 / 2 + w * w * (1 - Math.cos(st.q)); if (n === 0) E0 = E; });
+    check('pendulum θ₀=120°: энергия за 60 с', E, E0, 1e-4); }
+  { let E0, E; run('spring', {}, 60, (st, pr, d, n) => {
+      const w = d.w(pr); E = st.v ** 2 / 2 + w * w * st.q * st.q / 2; if (n === 0) E0 = E; });
+    check('spring: энергия за 60 с', E, E0, 2e-4); }
+
+  { // шайбы: импульс всегда, энергия при e = 1
+    const o = run('momentum', { e: 1 }, 8), st = o.st, pr = o.pr;
+    check('momentum e=1: импульс x', pr.m1 * st.vx1 + pr.m2 * st.vx2, pr.m1 * pr.v1, 1e-12);
+    check('momentum e=1: импульс y', pr.m1 * st.vy1 + pr.m2 * st.vy2, 0, 1e-12);
+    check('momentum e=1: энергия', pr.m1 * (st.vx1 ** 2 + st.vy1 ** 2) / 2 + pr.m2 * (st.vx2 ** 2 + st.vy2 ** 2) / 2, pr.m1 * pr.v1 ** 2 / 2, 1e-12);
+  }
+  for (const e of [0, 0.5]) {
+    const o = run('momentum', { e, m1: 3, m2: 1, b: 0.3 }, 8), st = o.st, pr = o.pr;
+    check(`momentum e=${e}: импульс x`, pr.m1 * st.vx1 + pr.m2 * st.vx2, pr.m1 * pr.v1, 1e-12);
+    // после удара шайбы не проходят друг сквозь друга
+    const d = Math.hypot(st.x2 - st.x1, st.y2 - st.y1), R = o.d.rad(pr.m1) + o.d.rad(pr.m2);
+    truth(`momentum e=${e}: шайбы не перекрываются`, d >= R - 1e-3, `d=${d}, R=${R}`);
+  }
+
+  { // удар в econs: центр масс идёт равномерно и сквозь удар
+    const xs = [], ts = [];
+    run('econs', { exp: 'collide', m1: 2, u1: 5, m2: 3, u2: 0, e: 0.6, stopHit: false, tStop: 0 }, 4, (st, pr) => {
+      xs.push((pr.m1 * st.x1 + pr.m2 * st.x2) / (pr.m1 + pr.m2)); ts.push(st.t); }, true);
+    const vc = (xs[xs.length - 1] - xs[0]) / (ts[ts.length - 1] - ts[0]);
+    let worst = 0; for (let i = 0; i < xs.length; i++) worst = Math.max(worst, Math.abs(xs[i] - (xs[0] + vc * (ts[i] - ts[0]))));
+    truth('econs удар: центр масс без рывка', worst < 1e-6, `наибольшее отклонение ${worst}`);
+  }
+
+  { let K0, K; run('gas', { heater: false, piston: false }, 20, (st, pr, d, n) => {
+      K = 0; for (const m of st.mol) K += m.vx * m.vx + m.vy * m.vy; if (n === 0) K0 = K; });
+    check('gas: кинетическая энергия', K, K0, 1e-9); }
+
+  { // энергия на горке: отскок от пола не добавляет энергии
+    let E0, E; run('energy', { mode: 'hill', stopEvent: false, tStop: 0 }, 30, (st, pr, d, n) => {
+      E = st.v * st.v / 2 + pr.g * st.y; if (n === 0) E0 = E; }, true);
+    check('energy горка: полная энергия за 30 с', E, E0, 1e-3); }
+
+  { // ящик: нормировка |ψ|²
+    const d = SIMS.box, pr = {}; for (const q of d.params) if (q.key) pr[q.key] = q.default;
+    for (const n of [1, 2, 3]) { pr.n = n; let I = 0; const N = 4000;
+      for (let i = 0; i < N; i++) I += d.dens(pr, (i + 0.5) / N) / N;
+      check(`box n=${n}: ∫|ψ|² = 1`, I, 1, 1e-6); }
+  }
+
+  { // туннель: R + T = 1 не нужно, но T по точной формуле
+    const d = SIMS.tunnel, pr = {}; for (const q of d.params) if (q.key) pr[q.key] = q.default;
+    const T = d.T(pr); truth('tunnel: 0 < T < 1', T > 0 && T < 1, `T=${T}`);
+  }
+
+  // draw не меняет состояние ни в одной сцене
+  const bad = [];
+  for (const id of Object.keys(SIMS)) {
+    const d = SIMS[id]; if (!d.draw || !d.init || !d.params) continue;
+    try {
+      openSim(id); S.playing = false; const a = A(), st = a.state, pr = a.params;
+      for (let i = 0; i < 240; i++) { d.step(st, DT, pr); if (st.__stop) break; }
+      const before = JSON.stringify(st); sctx.save(); d.draw(sctx, st, VIEW, pr); sctx.restore();
+      if (JSON.stringify(st) !== before) bad.push(id);
+    } catch (e) { bad.push(id + ': ' + e.message); }
+  }
+  // сцены, которых раньше не касался ни один тест: показания есть и не пустые
+  for (const id of ['periodic', 'crystal', 'pauli', 'forces']) {
+    openSim(id); S.playing = false; const a = A();
+    for (let i = 0; i < 240; i++) a.def.step(a.state, DT, a.params);
+    const ro = a.def.readouts ? a.def.readouts(a.state, a.params) : [];
+    truth(`${id}: показания на месте`, Array.isArray(ro) && ro.length > 0 && ro.every(r => r && r[0] != null), JSON.stringify(ro).slice(0, 200));
+  }
+  truth('draw не меняет состояние сцен', !bad.length, bad.join(', '));
+  return out;
+});
+
+await browser.close();
+server.close();
+let bad = 0;
+for (const r of res) {
+  if (r.ok) console.log(`  ok    ${r.name}`);
+  else { bad++; console.log(`  ОШИБ  ${r.name}\n         · ${r.msg}`); }
+}
+if (errs.length) { console.log('\nОшибки страницы:', errs.slice(0, 3)); }
+console.log(`\nпроверок ${res.length}, расхождений ${bad}`);
+process.exit(bad ? 1 : 0);

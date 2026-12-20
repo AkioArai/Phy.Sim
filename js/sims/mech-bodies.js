@@ -417,19 +417,24 @@ rocket:{
     const t=s.t+dt;
     if(p.tStop>0&&t>=p.tStop){ s.t=p.tStop; s.event={t:p.tStop,type:'time'};
       s.__stop=`Остановка по времени: t = ${p.tStop.toFixed(2)} с`; return; }
-    s.t=t; s.jet+=dt*6;
     const g = p.where==='earth' ? p.g : 0;
     const burning = s.burned < p.mf-1e-9;
-    // расход и тяга: пока есть топливо
-    let F=0;
+    /* Пока идёт горение, скорость меняется ТОЧНО по Циолковскому за шаг:
+       Δv = u·ln(m₁/m₂) − g·Δt. На последнем шаге топлива меньше, чем q·dt,
+       поэтому шаг укорачиваем до момента, когда оно кончилось. */
+    let h=dt, F=0;
+    const v0=s.v;
     if(burning){
       const dm=Math.min(p.q*dt, p.mf-s.burned);
-      s.burned+=dm; s.m=this.m0(p)-s.burned;
-      F=p.q*p.u;                                        // реактивная тяга F = q·u
-    } else s.m=p.mp;
-    const a=F/Math.max(s.m,1e-9)-g;
-    s.v+=a*dt; s.y+=s.v*dt;
-    s.a=a;
+      h=dm/p.q;
+      const m1=this.m0(p)-s.burned;
+      s.burned+=dm; s.m=m1-dm;
+      F=p.q*p.u;
+      s.v+=p.u*Math.log(m1/Math.max(s.m,1e-9))-g*h;
+    } else { s.m=p.mp; s.v-=g*h; }
+    s.t+=h; s.jet+=h*6;
+    s.y+=(v0+s.v)/2*h;
+    s.a=F/Math.max(s.m,1e-9)-g;
     if(s.v>s.vmax) s.vmax=s.v;
     /* На Земле ракета может не оторваться: если тяга меньше веса, она просто
        стоит на стартовом столе, а не проваливается сквозь него. */

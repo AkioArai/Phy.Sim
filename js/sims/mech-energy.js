@@ -76,7 +76,8 @@ energy:{
       s.y+=s.v*dt-0.5*p.g*dt*dt; s.v-=p.g*dt;
       if(s.y<0){
         // отражаем от земли; энергию на диаграмме считаем по |v| на уровне y=0
-        s.y=0; s.v=Math.abs(s.v);
+        // поднимаем на y=0 без прибавки энергии: ½v² + g·y сохраняется точно
+        s.v=Math.sqrt(Math.max(0,s.v*s.v+2*p.g*s.y)); s.y=0;
         if(!(s.done&&s.done.bottom)){ s.event={t:s.t,type:'bottom'};
           if(p.stopEvent) s.__stop=`Низ горки: вся E_пот перешла в E_кин. v = ${Math.abs(s.v).toFixed(2)} м/с`; else s.event=null; }
       }
@@ -346,7 +347,9 @@ cmass:{
     const ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'), pk=1/ppm();
     const cm2=(x,y)=>{ ctx.fillStyle=meas; ctx.beginPath(); ctx.moveTo(x,y+6*pk); ctx.lineTo(x-6*pk,y-5*pk); ctx.lineTo(x+6*pk,y-5*pk); ctx.closePath(); ctx.fill(); };
     if(p.mode==='boat'){ const L_=this.boat(p,s.t), L=p.Lb, h=L*0.12, cm=(p.M*(L_.X+L/2)+p.mh*L_.xh)/(p.M+p.mh);
-      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); for(let x=-L;x<=2*L;x+=L/30){ const y=0.012*L*Math.sin(x*12/L+s.t*2); x>-L?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
+      // вода — по обе стороны лодки, но не сквозь корпус
+      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); { const a0=L_.X+L*0.05, a1=L_.X+L*0.95; let pen=false;
+        for(let x=-L;x<=2*L;x+=L/60){ const y=0.012*L*Math.sin(x*12/L+s.t*2); if(x>a0&&x<a1){ pen=false; continue; } pen?ctx.lineTo(x,y):ctx.moveTo(x,y); pen=true; } } ctx.stroke();
       ctx.fillStyle=ink2; ctx.beginPath(); ctx.moveTo(L_.X-L*0.03,h); ctx.lineTo(L_.X+L*1.03,h); ctx.lineTo(L_.X+L*0.92,-h*0.4); ctx.lineTo(L_.X+L*0.08,-h*0.4); ctx.closePath(); ctx.fill();
       const hx=L_.xh, ph=L*0.22; ctx.strokeStyle=acc; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(hx,h); ctx.lineTo(hx,h+ph); ctx.stroke();
       ctx.fillStyle=acc; ctx.beginPath(); ctx.arc(hx,h+ph+0.05*L,0.05*L,0,7); ctx.fill();
@@ -538,7 +541,7 @@ econs:{
         const u2=((p.m2-p.e*p.m1)*s.v2+(1+p.e)*p.m1*s.v1)/(p.m1+p.m2);
         s.v1=u1; s.v2=u2; s.hit=true;
         s.heat=eB-(0.5*p.m1*u1*u1+0.5*p.m2*u2*u2);
-        const ov=(h1+h2)-(s.x2-s.x1); s.x1-=ov/2; s.x2+=ov/2;
+        const ov=(h1+h2)-(s.x2-s.x1), sm=p.m1+p.m2; s.x1-=ov*p.m2/sm; s.x2+=ov*p.m1/sm;   // ∝ 1/m: центр масс не дёргается
         if(p.stopHit&&!(s.done&&s.done.hit)){ s.event={t:s.t,type:'hit'};
           const p0=p.m1*p.u1+p.m2*p.u2;
           s.__stop=`Удар: импульс ${p0.toFixed(1)} кг·м/с сохранился, в тепло ушло ${s.heat.toFixed(1)} Дж`; }
@@ -721,13 +724,17 @@ momentum:{
     const r1=this.rad(p.m1), r2=this.rad(p.m2), R=r1+r2;
     s.x1+=s.vx1*dt; s.y1+=s.vy1*dt;
     s.x2+=s.vx2*dt; s.y2+=s.vy2*dt;
-    if(!s.hit){
+    {
+      /* Удар — всякий раз, когда шайбы касаются и СБЛИЖАЮТСЯ: так повторное
+         касание (например, при неупругом ударе) тоже обрабатывается. */
       const dx=s.x2-s.x1, dy=s.y2-s.y1, d=Math.hypot(dx,dy);
-      if(d<=R && d>1e-9){
-        const n=[dx/d,dy/d];
+      const nn=d>1e-9?[dx/d,dy/d]:[1,0];
+      const app=(s.vx1-s.vx2)*nn[0]+(s.vy1-s.vy2)*nn[1];
+      if(d<=R && d>1e-9 && app>1e-12){
+        const n=nn;
         const [a,b,J]=this.resolve(p.m1,[s.vx1,s.vy1],p.m2,[s.vx2,s.vy2],n,p.e);
         s.vx1=a[0]; s.vy1=a[1]; s.vx2=b[0]; s.vy2=b[1];
-        s.n=n; s.Jimp=Math.abs(J); s.hit=true; s.tHit=s.t;
+        s.n=n; s.Jimp=Math.abs(J); if(!s.hit) s.tHit=s.t; s.hit=true;
         /* Разводим шайбы, чтобы не залипли, — но обратно пропорционально массам.
            Если развести поровну, центр масс дёрнется, а он обязан идти
            равномерно сквозь удар: внешних сил нет. */
@@ -735,7 +742,7 @@ momentum:{
         const d1=ov*p.m2/sum, d2=ov*p.m1/sum;
         s.x1-=n[0]*d1; s.y1-=n[1]*d1;
         s.x2+=n[0]*d2; s.y2+=n[1]*d2;
-        s.event={type:'hit',t:s.t};
+        if(!s.event) s.event={type:'hit',t:s.t};
       }
     }
     if(p.trail){
@@ -1185,7 +1192,10 @@ statics:{
     // показательное (не гиперточное) вращение неуравновешенных систем
     const d=this.solve(p);
     let drive=0;
-    if(p.sys==='lever')  drive = -d.tau*0.00002;               // момент → угловое ускорение (условный масштаб)
+    if(p.sys==='lever'){                                         // настоящая динамика: ε = −M·cos φ / I
+      const I=p.m1*d.a*d.a+p.m2*d.b*d.b;
+      drive = -d.tau*Math.cos(s.rot)/Math.max(I,1e-9)/60;
+    }
     else if(p.sys==='ladder' && d.slips) drive = -0.15;        // низ уезжает, угол падает: rot < 0
     else if(p.sys==='beam' && !d.balanced)                      // груз вынесен за опору — балка опрокидывается
       drive = (d.tipR? 1:-1)*0.05;
@@ -1194,7 +1204,7 @@ statics:{
     }
     if(Math.abs(drive)>1e-9){
       s.vrot += drive*dt*60;
-      s.vrot *= 0.998;                                          // лёгкое затухание, чтобы не разносило
+      if(p.sys!=='lever') s.vrot *= 0.998;                      // лёгкое затухание (у рычага его нет)
       s.rot  += s.vrot*dt;
       if(p.sys==='ladder'){
         // лестница валится, пока не ляжет на пол: угол не может стать меньше нуля

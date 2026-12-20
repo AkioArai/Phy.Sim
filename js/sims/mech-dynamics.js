@@ -511,7 +511,7 @@ loop:{
   step(s,dt,p){ if(s.event) return; let end=s.t+dt; if(p.tStop>0) end=Math.min(end,p.tStop);
     const n=20, h=(end-s.t)/n, R=p.R, C=this.center(p);
     for(let k=0;k<n;k++){
-      if(s.flight){ const f=s.flight; f.x+=f.vx*h; f.vy-=p.g*h; f.y+=f.vy*h; s.t+=h;
+      if(s.flight){ const f=s.flight; f.x+=f.vx*h; f.y+=f.vy*h-0.5*p.g*h*h; f.vy-=p.g*h; s.t+=h;   // парабола — точно
         const r=Math.hypot(f.x-C[0],f.y-C[1]);
         if(p.mode==='sphere'&&f.y<=-R){ s.event={type:'land',t:s.t}; s.__stop=`Тело упало на землю: t = ${s.t.toFixed(3)} с`; return; }
         if(p.mode!=='sphere'&&r>=R&&f.vy*(f.y-C[1])+f.vx*(f.x-C[0])>0){ s.event={type:'catch',t:s.t};

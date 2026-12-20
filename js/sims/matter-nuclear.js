@@ -1311,6 +1311,7 @@ atwood:{
 
   init(p){ this.db(p); return {t:0, pos:{}, event:null, __stop:null}; },
   step(s,dt,p){
+    if(s.event) return;
     s.t+=dt;
     if(!p.anim) return;
     const val=this.validate(p); if(!val.ok) return;
@@ -1324,11 +1325,17 @@ atwood:{
       if(!s.pos[key]) s.pos[key]={x:0,v:0};
       const st=s.pos[key];
       st.v += (a||0)*dt; st.x += st.v*dt;
-      // ограничение: грузы не «улетают» — при достижении предела мягко тормозим и разворачиваем
+      /* Грузы движутся равноускоренно, как в настоящей машине. Когда какой-то
+         груз прошёл предельный путь (дошёл до блока или пола), опыт закончен:
+         останавливаем всё, а не «отскакиваем» — отскока в машине Атвуда нет. */
       const LIM=1.1;
-      if(st.x> LIM){ st.x= LIM; st.v=-Math.abs(st.v)*0.3; }
-      if(st.x<-LIM){ st.x=-LIM; st.v= Math.abs(st.v)*0.3; }
+      if(Math.abs(st.x)>=LIM && !s.event){
+        st.x=Math.sign(st.x)*LIM;
+        s.event={type:'end',t:s.t};
+        s.__stop=`Груз прошёл ${LIM} м и дошёл до упора: t = ${s.t.toFixed(2)} с`;
+      }
     }
+    if(s.event) for(const k in s.pos) s.pos[k].v=0;
   },
   anchors(s,p){ const d=this.db(p); return d.blocks.map(b=>({x:b.x,y:b.y})); },
   readouts(s,p){

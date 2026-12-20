@@ -467,7 +467,11 @@ function inkTraceAt(a,v){
   if(c.width!==W||c.height!==H){ c.width=W; c.height=H; }
   const g=c.getContext('2d',{willReadFrequently:true});
   const former=a.view; a.view=Object.assign({},former,v);
-  let st=null; try{ st=typeof structuredClone==='function'?structuredClone(a.state):JSON.parse(JSON.stringify(a.state)); }catch(_){ st=null; }
+  /* Меряем от НАЧАЛЬНОГО состояния, а не от текущего: иначе повторное
+     вписывание посреди опыта (поворот экрана, 350 мс после открытия) мерит
+     уже сдвинувшийся рисунок, и масштаб прыгает. */
+  let st=null; try{ st=a.def.homemadeOne?a.state:a.def.init(a.params);   // самодельные сцены живут в песочнице — их init не трогаем
+    st=typeof structuredClone==='function'?structuredClone(st):JSON.parse(JSON.stringify(st)); }catch(_){ st=null; }
   const frameCount=st?11:1, step_=1/120, stepsBetween=96;                  // 11 кадров через 0,8 с = 8 с модели
   /* Счёт попаданий по строкам и столбцам: линия оси во всю ширину кадра —
      не рисунок, иначе у одномерного движения «рисунок» всегда занимал бы
