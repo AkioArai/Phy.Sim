@@ -323,7 +323,7 @@ battery:{
       else if(Math.abs(I)>0.01*p.U/p.R1) ART.flowDots(ctx,v,[[xL,-0.45],[xL,yT],[xR,yT],[xR,yB],[xL,yB],[xL,-0.45]],s.flow,dang);
     }
     // батарея слева, «+» сверху; амперметр в общей ветви
-    ART.cell(ctx,v,xL,0.45,xL,-0.45,{label:`ℰ = ${p.U} В`,side:1});
+    ART.cell(ctx,v,xL,0.45,xL,-0.45,{label:`ℰ = ${p.U} В`,side:-1});   // подпись внутрь цепи: слева — край кадра
     ART.wire(ctx,v,[[xL,0.45],[xL,yT],[xL+1.0,yT]]);
     ART.meterSym(ctx,v,xL+1.5,yT,'A',`${fmt(I)} мА`,{ry:0.78});
     ART.wire(ctx,v,[[xL+1.92,yT],[xL+2.4,yT]]);

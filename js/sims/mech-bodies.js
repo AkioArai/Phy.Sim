@@ -167,8 +167,8 @@ rolling:{
         }
       }
       const lab=`${b.name} β=${b.beta}`+(o.fin!==null?`  ${o.fin.toFixed(2)} с`:'');
-      v.label(ctx,lab,q[0],q[1],-14,-p.R*20-10-i*13,col);
-      if(this.slips(p,b.beta)) v.label(ctx,'буксует!',q[0],q[1],-14,p.R*20+14,dang);
+      v.label(ctx,lab,q[0],q[1],-14,-(p.R*ppm()+12+i*16),col);   // над своим телом, ряды не сливаются
+      if(this.slips(p,b.beta)) v.label(ctx,'буксует!',q[0],q[1],-14,p.R*ppm()+14,dang);
     });
     // разделение энергии для первого активного тела
     if(p.energy && act.length){

@@ -1933,7 +1933,15 @@ await page.waitForTimeout(300);
 
 const res = await page.evaluate(async (T) => {
   const out = [];
+  /* Сцены с Монте-Карло (намагниченность, распад, счётчики) зависят от
+     Math.random. Чтобы тест не «мигал», каждый прогон получает свой
+     фиксированный seed: одна и та же выборка при каждом запуске. */
+  const rand0 = Math.random;
+  const seeded = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  let seedNo = 0;
   for (const t of T) {
+    Math.random = seeded(20261220 + seedNo++);
     const def = SIMS[t.sim];
     if (!def) { out.push({ sim: t.sim, note: t.note, fail: ['нет такой симуляции'] }); continue; }
     const p = {};
@@ -1974,6 +1982,7 @@ const res = await page.evaluate(async (T) => {
     }
     out.push({ sim: t.sim, note: t.note, fail, ok: ok.length });
   }
+  Math.random = rand0;
   return out;
 }, T);
 

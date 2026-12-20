@@ -175,6 +175,27 @@ const res = await page.evaluate(() => {
   return out;
 });
 
+/* Телефон: схема из нескольких панелей показывается по частям, крупно */
+{
+  const { devices } = await import('playwright');
+  const ctx2 = await browser.newContext({ ...devices['iPhone 13'] });
+  const ph = await ctx2.newPage();
+  await ph.goto(`http://localhost:${port}/index.html`);
+  await ph.waitForFunction(() => typeof openSim === 'function' && typeof SIMS === 'object');
+  await ph.waitForTimeout(400);
+  const r = await ph.evaluate(async () => {
+    if (typeof closeHome === 'function') closeHome();
+    openSim('uncertainty'); openSimMobile(); S.playing = false;
+    await new Promise(r => setTimeout(r, 200)); resize(); fitView(); drawAll();
+    const a = A(), bar = document.getElementById('pagebar');
+    const n = a.pages ? a.pages.rects.length : 0, s0 = a.view.scale, x0 = a.view.x;
+    if (bar) bar.querySelector('button[data-d="1"]').click();
+    return { n, shown: !!bar && !bar.hidden, moved: a.pages && a.pages.k === 1 && (a.view.x !== x0 || a.view.y !== 0), k: a.pages && a.pages.k,
+      bigger: s0 > a.pages.base.scale * 1.3 };
+  });
+  res.push({ name: 'телефон: схема по частям (неопределённость)', ok: r.n >= 2 && r.shown && r.moved && r.bigger, msg: JSON.stringify(r) });
+  await ctx2.close();
+}
 await browser.close();
 server.close();
 let bad = 0;

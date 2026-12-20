@@ -958,15 +958,15 @@ quarks:{
       qs.forEach((r,i)=>{ const y=by+bh-1.35-i*0.66, on=exists.has(r[0]);
         if(on){ ctx.fillStyle=acc; ctx.globalAlpha=.12; ctx.fillRect(bx+0.15,y-0.3,2.85,0.6); ctx.globalAlpha=1; }
         this.quark(ctx,v,bx+0.5,y,r[0],0.22);
-        v.text(ctx,r[1],bx+0.85,y+0.1,on?ink:ink3,9.5,'left',on);
-        v.text(ctx,`заряд ${r[2]}`,bx+0.85,y-0.17,ink3,9,'left'); });
+        v.text(ctx,r[1],bx+0.85,y+0.14,on?ink:ink3,9.5,'left',on);
+        v.text(ctx,`заряд ${r[2]}`,bx+0.85,y-0.2,ink3,9,'left'); });
       const ls=[['e⁻','электрон','−1'],['νₑ','нейтрино','0'],['μ⁻','мюон','−1']];
       ls.forEach((r,i)=>{ const y=by+bh-1.35-i*0.66, on=(p.part==='e'&&i===0);
         if(on){ ctx.fillStyle=acc; ctx.globalAlpha=.12; ctx.fillRect(bx+3.15,y-0.3,2.8,0.6); ctx.globalAlpha=1; }
         ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(bx+3.5,y,0.2,0,7); ctx.fill();
         v.text(ctx,r[0],bx+3.5,y,'#fff',9,'center',true);
-        v.text(ctx,r[1],bx+3.82,y+0.1,on?ink:ink3,9.5,'left',on);
-        v.text(ctx,`заряд ${r[2]}`,bx+3.82,y-0.17,ink3,9,'left'); });
+        v.text(ctx,r[1],bx+3.82,y+0.14,on?ink:ink3,9.5,'left',on);
+        v.text(ctx,`заряд ${r[2]}`,bx+3.82,y-0.2,ink3,9,'left'); });
       v.text(ctx,'протон, нейтрон, пион —',bx+6.3,by+bh-1.35,ink3,9,'left');
       v.text(ctx,'из кварков;',bx+6.3,by+bh-1.72,ink3,9,'left');
       v.text(ctx,'лептоны — нет',bx+6.3,by+bh-2.09,ink3,9,'left');

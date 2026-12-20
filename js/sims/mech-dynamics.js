@@ -427,7 +427,7 @@ incline:{
     ctx.translate(G.x,G.y); ctx.rotate(-G.th);
     ctx.fillStyle=v.c('--accent'); ctx.fillRect(-hb,0,2*hb,1.6*hb);
     ctx.restore();
-    v.label(ctx,`m = ${p.m} кг`,G.x,G.y,10,-14,v.c('--accent'));
+    v.label(ctx,`m = ${p.m} кг`,G.x,G.y,12,18,v.c('--accent'));   // под бруском: над ним — подписи сил
     v.label(ctx,f.stuck&&Math.abs(s.v)<1e-9?'покой':(s.v<0?'вверх по склону':'вниз по склону'),G.x,G.y,10,-2,f.stuck?v.c('--ink-3'):v.c('--accent'));
     // пройденный путь вдоль плоскости
     if(p.dist!==false && Math.abs(s.s-s.s0)>1e-6){

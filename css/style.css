@@ -3281,3 +3281,10 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 @media (max-width:700px){.bd-pal{flex-basis:46px}.bd-t{width:36px;height:36px;flex-basis:36px}.bd-graph{width:220px;height:120px;left:54px}.bd-gtabs{left:54px;bottom:142px}.bd-info{left:54px}.bd-menu-pop{width:auto;left:10px!important;right:10px!important}.bd-mgrid{grid-template-columns:1fr}.bd-parts-g{grid-template-columns:1fr 1fr}}
 
 .bd-del.sure{background:var(--danger);color:var(--on-accent,#fff);border-radius:8px;padding:6px 10px}
+
+/* переключатель частей схемы на телефоне (js/app/input.js, pageBar) */
+.pagebar{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink-2);font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.pagebar[hidden]{display:none}
+.pagebar span{min-width:92px;text-align:center;font-variant-numeric:tabular-nums}
+.pagebar button{width:34px;height:30px;border:0;border-radius:999px;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+.pagebar button:active{background:var(--line)}

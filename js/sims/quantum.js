@@ -858,8 +858,8 @@ pauli:{
         v.label(ctx,`${q.e} из ${this.cap(q.l)}`,-4.3+cells*0.62,y,6,4,ink3);
         y-=0.62;
       }
-      v.label(ctx,'в клетке не больше двух электронов, и спины у них разные',-5.2,-3.2,0,0,ink3);
-      v.label(ctx,'клетки подоболочки заселяются сначала по одному (правило Хунда)',-5.2,-3.2,0,16,ink3);
+      v.label(ctx,'в клетке не больше двух электронов, и спины у них разные',-5.2,-3.2,0,-20,ink3);
+      v.label(ctx,'клетки подоболочки заселяются сначала по одному (правило Хунда)',-5.2,-3.2,0,0,ink3);
     }
 
     // оболочки
@@ -991,8 +991,11 @@ periodic:{
       for(let i=0;i<n;i++){ const q=i/n*2*Math.PI+(s.t||0)*0.3/(k+1); ART.point(ctx,v,ax+r*Math.cos(q),ay+r*Math.sin(q),outer?3.4:2.6,outer?meas:acc); } });
     v.text(ctx,`${this.names[p.Z]}, Z = ${p.Z}`,-3.4,-0.6,ink,12,'left',true);
     v.text(ctx,`оболочки: ${sh.join(' · ')}`,-3.4,-1.15,ink3,10,'left');
-    v.text(ctx,this.kind(p),-3.4,-1.7,acc,10,'left',true);
-    v.text(ctx,`ионизация: ${d2(this.E(p))} эВ`,-3.4,-2.25,meas,10,'left');
+    /* «щелочной металл: один электрон сверху» в одну строку залезала на
+       график справа — делим по двоеточию на две */
+    const kd=String(this.kind(p)).split(': ');
+    kd.forEach((t,i)=>v.text(ctx,i<kd.length-1?t+':':t,-3.4,-1.7-0.5*i,acc,10,'left',true));
+    v.text(ctx,`ионизация: ${d2(this.E(p))} эВ`,-3.4,-2.25-0.5*(kd.length-1),meas,10,'left');
     // ---- справа: первая энергия ионизации от Z
     if(p.graph){
       const pts=[]; for(let Z=1;Z<=36;Z++) pts.push([Z,this.ion[Z]]);

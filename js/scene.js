@@ -180,6 +180,7 @@ function forceLegendLayer(ctx){
       if(cx<0||cy<0) continue; const q=overlay(cx,cy);
       if(q<better-1){ x=cx; y=cy; better=q; } }
     if(better<1) break; }
+  VIEW._lbl.push({x,y,w,h});                                   // числа осей под легенду не лягут
   ctx.globalAlpha=.92; ctx.fillStyle=css('--chrome')||'#fff';
   ctx.fillRect(x,y,w,h); ctx.globalAlpha=1;
   ctx.strokeStyle=css('--line'); ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w-1,h-1);

@@ -461,7 +461,7 @@ function inkTrace(a,v){
   const DPR0=DPR; DPR=0.5;
   try{ return inkTraceAt(a,v); } finally{ DPR=DPR0; }
 }
-function inkTraceAt(a,v){
+function inkTraceAt(a,v,keepGrid){
   const W=Math.max(1,Math.round(CW*DPR)), H=Math.max(1,Math.round(CH*DPR));
   const c=_traceCanvas||(_traceCanvas=document.createElement('canvas'));
   if(c.width!==W||c.height!==H){ c.width=W; c.height=H; }
@@ -499,8 +499,109 @@ function inkTraceAt(a,v){
       for(let i=0;i<nx;i++) if(grid[j*nx+i]&&stl[i]<=ny*0.85){ const x=i*s, y=j*s; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   }catch(_){ x1=-1; }
   finally{ a.view=former; VIEW.labelFrame(); if(typeof LAB!=='undefined'){ LAB.soundOn=soundOf; LAB.frame(); } }
+  if(keepGrid&&grid.some(q=>q)) return {l:0,r:CW,t:0,b:CH,grid,nx,ny,k:DPR};   // для разбиения на части нужна вся сетка
   if(x1<0) return null;
-  return {l:x0/DPR,r:x1/DPR,t:y0/DPR,b:y1/DPR};
+  const box={l:x0/DPR,r:x1/DPR,t:y0/DPR,b:y1/DPR};
+  return box;
+}
+/* ---- Постраничный показ схем на телефоне ----
+   Сцены-схемы (квантовые опыты, цепи, графики) свёрстаны в ширину: прибор,
+   гистограмма, журнал в один ряд. В узком вертикальном кадре телефона такой
+   ряд ужимался до полосы посередине, а текст — до 5–7 px. Здесь рисунок
+   режется по пустым промежуткам (рекурсивный XY-разрез, как при разборе
+   страниц документа) на крупные блоки, и кадр показывает их по одному,
+   с переключателем «‹ 1/3 ›». Сама сцена об этом не знает: меняется
+   только вид, мировые координаты, ручки и физика те же. */
+function inkBlocks(g){
+  const {grid,nx,ny}=g, minGap=Math.max(2,Math.round(2*g.k));
+  const inkOf=(b)=>{ let n=0; for(let j=b.t;j<=b.b;j++) for(let i=b.l;i<=b.r;i++) n+=grid[j*nx+i]; return n; };
+  const shrink=(b)=>{ let {l,r,t,b:bb}=b;
+    const col=i=>{ for(let j=t;j<=bb;j++) if(grid[j*nx+i]) return true; return false; };
+    const row=j=>{ for(let i=l;i<=r;i++) if(grid[j*nx+i]) return true; return false; };
+    while(l<r&&!col(l)) l++; while(r>l&&!col(r)) r--; while(t<bb&&!row(t)) t++; while(bb>t&&!row(bb)) bb--;
+    return {l,r,t,b:bb}; };
+  const root=shrink({l:0,r:nx-1,t:0,b:ny-1}), total=inkOf(root)||1, rootArea=(root.r-root.l+1)*(root.b-root.t+1);
+  /* Все «почти пустые» промежутки по оси: линия считается пустой, если на
+     неё попало не больше 3 % её длины — сквозная подпись или тонкая
+     стрелка не склеивают две панели в одну. */
+  const gapsIn=(b,axis)=>{ const out_=[]; let run=0, start=0;
+    const A0=axis==='x'?b.l:b.t, A1=axis==='x'?b.r:b.b, ext=axis==="x"?b.b-b.t+1:b.r-b.l+1, lim=Math.min(3,Math.floor(ext*0.03));
+    for(let q=A0;q<=A1+1;q++){ let n=0;
+      if(q<=A1){ if(axis==='x'){ for(let j=b.t;j<=b.b&&n<=lim;j++) n+=grid[j*nx+q]; } else { for(let i=b.l;i<=b.r&&n<=lim;i++) n+=grid[q*nx+i]; } }
+      const empty=q<=A1&&n<=lim;
+      if(empty){ if(!run) start=q; run++; } else { if(run>=minGap&&start>A0) out_.push({axis,at:start,len:run}); run=0; } }
+    return out_; };
+  let blocks=[root];
+  for(let iter=0; iter<6 && blocks.length<4; iter++){
+    let pick=null;
+    blocks.forEach((b,idx)=>{ for(const ax of ['x','y']) for(const gp of gapsIn(b,ax)){
+      const A=ax==='x'?shrink({l:b.l,r:gp.at-1,t:b.t,b:b.b}):shrink({l:b.l,r:b.r,t:b.t,b:gp.at-1});
+      const B=ax==='x'?shrink({l:gp.at+gp.len,r:b.r,t:b.t,b:b.b}):shrink({l:b.l,r:b.r,t:gp.at+gp.len,b:b.b});
+      const ia=inkOf(A), ib=inkOf(B);
+      // мелочь (подпись, стрелка) не отдельная страница: каждая сторона — заметная доля и блока, и всего рисунка
+      if(Math.min(ia,ib)<Math.max(total*0.06,(ia+ib)*0.15)) continue;
+      // и по площади: строчка с числом — не часть схемы
+      const ar=q=>(q.r-q.l+1)*(q.b-q.t+1); if(Math.min(ar(A),ar(B))<rootArea*0.1) continue;
+      const score=Math.min(ia,ib)*Math.sqrt(gp.len);
+      if(!pick||score>pick.score) pick={idx,A,B,score}; } });
+    if(!pick) break;
+    blocks.splice(pick.idx,1,pick.A,pick.B);
+  }
+  return blocks.length>1?blocks:null;
+}
+function pagesWanted(a){
+  return a&&a.def&&a.def.schema&&typeof isNarrow==='function'&&isNarrow()
+    &&CW<620&&CH>CW*0.9&&CH>=140&&prefGet('panelPages')!==false
+    // у сцен с PV-диаграммой и прочими панелями поверх холста место уже поделено
+    &&!['hud','energybox','pvbox','histobox','cmpbox'].some(id=>{ const el=document.getElementById(id);
+      return el&&id!=='hud'&&!el.classList.contains('hidden')&&!el.classList.contains('fold')&&el.getBoundingClientRect().width>0; });
+}
+function pagedView(a,v){
+  const prev=a.pages; a.pages=null;
+  if(!pagesWanted(a)) return v;
+  const D0=DPR; DPR=2; let g=null;
+  try{ g=inkTraceAt(a,v,true); }catch(_){ g=null; } finally{ DPR=D0; }
+  if(!g||!g.grid) return v;
+  const bl=inkBlocks(g); if(!bl) return v;
+  const k0=PX_PER_M*v.scale, sc=1/g.k;
+  const toW=(px,py)=>[v.x+(px-CW/2)/k0, v.y-(py-CH/2)/k0];
+  const rects=bl.map(b=>{ const [x0,y1]=toW(b.l*sc,b.t*sc), [x1,y0]=toW((b.r+1)*sc,(b.b+1)*sc); return {x0,x1,y0,y1}; });
+  const key=rects.length+':'+a.def.title;
+  const k=prev&&prev.key===key?Math.min(prev.k,rects.length-1):0;
+  a.pages={rects,k,key,base:Object.assign({},v)};
+  return pageView(a);
+}
+function pageView(a){
+  const P=a.pages, r=P.rects[P.k], top=40, pad=12;
+  const bw=Math.max(1e-6,r.x1-r.x0), bh=Math.max(1e-6,r.y1-r.y0);
+  let sc=Math.min((CW-2*pad)/bw,(CH-top-2*pad)/bh)/PX_PER_M;
+  sc=Math.min(sc,P.base.scale*4);                                  // кроху не раздуваем
+  const cy=(CH-top)/2+top, k=PX_PER_M*sc;
+  return Object.assign({},P.base,{scale:clamp(sc,ZMIN,ZMAX),x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2+(cy-CH/2)/k});
+}
+/* Всё, что вне текущей части, приглушаем: соседние панели, попавшие на
+   край кадра, иначе выглядят обрезанными кусками. */
+function pageMask(ctx){
+  const a=A(); if(!a||!a.pages) return;
+  const r=a.pages.rects[a.pages.k], [x0,y0]=toScreen(r.x0,r.y1), [x1,y1]=toScreen(r.x1,r.y0), p=8;
+  ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle=VIEW._halo||css('--canvas')||'#fff'; ctx.globalAlpha=0.82;
+  ctx.beginPath(); ctx.rect(0,0,CW,CH); ctx.rect(x0-p,y0-p,x1-x0+2*p,y1-y0+2*p); ctx.fill('evenodd');
+  ctx.restore();
+}
+function pageBar(){
+  const a=A(); let bar=document.getElementById('pagebar');
+  if(!a||!a.pages){ if(bar) bar.hidden=true; return; }
+  if(!bar){
+    bar=document.createElement('div'); bar.id='pagebar'; bar.className='pagebar';
+    bar.innerHTML='<button type="button" data-d="-1" aria-label="Предыдущая часть">‹</button><span></span><button type="button" data-d="1" aria-label="Следующая часть">›</button>';
+    bar.addEventListener('click',e=>{ const btn=e.target.closest('button'); const a2=A(); if(!btn||!a2||!a2.pages) return;
+      const n=a2.pages.rects.length; a2.pages.k=(a2.pages.k+(+btn.dataset.d)+n)%n;
+      Object.assign(a2.view,pageView(a2)); setZoom(); pageBar(); });
+    document.getElementById('cwrap').appendChild(bar);
+  }
+  bar.hidden=false;
+  bar.querySelector('span').textContent=`часть ${a.pages.k+1} из ${a.pages.rects.length}`;
 }
 function refineByInk(a,v){
   /* схемы-панели (schema/hudAware) свёрстаны во весь кадр сами — их не трогаем */
@@ -522,7 +623,8 @@ function refineByInk(a,v){
 function fitView(){ const a=A(); if(!a) return;
   let v=viewInFrame(a.def,a.params);
   if(prefGet('fitByInk')!==false){ try{ v=refineByInk(a,v); }catch(_){} }
-  Object.assign(a.view,v); setZoom(); }
+  try{ v=pagedView(a,v); }catch(_){ a.pages=null; }
+  Object.assign(a.view,v); setZoom(); pageBar(); }
 const kzs=()=>clamp(+prefGet('keyZoomStep')||1.8,1.2,2.6);   // настраиваемый шаг зума
 $$('#btn-zin').onclick=()=>zoom(kzs());
 $$('#btn-zout').onclick=()=>zoom(1/kzs());

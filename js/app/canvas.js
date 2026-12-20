@@ -603,22 +603,44 @@ function drawAxes(ctx,step,x0,x1,y0,y1){
   const onLeft = !(0 < x0);        // ноль ушёл ВЛЕВО → ось прижата к левому краю, числа справа
   const [,scrY]=toScreen(0,axisY), [scrX]=toScreen(axisX,0);
 
-  ctx.textAlign='center'; ctx.textBaseline=fromBottom?'top':'bottom';
+  /* Сами числа рисуются ПОСЛЕ сцены (drawGridNums): тогда видно, где уже
+     стоят подписи сцены и панели, и число, которое легло бы под них, просто
+     пропускается — раньше «-2,5» оси наезжало на «aц = 20 м/с²». */
+  const font_=ctx.font, list=[];
   for(let i=Math.ceil(x0/stepX)*stepX;i<=x1;i+=stepX){
     if(zeroVisible && Math.abs(i)<stepX/9) continue;         // ноль подпишем один раз
     const [sx]=toScreen(i,0);
-    ctx.fillText(caption_(i),sx,scrY+(fromBottom?7:-7));
+    list.push({t:caption_(i),x:sx,y:scrY+(fromBottom?7:-7),al:'center',bl:fromBottom?'top':'bottom'});
   }
-  ctx.textAlign=onLeft?'right':'left'; ctx.textBaseline='middle';
   for(let j=Math.ceil(y0/stepY)*stepY;j<=y1;j+=stepY){
     if(zeroVisible && Math.abs(j)<stepY/9) continue;
     const [,sy]=toScreen(0,j);
-    ctx.fillText(caption_(j),scrX+(onLeft?-7:7),sy);
+    list.push({t:caption_(j),x:scrX+(onLeft?-7:7),y:sy,al:onLeft?'right':'left',bl:'middle'});
   }
-  if(zeroVisible){                                          // общий ноль в начале координат
-    const [zx,zy]=toScreen(0,0);
-    ctx.textAlign='right'; ctx.textBaseline='top';
-    ctx.fillText('0',zx-4,zy+4);
+  if(zeroVisible){ const [zx,zy]=toScreen(0,0); list.push({t:'0',x:zx-4,y:zy+4,al:'right',bl:'top'}); }
+  ctx.restore();
+  GRID_NUMS={font:font_,color:color_,px:fontPx,list};
+}
+let GRID_NUMS=null;
+function drawGridNums(ctx){
+  const G=GRID_NUMS; GRID_NUMS=null; if(!G||!G.list.length) return;
+  ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.font=G.font; ctx.fillStyle=G.color;
+  // занятые места: подписи сцены и панели поверх холста
+  const busy=VIEW._txt.concat(VIEW._lbl);
+  const wr=document.getElementById('cwrap');
+  if(wr){ const w=wr.getBoundingClientRect();
+    for(const id of ['hud','energybox','pvbox','histobox','cmpbox','warnbar','pagebar']){ const el=document.getElementById(id);
+      if(!el||el.hidden||el.classList.contains('hidden')) continue; const q=el.getBoundingClientRect();
+      if(q.width>0&&q.height>0) busy.push({x:q.left-w.left,y:q.top-w.top,w:q.width,h:q.height}); } }
+  for(const n of G.list){
+    ctx.textAlign=n.al; ctx.textBaseline=n.bl;
+    const w=ctx.measureText(n.t).width, h=G.px;
+    const x=n.al==='center'?n.x-w/2:n.al==='right'?n.x-w:n.x;
+    const y=n.bl==='top'?n.y:n.bl==='bottom'?n.y-h:n.y-h/2;
+    if(x<1||y<1||x+w>CW-1||y+h>CH-1) continue;                         // не обрезаем краем кадра
+    if(busy.some(r=>x<r.x+r.w+2&&x+w>r.x-2&&y<r.y+r.h+1&&y+h>r.y-1)) continue;
+    ctx.fillText(n.t,n.x,n.y);
   }
   ctx.restore();
 }
@@ -653,6 +675,7 @@ const fmt=v=>{
 
 function drawAll(){
   const a=A(); if(!a) return;
+  { const pb=document.getElementById('pagebar'); if(pb&&!pb.hidden&&!a.pages) pb.hidden=true; }
   VIEW.labelFrame();                       // новый кадр — раскладка подписей с чистого листа
   VIEW.fontPx(a.def);
   if(typeof layersCamera==='function') layersCamera(a);
@@ -668,6 +691,8 @@ function drawAll(){
        if(typeof layersDraw==='function') layersDraw(sctx,a); }
   finally{ sctx.restore(); }
   if(typeof forceLegendLayer==='function') forceLegendLayer(sctx);
+  drawGridNums(sctx);
+  if(a.pages&&typeof pageMask==='function') pageMask(sctx);
   applyWorld(octx);
   const list=a.draft?a.annos.concat([a.draft]):a.annos;
   for(const an of list){
