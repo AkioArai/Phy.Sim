@@ -225,13 +225,17 @@ photoeffect:{
 /* ================= ГЛ.25: ТУННЕЛЬНЫЙ ЭФФЕКТ ================= */
 tunnel:{
   title:'Туннельный эффект: сквозь барьер',
-  /* Сцена — график барьера и волновой функции. Поэтому ни осей с числами, ни
-     надписи «сетка N м». */
+  /* «Живая тетрадь», пилот. Паспорт сцены — docs/scenes/tunnel.md.
+     Электронный волновой пакет честно решает уравнение Шрёдингера
+     (WAVEPACKET, js/sims/wavepacket.js) и налетает на прямоугольный
+     барьер. На экране: |ψ|² — штриховкой (густота = плотность
+     вероятности), Re ψ — синими чернилами, барьер — перекрёстной
+     штриховкой (чем выше, тем гуще), «водопад» |ψ(x,t)|² — история
+     пакета, живой график прошедшей доли и лупа на барьер. */
   schema:true,
-  /* Время здесь ни на что не влияет: показания и графики от него не
-     зависят. Движение на сцене — иллюстрация процесса, а не его ход во
-     времени, поэтому часы, шкала времени и графики по времени скрыты. */
-  timeless:true,
+  pageRects:[[0,0,1,.5],[0,.5,.5,1],[.5,.5,1,1]],   // на телефоне: пакет и барьер · водопад · график и лупа
+  /* время пакета — в фемтосекундах; у опытов со счётчиками (qlab-scenes.js) — секунды */
+  get timeUnit(){ const a=typeof A==='function'&&A(); const m=a&&a.def===this&&a.params&&a.params.mode; return !m||m==='packet'?'фс':'c'; },
   params:[
     {key:'E',label:'Энергия частицы E',unit:'эВ',min:0.1,max:10,step:0.1,default:2},
     {key:'V',label:'Высота барьера V',unit:'эВ',min:0.1,max:10,step:0.1,default:5},
@@ -247,7 +251,7 @@ tunnel:{
     if(p.E>=p.V) return 0;
     return Math.sqrt(2*this.me*(p.V-p.E)*this.e)/this.hbar;
   },
-  /* точная прозрачность прямоугольного барьера */
+  /* точная прозрачность прямоугольного барьера для плоской волны */
   T(p){
     const E=p.E, V=p.V, a=p.a*1e-9;
     if(Math.abs(E-V)<1e-9) {
@@ -262,14 +266,64 @@ tunnel:{
     return 1/(1+ V*V*sn*sn/(4*E*(E-V)));
   },
   R(p){ return 1-this.T(p); },
-  /* волновое число снаружи */
   k1(p){ return Math.sqrt(2*this.me*p.E*this.e)/this.hbar; },
   lamOut(p){ return 2*Math.PI/this.k1(p)*1e9; },              // нм
-  init(p){ return {t:0,event:null,__stop:null}; },
-  step(s,dt,p){ if(p.auto) s.t+=dt; },
+
+  /* ---- расчёт пакета ----
+     Сетка 1024 точки на 40 нм (шаг 0,039 нм), шаг по времени 0,012 ħ/эВ:
+     при нём C·k²max·Δτ ≈ 3 и ошибка расщепления не рождает ложного
+     прохождения (проверено: T совпадает с усреднённой по пакету формулой
+     до 2 % вплоть до T ~ 10⁻⁷). Старт в −10 нм, σ = 1,5 нм: хвост гауссианы
+     за барьером на старте ~10⁻¹⁰, он не подменяет туннелирование. */
+  PK:{N:1024,L:40,x0:-10,sigma:1.5,dtau:0.012,win:14,secs:7,slices:36},
+  /* длительность одного прохода (в ħ/эВ): пакет доходит до барьера и
+     обе части уходят из окна; и темп — проход за ~7 с при любой энергии */
+  passOf(p){ const vg=2*WAVEPACKET.C*Math.sqrt(Math.max(p.E,0.05)/WAVEPACKET.C); return (-this.PK.x0+18)/vg*1.6; },
+  Tpacket(p){ return WAVEPACKET.Tpacket(p.E,p.V,p.a,this.PK.sigma); },
+  /* Тяжёлое (сетка ψ, история) держим вне состояния: неперечисляемое
+     поле не попадает в снимки шкалы времени. Если его нет или оно от
+     другого момента — пересчитываем с начала прохода: расчёт
+     детерминированный, результат тот же. */
+  wave(s,p){
+    const key=p.E+'|'+p.V+'|'+p.a; let c=s._c;
+    if(!c||c.key!==key||c.n>s.n){
+      const PK=this.PK, w=WAVEPACKET.make({N:PK.N,L:PK.L,x0:PK.x0,sigma:PK.sigma,E:p.E,pot:WAVEPACKET.barrier(p.V,p.a),dt:PK.dtau});
+      const pass=this.passOf(p);
+      c={key,w,n:0,pass,hist:[],ps:[],nextH:0,nextP:0};
+      Object.defineProperty(s,'_c',{value:c,writable:true,configurable:true,enumerable:false});
+      this.record(c,p);
+    }
+    if(c.n<s.n) this.advance(c,p,s.n-c.n);
+    return c;
+  },
+  advance(c,p,k){
+    const W=WAVEPACKET, dtau=this.PK.dtau;
+    while(k>0){
+      const toH=Math.max(1,Math.ceil((c.nextH-c.n*dtau)/dtau)), toP=Math.max(1,Math.ceil((c.nextP-c.n*dtau)/dtau)), m=Math.min(k,toH,toP);
+      W.step(c.w,m); c.n+=m; k-=m; this.record(c,p);
+    }
+  },
+  record(c,p){
+    const W=WAVEPACKET, tau=c.n*this.PK.dtau, w=c.w;
+    if(tau>=c.nextP-1e-9){ c.ps.push([tau*W.TU, W.prob(w,p.a,1e9)+w.lostR, W.prob(w,-1e9,0)+w.lostL]); c.nextP+=c.pass/120; }
+    if(tau>=c.nextH-1e-9){ const ys=[], PK=this.PK, i0=Math.floor((PK.L/2-PK.win)/w.dx), i1=Math.ceil((PK.L/2+PK.win)/w.dx), st=Math.max(1,Math.round((i1-i0)/150));
+      for(let i=i0;i<=i1;i+=st){ let m=0; for(let j=i;j<Math.min(i+st,w.N);j++) m=Math.max(m,w.re[j]*w.re[j]+w.im[j]*w.im[j]); ys.push(m); }
+      c.hist.push(ys); if(c.hist.length>PK.slices) c.hist.shift(); c.nextH+=c.pass/PK.slices; }
+  },
+  measured(s,p){ const c=this.wave(s,p), w=c.w; return {T:WAVEPACKET.prob(w,p.a,1e9)+w.lostR, R:WAVEPACKET.prob(w,-1e9,0)+w.lostL, N:WAVEPACKET.norm(w)+w.lostL+w.lostR}; },
+
+  init(p){ return {t:0,n:0,run:1,acc:0,lastT:null,event:null,__stop:null}; },
+  step(s,dt,p){
+    if(!p.auto) return;
+    const c=this.wave(s,p), PK=this.PK, rate=c.pass/PK.secs;          // ħ/эВ за секунду показа
+    s.acc+=rate*dt/PK.dtau; const k=Math.floor(s.acc); s.acc-=k; if(!k) return;
+    s.n+=k; s.t+=k*PK.dtau*WAVEPACKET.TU; this.advance(c,p,k);
+    if(s.n*PK.dtau>=c.pass){                                           // проход закончен — новый пакет
+      s.lastT=this.measured(s,p).T; s.run++; s.n=0; s._c=null; }
+  },
   anchors(s,p){ return [{x:0,y:0}]; },
   readouts(s,p){
-    const T=this.T(p), K=this.kappa(p);
+    const T=this.T(p), K=this.kappa(p), m=this.measured(s,p);
     const out=[['энергия частицы E',p.E,'эВ'],
       ['высота барьера V',p.V,'эВ'],
       ['ширина барьера a',p.a,'нм'],
@@ -277,7 +331,11 @@ tunnel:{
       ['прозрачность T',T,''],
       ['вероятность прохождения',T*100,'%'],
       ['вероятность отражения',this.R(p)*100,'%'],
-      ['длина волны снаружи',this.lamOut(p),'нм']];
+      ['длина волны снаружи',this.lamOut(p),'нм'],
+      ['пакет: прошло сейчас',m.T*100,'%'],
+      ['пакет: ожидается (T, усреднённая по пакету)',this.Tpacket(p)*100,'%'],
+      ['нормировка ∫|ψ|²dx',m.N,'']];
+    if(s.lastT!=null) out.push(['прошлый проход: прошло',s.lastT*100,'%']);
     if(p.E<p.V){
       out.push(['коэффициент затухания κ',K/1e9,'1/нм'],
         ['глубина проникновения 1/κ',1/K*1e9,'нм'],
@@ -295,86 +353,81 @@ tunnel:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-30)/(10.6*PX_PER_M),(H-30)/(7.4*PX_PER_M)),0.002,30);
-    return {x:0,y:2.1,scale};
+    const scale=clamp(Math.min((W-24)/(11.2*PX_PER_M),(H-24)/(10.9*PX_PER_M)),0.002,30);
+    return {x:0,y:-0.35,scale};
   },
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const T=this.T(p), K=this.kappa(p);
-    const AW=clamp(p.a*2.2,0.3,3.2);              // ширина барьера на экране
-    const x1=-AW/2, x2=AW/2, SY=clamp(4.2/Math.max(p.V,p.E,1),0.3,1.2);   // энергия в единицы сцены: выше барьер — мельче шкала, но картина во всю высоту
-    // ось
-    ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
-    ctx.beginPath(); ctx.moveTo(-5,0); ctx.lineTo(5,0); ctx.stroke(); ctx.globalAlpha=1;
-    // барьер
-    ctx.fillStyle=ink; ctx.globalAlpha=.18; ctx.fillRect(x1,0,AW,p.V*SY); ctx.globalAlpha=1;
-    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-    ctx.beginPath(); ctx.moveTo(x1,0); ctx.lineTo(x1,p.V*SY); ctx.lineTo(x2,p.V*SY); ctx.lineTo(x2,0); ctx.stroke();
-    v.label(ctx,`барьер V = ${p.V} эВ`,x2,p.V*SY,6,-6,ink);
-    v.label(ctx,`a = ${p.a} нм`,(x1+x2)/2,0,-22,20,ink3);
-    // уровень энергии
-    ctx.strokeStyle=dang; ctx.setLineDash([v.lw(5),v.lw(4)]); ctx.lineWidth=v.lw(1.8);
-    ctx.beginPath(); ctx.moveTo(-5,p.E*SY); ctx.lineTo(5,p.E*SY); ctx.stroke(); ctx.setLineDash([]);
-    v.label(ctx,`E = ${p.E} эВ`,-5,p.E*SY,4,-32,dang);
+    const W=WAVEPACKET, PK=this.PK, c=this.wave(s,p), w=c.w;
+    const ink=v.c('--ink-2'), ink3=v.c('--ink-3'), blue=v.c('--accent'), red=v.c('--danger');
+    const SC=5/PK.win, X=x=>x*SC;                                       // нм → сцена
+    const SY=2.4/Math.max(p.V,p.E,1), base=p.E*SY;
+    const peak0=1/(PK.sigma*Math.sqrt(2*Math.PI)), HS=1.5/peak0, AS=1.0/Math.sqrt(peak0);
+    const T=this.T(p), Tp=this.Tpacket(p), m=this.measured(s,p), pct=q=>{ const v_=q*100; return (v_<0.01?v_.toExponential(1):v_<1?v_.toFixed(3):v_.toFixed(1)).replace('.',',')+' %'; };
 
-    // волновая функция
+    /* ===== главная полоса: пакет и барьер ===== */
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-5,0); ctx.lineTo(5,0); ctx.stroke();
+    for(let x=-10;x<=10;x+=5){ ctx.beginPath(); ctx.moveTo(X(x),0); ctx.lineTo(X(x),-0.08); ctx.stroke(); v.text(ctx,String(x),X(x),-0.25,ink3,9,'center'); }
+    v.text(ctx,'x, нм',5,-0.25,ink3,9,'right');
+    // барьер: густота перекрёстной штриховки растёт с высотой V
+    const bx0=X(0), bx1=Math.max(X(p.a),bx0+v.lw(3)), bh=p.V*SY;
+    NB.hatchRect(ctx,v,bx0,0,bx1,bh,{gap:9-0.55*p.V,cross:p.V>p.E,color:ink,alpha:.8});
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.8); ctx.beginPath(); ctx.moveTo(bx0,0); ctx.lineTo(bx0,bh); ctx.lineTo(bx1,bh); ctx.lineTo(bx1,0); ctx.stroke();
+    v.label(ctx,`барьер V = ${p.V} эВ, a = ${p.a} нм`,bx1,bh,8,-8,ink);
+    // уровень энергии — красный карандаш: ключевая величина
+    ctx.save(); ctx.strokeStyle=red; ctx.setLineDash([v.lw(6),v.lw(4)]); ctx.lineWidth=v.lw(1.6);
+    ctx.beginPath(); ctx.moveTo(-5,base); ctx.lineTo(5,base); ctx.stroke(); ctx.restore();
+    v.text(ctx,`E = ${p.E} эВ`,-5,base+0.22,red,10,'left',true);
     if(p.wave){
-      const A=1.0, base=p.E*SY;
-      const kk=clamp(12/Math.max(this.lamOut(p),0.05),3,40);
-      const ph=s.t*3;
-      /* ВАЖНО: все три участка отсчитывают фазу от общей точки, поэтому волна
-         переходит через барьер непрерывно — прошедшая часть выходит ровно в такт
-         с той, что вошла. Раньше участки жили по своим часам и не сходились. */
-      const rR=Math.sqrt(Math.max(0,1-T)), sT=Math.sqrt(Math.max(T,0));
-      const NORM=1/(1+rR);
-      const evan=p.E<p.V;
-      // волновое число внутри барьера: под барьером волна не бежит, только затухает
-      const kIn = evan ? 0 : clamp(12/Math.max(2*Math.PI/(Math.sqrt(2*this.me*(p.E-p.V)*this.e)/this.hbar)*1e9,0.05),3,40);
-      const ampIn = x => evan ? Math.pow(Math.max(sT,1e-6),(x-x1)/AW)
-                              : 1+(sT-1)*(x-x1)/AW;
-      // падающая + отражённая слева
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=240;i++){ const x=-5+(x1+5)*i/240;
-        const inc=Math.cos(kk*(x-x1)-ph);
-        const ref=rR*Math.cos(kk*(x1-x)-ph);
-        const y=base+0.75*A*NORM*(inc+ref);
-        i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-      ctx.stroke();
-      v.label(ctx,'падающая + отражённая',-4.9,base+1.3,0,0,meas);
-      // под барьером — затухание без бега
-      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=200;i++){
-        const x=x1+AW*i/200;
-        const y=base+0.75*A*ampIn(x)*Math.cos(kIn*(x-x1)-ph);
-        i?ctx.lineTo(x,y):ctx.moveTo(x,y);
-      }
-      ctx.stroke();
-      // огибающая затухания — тонким пунктиром, чтобы читалось, что амплитуда падает
-      if(evan){
-        ctx.strokeStyle=sec; ctx.globalAlpha=.35; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.lineWidth=v.lw(1);
-        for(const sgn of [1,-1]){
-          ctx.beginPath();
-          for(let i=0;i<=60;i++){ const x=x1+AW*i/60;
-            const y=base+sgn*0.75*A*ampIn(x); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-          ctx.stroke();
-        }
-        ctx.setLineDash([]); ctx.globalAlpha=1;
-      }
-      // прошедшая справа — продолжает фазу, накопленную в барьере
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=240;i++){ const x=x2+(5-x2)*i/240;
-        const y=base+0.75*A*sT*Math.cos(kk*(x-x2)+kIn*AW-ph);
-        i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-      ctx.stroke();
-      v.label(ctx,`прошедшая: T = ${(T*100).toFixed(T<0.01?3:1)}%`,5,base+1.0,-104,0,acc);
+      const i0=Math.floor((PK.L/2-PK.win)/w.dx), i1=Math.ceil((PK.L/2+PK.win)/w.dx), xs=[], ys=[], rs=[];
+      for(let i=i0;i<=i1;i++){ const q=w.re[i]*w.re[i]+w.im[i]*w.im[i]; xs.push(X(w.x[i])); ys.push(base+q*HS); rs.push(base+w.re[i]*AS); }
+      // |ψ|²: штрихи — густота пропорциональна плотности вероятности
+      NB.hatchUnder(ctx,v,xs,ys,base,{q:HS/90,color:ink,alpha:.55,slant:0.12});
+      NB.line(ctx,v,xs,ys,{color:ink,width:1.7});
+      NB.line(ctx,v,xs,rs,{color:blue,width:1.1,alpha:.85});
+      // подписи у самих частей пакета
+      let iL=-1, iR=-1, mL=0, mR=0; for(let j=0;j<xs.length;j++){ const q=ys[j]-base; if(xs[j]<bx0&&q>mL){ mL=q; iL=j; } if(xs[j]>bx1&&q>mR){ mR=q; iR=j; } }
+      v.text(ctx,s.n*PK.dtau<c.pass*0.4?'|ψ|² — густота штрихов: где вероятнее найти электрон':'слева — отражённая часть, справа — прошедшая',-5,3.55,ink,10,'left');
+      if(iR>=0&&mR>0.01) v.label(ctx,`прошла: ${pct(m.T)}`,xs[iR],ys[iR],6,-16,blue);
+      v.text(ctx,'Re ψ',-5,base-0.35,blue,9,'left');
     }
-    // вывод
-    const txt = p.E<p.V
-      ? `классически частица отскочила бы, но T = ${(T*100).toFixed(T<0.01?3:1)}% — она проходит сквозь барьер`
-      : `энергии хватает, но часть волны всё равно отражается: T = ${(T*100).toFixed(1)}%`;
-    v.label(ctx,txt,0,-0.6,-Math.round(txt.length*3),0,p.E<p.V?dang:ink3);
-    if(p.E<p.V) v.label(ctx,'прозрачность падает экспоненциально с шириной и высотой барьера',0,-0.6,-142,16,ink3);
-    v.label(ctx,'на этом работают туннельный микроскоп и альфа-распад',0,-0.6,-118,32,ink3);
+    // формула на полях: точная прозрачность и сверка с расчётом
+    const f1=p.E<p.V?'T = [1 + V²·sh²(κa) / 4E(V−E)]⁻¹':(p.E>p.V?'T = [1 + V²·sin²(qa) / 4E(E−V)]⁻¹':'T = [1 + (ka)²/4]⁻¹');
+    v.text(ctx,`${f1} = ${pct(T)}`,-5.2,4.75,ink,11,'left',true);
+    v.text(ctx,`пакет: ожидается ${pct(Tp)}, расчёт уравнения Шрёдингера: ${pct(m.T)}`,-5.2,4.35,ink3,10,'left');
+    if(p.E<p.V) v.text(ctx,'классически электрон отскочил бы весь',-5.2,3.98,red,10,'left');
+
+    /* ===== водопад: |ψ(x,t)|², время идёт к нам ===== */
+    if(c.hist.length){
+      const n=c.hist[0].length, xsn=Array.from({length:n},(_,i)=>i/(n-1)), sl=c.hist.map(ys=>({ys:ys.map(q=>Math.min(1.25,q/peak0))}));
+      const o={x:-5.2,y:-5.0,w:3.6,h:0.9,dx:1.0,dy:2.2,xs:xsn};
+      NB.waterfall(ctx,v,sl,o);
+      // барьер: красная линия через всю историю
+      const bxf=o.x+o.w*(PK.win/(2*PK.win));
+      ctx.save(); ctx.strokeStyle=red; ctx.globalAlpha=.75; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(bxf,o.y); ctx.lineTo(bxf+o.dx,o.y+o.dy); ctx.stroke(); ctx.restore();
+      v.arrow(ctx,o.x+o.w+0.2+o.dx*0.55,o.y+0.05+o.dy*0.55,o.x+o.w+0.2,o.y+0.05,ink3);       // время идёт к нам
+      v.text(ctx,'t',o.x+o.w+0.32+o.dx*0.3,o.y+o.dy*0.3,ink3,10,'left');
+      v.text(ctx,'|ψ(x,t)|² — история пакета',-5.2,-1.15,ink,11,'left',true);
+      v.text(ctx,'ближний срез — сейчас, дальние — раньше',-5.2,-1.5,ink3,9,'left');
+    }
+
+    /* ===== живой график: прошедшая доля P(t) ===== */
+    const tmax=c.pass*W.TU, y1=Math.min(1,Math.max(Tp*1.6,0.02));
+    ART.plot(ctx,v,{x:1.25,y:-4.95,w:3.7,h:1.15,x0:0,x1:tmax,y0:0,y1,ny:2,nx:3,xl:'t, фс',yl:'P',title:'прошло за барьер',
+      series:[{pts:[[0,Tp],[tmax,Tp]],color:red,dash:true,width:1.2},{pts:c.ps.map(q=>[q[0],q[1]]),color:blue,width:2}],
+      dots:c.ps.length?[{x:c.ps[c.ps.length-1][0],y:c.ps[c.ps.length-1][1],color:blue}]:[]});
+
+    /* ===== лупа на барьер: ψ под барьером затухает ===== */
+    { const bx={x:1.25,y:-2.55,w:3.7,h:1.3}, xa=-1.0, xb=p.a+1.0, Lx=t=>bx.x+bx.w*(t-xa)/(xb-xa), My=bx.y+bx.h/2, Ay=bx.h*0.42/Math.sqrt(peak0)/1.6;
+      NB.loupe(ctx,v,bx,[bx0,-0.02],null);
+      NB.hatchRect(ctx,v,Lx(0),bx.y,Lx(p.a),bx.y+bx.h,{gap:9-0.55*p.V,cross:p.V>p.E,color:ink,alpha:.35});
+      const xs=[], re=[], up=[], dn=[];
+      for(let i=0;i<w.N;i++){ const x=w.x[i]; if(x<xa||x>xb) continue; const a_=Math.sqrt(w.re[i]*w.re[i]+w.im[i]*w.im[i]);
+        xs.push(Lx(x)); re.push(My+clamp(w.re[i]*Ay,-bx.h/2,bx.h/2)); up.push(My+Math.min(a_*Ay,bx.h/2)); dn.push(My-Math.min(a_*Ay,bx.h/2)); }
+      NB.line(ctx,v,xs,up,{color:ink,width:1.2}); NB.line(ctx,v,xs,dn,{color:ink,width:1.2,alpha:.5});
+      NB.line(ctx,v,xs,re,{color:blue,width:1.3});
+      v.text(ctx,'лупа на барьер: |ψ| и Re ψ',bx.x,bx.y+bx.h+0.25,ink,10,'left',true);
+      v.text(ctx,p.E<p.V?`внутри ψ не бежит, а гаснет как e^(−κx), 1/κ = ${(1/this.kappa(p)*1e9).toFixed(3).replace('.',',')} нм`:'над барьером волна бежит, но короче',bx.x,bx.y-0.25,ink3,9,'left');
+    }
   }
 },
 

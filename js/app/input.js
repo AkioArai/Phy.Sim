@@ -579,7 +579,7 @@ function pagedView(a,v){
   const D0=DPR; DPR=2; let g=null;
   try{ g=inkTraceAt(a,v,true); }catch(_){ g=null; } finally{ DPR=D0; }
   if(!g||!g.grid) return v;
-  const bl=a.def.pageRects?sceneBlocks(g,a.def.pageRects):inkBlocks(g); if(!bl) return v;
+  const pr=typeof a.def.pageRects==='function'?a.def.pageRects(a.params):a.def.pageRects, bl=pr?sceneBlocks(g,pr):inkBlocks(g); if(!bl) return v;
   const k0=PX_PER_M*v.scale, sc=1/g.k;
   const toW=(px,py)=>[v.x+(px-CW/2)/k0, v.y-(py-CH/2)/k0];
   const rects=bl.map(b=>{ const [x0,y1]=toW(b.l*sc,b.t*sc), [x1,y0]=toW((b.r+1)*sc,(b.b+1)*sc); return {x0,x1,y0,y1}; });

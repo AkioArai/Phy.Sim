@@ -1214,23 +1214,30 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
    ним и высоту барьера (работу выхода). */
 (function(){
   const D=SIMS.tunnel; if(!D) return;
+  /* Опыт по умолчанию — волновой пакет из js/sims/quantum.js: честное
+     решение уравнения Шрёдингера. Счётчики и микроскоп — второй и третий
+     опыты; в режиме «пакет» все методы передают управление ему. */
+  const PKT={init:D.init,step:D.step,readouts:D.readouts,draw:D.draw,fit:D.fit,pageRects:D.pageRects};
+  const isP=p=>!p||!p.mode||p.mode==='packet';
   Object.assign(D,{
     timeless:false,
     params:[
       {key:'E',label:'Энергия частицы E',unit:'эВ',min:0.1,max:10,step:0.1,default:2},
       {key:'V',label:'Высота барьера V',unit:'эВ',min:0.1,max:10,step:0.1,default:5},
       {key:'a',label:'Ширина барьера (зазор) a',unit:'нм',min:0.05,max:2,step:0.01,default:0.3},
-      {key:'mode',label:'Опыт',type:'select',default:'count',
-       options:[{v:'count',t:'Счётчики: сколько прошло, сколько отразилось'},{v:'stm',t:'Туннельный микроскоп: ток через зазор'}]},
+      {key:'mode',label:'Опыт',type:'select',default:'packet',
+       options:[{v:'packet',t:'Волновой пакет: уравнение Шрёдингера'},{v:'count',t:'Счётчики: сколько прошло, сколько отразилось'},{v:'stm',t:'Туннельный микроскоп: ток через зазор'}]},
       {key:'rate',label:'Электронов в секунду',min:10,max:2000,step:10,default:400,showIf:p=>p.mode==='count'},
       LAB_SOUND,
       {type:'group',label:'Показывать'},
-      {key:'wave',label:'Теория поверх данных',type:'check',default:true},
+      {key:'wave',label:'Теория поверх данных',type:'check',default:true,showIf:p=>p.mode!=='packet'},
       {key:'auto',label:'',type:'check',default:true,showIf:()=>false}
     ],
     I0:2e4,                                              // нА при T = 1 (условно)
-    init(p){ return {t:0,seed:1928,N:0,NT:0,NR:0,sch:[],I:0,σI:0,capOf:0,event:null,__stop:null}; },
+    pageRects:p=>isP(p)?PKT.pageRects:null,
+    init(p){ if(isP(p)) return PKT.init.call(this,p); return {t:0,seed:1928,N:0,NT:0,NR:0,sch:[],I:0,σI:0,capOf:0,event:null,__stop:null}; },
     step(s,dt,p){
+      if(isP(p)) return PKT.step.call(this,s,dt,Object.assign({},p,{auto:true}));
       LAB.soundOn=!!p.snd; s.t+=dt;
       const T=this.T(p);
       if(p.mode==='count'){
@@ -1242,6 +1249,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       }
     },
     readouts(s,p){
+      if(isP(p)) return PKT.readouts.call(this,s,p);
       const T=this.T(p), K=this.kappa(p);
       const out=[['энергия частицы E',p.E,'эВ'],
         ['высота барьера V',p.V,'эВ'],
@@ -1258,9 +1266,10 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       return out;
     },
     onPress:labPress,
-    fit(p,vp){ return LAB.fitBench(vp); },
+    fit(p,vp){ return isP(p)?PKT.fit.call(this,p,vp):LAB.fitBench(vp); },
     logName(p){ return 'tunnel:'+p.mode+':'+p.E+':'+p.V; },
     draw(ctx,s,v,p){
+      if(isP(p)) return PKT.draw.call(this,ctx,s,v,Object.assign({},p,{wave:true}));
       LAB.frame();
       const c=LAB.colOf(v), L=LAB.layout_(), ax=L.ax, ay=L.ay, T=this.T(p);
       const lit=k=>s.sch.some(q=>q.x===k&&s.t-q.t<0.06);

@@ -153,6 +153,33 @@ const res = await page.evaluate(() => {
     const T = d.T(pr); truth('tunnel: 0 < T < 1', T > 0 && T < 1, `T=${T}`);
   }
 
+  { // волновой пакет (js/sims/wavepacket.js): уравнение Шрёдингера, расщепление по Стрэнгу
+    const W = WAVEPACKET, PK = SIMS.tunnel.PK;
+    const mk = (E, V, a) => W.make({ N: PK.N, L: PK.L, x0: PK.x0, sigma: PK.sigma, E, pot: W.barrier(V, a), dt: PK.dtau });
+    { // нормировка: ∫|ψ|² + поглощённое краями = 1 на всём проходе
+      const w = mk(2, 5, 0.3); let worst = 0; const H0 = W.energy(w); let Hmid = null;
+      for (let k = 0; k < 60; k++) { W.step(w, 100); worst = Math.max(worst, Math.abs(W.norm(w) + w.lostL + w.lostR - 1)); if (k === 6) Hmid = W.energy(w); }
+      truth('пакет: нормировка сохраняется (|Δ| < 1e-9 за 6000 шагов)', worst < 1e-9, `наибольшее отклонение ${worst.toExponential(2)}`);
+      // ⟨H⟩ = E + Cσₖ² до встречи с барьером и сохраняется, пока пакет не дошёл до поглощающих краёв
+      check('пакет: средняя энергия ⟨H⟩ = E + ħ²σₖ²/2m', H0, 2 + W.C / (4 * PK.sigma * PK.sigma), 1e-6);
+      check('пакет: ⟨H⟩ сохраняется при ударе о барьер', Hmid, H0, 2e-3);
+    }
+    // прохождение: доля за барьером после прохода = T(E), усреднённая по импульсам пакета
+    for (const [E, V, a] of [[2, 5, 0.3], [2, 5, 0.05], [4.5, 5, 0.3], [7, 5, 0.3], [2, 9, 0.6], [10, 5, 1]]) {
+      const pr = { E, V, a }, w = mk(E, V, a), n = Math.ceil(SIMS.tunnel.passOf(pr) / PK.dtau); W.step(w, n);
+      const Tm = W.prob(w, a, 1e9) + w.lostR, Tp = W.Tpacket(E, V, a, PK.sigma);
+      check(`пакет E=${E} V=${V} a=${a}: прошло = T по пакету`, Tm, Tp, 0.03);
+    }
+    // для узкого по импульсу пакета усреднённая T близка к T плоской волны (формула сцены)
+    { const p0 = { E: 2, V: 5, a: 0.3 }; check('пакет: T пакета ≈ T плоской волны', W.Tpacket(2, 5, 0.3, 6), SIMS.tunnel.T(p0), 0.01); }
+    // сцена: после прохода «прошлый проход» = T по пакету
+    { const d = SIMS.tunnel, pr = {}; for (const q of d.params) if (q.key) pr[q.key] = q.default; pr.mode = 'packet';
+      const st = d.init(pr); let g = 0; while (st.lastT == null && g++ < 20000) d.step(st, DT, pr);
+      check('сцена туннелирования: прошло за проход = T по пакету', st.lastT, d.Tpacket(pr), 0.03);
+      const ro = d.readouts(st, pr), nr = ro.find(r => /нормировка/.test(r[0]));
+      check('сцена туннелирования: нормировка в показаниях', nr && nr[1], 1, 1e-9); }
+  }
+
   // draw не меняет состояние ни в одной сцене
   const bad = [];
   for (const id of Object.keys(SIMS)) {

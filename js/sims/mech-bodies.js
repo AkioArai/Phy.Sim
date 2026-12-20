@@ -384,6 +384,9 @@ rocket:{
   /* Высота сжата масштабом, иначе ракета мгновенно улетела бы за кадр.
      Поэтому ни осей с числами, ни надписи «сетка N м». */
   schema:true,
+  /* «Живая тетрадь», пилот: паспорт — docs/scenes/rocket.md. Физика — в
+     step (точный шаг Циолковского), рисунок только читает состояние. */
+  pageRects:[[0,0,.58,1],[.55,0,1,1]],   // на телефоне: ракета · графики на полях
   params:[
     {key:'where',label:'Где летим',type:'select',default:'space',
      options:[{v:'space',t:'В космосе — чистая формула Циолковского'},
@@ -410,7 +413,7 @@ rocket:{
   dvIdeal(p){ return p.u*Math.log(this.m0(p)/Math.max(p.mp,1e-9)); },
   gLoss(p){ return p.where==='earth' ? p.g*this.tBurn(p) : 0; },
   init(p){
-    return {t:0,y:0,v:0,m:this.m0(p),burned:0,jet:0,vmax:0,event:null,__stop:null};
+    return {t:0,y:0,v:0,m:this.m0(p),burned:0,jet:0,vmax:0,tr:[[0,0,0,this.m0(p)]],event:null,__stop:null};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -436,6 +439,9 @@ rocket:{
     s.y+=(v0+s.v)/2*h;
     s.a=F/Math.max(s.m,1e-9)-g;
     if(s.v>s.vmax) s.vmax=s.v;
+    /* точки живых графиков и следа: ~120 на время работы двигателя */
+    if(s.tr){ const last=s.tr[s.tr.length-1], step_=this.tBurn(p)/120;
+      if(s.t-last[0]>=step_-1e-9||(burning&&s.burned>=p.mf-1e-9)){ s.tr.push([s.t,s.y,s.v,s.m]); if(s.tr.length>400) s.tr.splice(1,1); } }
     /* На Земле ракета может не оторваться: если тяга меньше веса, она просто
        стоит на стартовом столе, а не проваливается сквозь него. */
     if(p.where==='earth'&&s.y<0){ s.y=0; if(s.v<0) s.v=0; }
@@ -490,8 +496,8 @@ rocket:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-60)/(9*PX_PER_M),(H-60)/(12*PX_PER_M)),0.002,30);
-    return {x:0,y:3,scale};
+    const scale=clamp(Math.min((W-30)/(12.4*PX_PER_M),(H-30)/(13.6*PX_PER_M)),0.002,30);
+    return {x:1.2,y:4.2,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), dang=v.c('--danger'), meas=v.c('--measure'),
@@ -508,37 +514,59 @@ rocket:{
       ctx.globalAlpha=1;
     }
 
-    // ---- струя газов: длина ∝ расходу, мерцает
-    if(p.jet&&burning){
-      const L=clamp(p.q/200,0.3,2.2);
-      for(let i=0;i<7;i++){
-        const f=i/7, w=0.34*(1-f)+0.06;
-        ctx.fillStyle=i<3?dang:meas; ctx.globalAlpha=(1-f)*0.75*(0.75+0.25*Math.sin(s.jet+i));
-        ctx.beginPath();
-        ctx.ellipse(0,Y-0.75-L*f,w,L*0.22,0,0,7); ctx.fill();
+    const ys_=this.yScale(p), tb=this.tBurn(p);
+    // ---- след: отметки положения через равные промежутки времени. Расстояние
+    //      между ними растёт — это и есть ускорение, видимое глазом
+    if(s.tr&&s.tr.length>1){
+      const dtm=tb/8; let next=dtm, lastY=-1e9;
+      ctx.save(); ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.globalAlpha=.8;
+      ctx.setLineDash([v.lw(2),v.lw(4)]); ctx.beginPath(); ctx.moveTo(-0.95,0);
+      for(const q of s.tr) ctx.lineTo(-0.95,q[1]/ys_); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+      for(let i=1;i<s.tr.length;i++){ const q=s.tr[i]; if(q[0]+1e-9<next) continue; next+=dtm;
+        const yy=q[1]/ys_; if(Math.abs(yy-Y)<0.25) continue;
+        ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(-1.08,yy); ctx.lineTo(-0.82,yy); ctx.stroke();
+        if(yy-lastY>0.32){ v.text(ctx,`${q[0].toFixed(0)} с`,-1.15,yy,ink3,9,'right'); lastY=yy; } }
+      // дым у Земли: клубы остаются на высотах, где ракета была, и расплываются со временем
+      if(p.where==='earth'){
+        for(let i=1;i<s.tr.length;i++){ const q=s.tr[i], age=s.t-q[0]; if(q[0]>tb+1e-9||age<0.3||age>tb*0.35) continue;
+          const r=0.12+0.9*age/tb, yy=q[1]/ys_-0.85, dx=0.18*Math.sin(i*1.7)*(1+age/tb*3);
+          if(yy>Y-0.6) continue;
+          ctx.save(); ctx.globalAlpha=Math.max(0,0.55*(1-age/(tb*0.35)));
+          ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.arc(dx,yy,r,0,7); ctx.stroke(); ctx.restore(); }
       }
-      ctx.globalAlpha=1;
     }
 
-    // ---- корпус ракеты
-    ctx.fillStyle=v.c('--panel'); ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-    ctx.beginPath();
-    ctx.moveTo(0,Y+1.15);                 // нос
-    ctx.lineTo(0.3,Y+0.4); ctx.lineTo(0.3,Y-0.7);
-    ctx.lineTo(-0.3,Y-0.7); ctx.lineTo(-0.3,Y+0.4);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // ---- факел: длина — от тяги q·u, густота штриховки — от расхода q
+    if(p.jet&&burning){
+      const Fk=p.q*p.u/(200*3000), L=clamp(0.5+1.4*Math.sqrt(Fk),0.45,2.8)*(1+0.06*Math.sin(s.jet*7.1)+0.04*Math.sin(s.jet*12.7));
+      const yN=Y-0.7, gap=clamp(9-p.q/250,3,9);
+      const flame=(k,wid)=>c=>{ c.moveTo(-wid,yN); c.bezierCurveTo(-wid*1.5,yN-L*k*0.35,-wid*0.4,yN-L*k*0.8,0,yN-L*k);
+        c.bezierCurveTo(wid*0.4,yN-L*k*0.8,wid*1.5,yN-L*k*0.35,wid,yN); c.closePath(); };
+      NB.hatchPath(ctx,v,flame(1,0.26),{x0:-0.6,y0:yN-L,x1:0.6,y1:yN},{gap,color:ink,alpha:.55});
+      NB.hatchPath(ctx,v,flame(0.55,0.17),{x0:-0.4,y0:yN-L,x1:0.4,y1:yN},{gap:gap*0.6,cross:true,color:dang,alpha:.85});
+      ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.4); ctx.beginPath(); flame(1,0.26)(ctx); ctx.stroke();
+      // газ уносит импульс вниз со скоростью u — стрелка в масштабе u
+      v.arrow(ctx,0.55,yN-0.15,0.55,yN-0.15-clamp(p.u/2500,0.4,2),ink3);
+      v.text(ctx,`u = ${p.u} м/с`,0.65,yN-0.35,ink3,9,'left');
+    }
+
+    // ---- корпус: тень штриховкой справа — объём цилиндра
+    const body=c=>{ c.moveTo(0,Y+1.15); c.lineTo(0.3,Y+0.4); c.lineTo(0.3,Y-0.7); c.lineTo(-0.3,Y-0.7); c.lineTo(-0.3,Y+0.4); c.closePath(); };
+    ctx.fillStyle=v.c('--canvas'); ctx.beginPath(); body(ctx); ctx.fill();
+    NB.hatchPath(ctx,v,c=>{ c.rect(0.1,Y-0.7,0.2,1.9); },{x0:0.1,y0:Y-0.7,x1:0.32,y1:Y+1.2},{gap:4,color:ink3,alpha:.6});
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2); ctx.beginPath(); body(ctx); ctx.stroke();
     ctx.beginPath();                       // стабилизаторы
     ctx.moveTo(0.3,Y-0.35); ctx.lineTo(0.68,Y-0.75); ctx.lineTo(0.3,Y-0.75);
-    ctx.moveTo(-0.3,Y-0.35); ctx.lineTo(-0.68,Y-0.75); ctx.lineTo(-0.3,Y-0.75);
-    ctx.fillStyle=acc; ctx.fill(); ctx.stroke();
+    ctx.moveTo(-0.3,Y-0.35); ctx.lineTo(-0.68,Y-0.75); ctx.lineTo(-0.3,Y-0.75); ctx.stroke();
+    NB.hatchPath(ctx,v,c=>{ c.moveTo(0.3,Y-0.35); c.lineTo(0.68,Y-0.75); c.lineTo(0.3,Y-0.75); c.closePath(); c.moveTo(-0.3,Y-0.35); c.lineTo(-0.68,Y-0.75); c.lineTo(-0.3,Y-0.75); c.closePath(); },
+      {x0:-0.7,y0:Y-0.8,x1:0.7,y1:Y-0.3},{gap:3.5,color:acc,alpha:.8});
 
-    // ---- бак: сколько топлива осталось
+    // ---- бак: уровень топлива — перекрёстная штриховка, её высота = доля топлива
     if(p.tank){
       const frac=clamp(1-s.burned/Math.max(p.mf,1e-9),0,1);
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
-      ctx.strokeRect(-0.22,Y-0.6,0.44,0.85);
-      ctx.fillStyle=meas; ctx.globalAlpha=.65;
-      ctx.fillRect(-0.22,Y-0.6,0.44,0.85*frac); ctx.globalAlpha=1;
+      ctx.strokeRect(-0.2,Y-0.6,0.4,0.85);
+      if(frac>0) NB.hatchRect(ctx,v,-0.2,Y-0.6,0.2,Y-0.6+0.85*frac,{gap:3.2,cross:true,color:meas,alpha:.75});
     }
 
     /* ---- Силы приложены к ЦЕНТРУ ракеты: тяга вверх, вес вниз. Тяга не
@@ -565,10 +593,27 @@ rocket:{
 
     /* Сводка — справа и ВЫШЕ ракеты: под ней проходит стрелка веса со своей
        подписью, и раньше строки накладывались друг на друга. */
-    const x0=2.4, ys=Y+1.55;
-    v.label(ctx,`v = ${s.v.toFixed(1)} м/с`,x0,ys,0,0,meas);
-    v.label(ctx,`m = ${s.m.toFixed(0)} кг`,x0,ys,0,14,ink3);
-    v.label(ctx,`a = ${(s.a||0).toFixed(2)} м/с²`,x0,ys,0,28,ink3);
+    const x0=0.75, ys=Y+1.55;
+    v.label(ctx,`v = ${s.v.toFixed(0)} м/с`,x0,ys,0,0,meas);     // m(t) и a — на полях и в показаниях
+
+    /* ---- поля страницы: живые графики v(t) и m(t) поверх теории ---- */
+    { const tmax=Math.max(tb*1.25,s.t*1.05,1), m0=this.m0(p), g=p.where==='earth'?p.g:0;
+      const lift=p.where!=='earth'||p.q*p.u>m0*g;                // со стола уходит сразу — формула верна с t = 0
+      const vth=t=>{ if(!lift) return NaN; const tt=Math.min(t,tb), m=m0-p.q*tt; return p.u*Math.log(m0/m)-g*tt-g*Math.max(0,t-tb); };
+      const vEnd=this.dvIdeal(p)-this.gLoss(p), vmin=Math.min(0,...(s.tr||[]).map(q=>q[2]),lift?vth(tmax):0), vmax=Math.max(vEnd*1.08,s.vmax*1.05,1);
+      const tr=s.tr||[];
+      ART.plot(ctx,v,{x:3.0,y:5.7,w:3.3,h:2.5,x0:0,x1:tmax,y0:vmin,y1:vmax,ny:3,nx:3,xl:'t, с',yl:'v, м/с',title:'скорость v(t)',
+        series:[{f:vth,color:dang,dash:true,width:1.2},{pts:tr.map(q=>[q[0],q[2]]),color:acc,width:2}],
+        marks:[{x:tb,label:'топливо кончилось',color:ink3}],dots:[{x:s.t,y:s.v,color:acc}]});
+      ART.plot(ctx,v,{x:3.0,y:1.0,w:3.3,h:2.2,x0:0,x1:tmax,y0:0,y1:m0*1.05,ny:2,nx:3,xl:'t, с',yl:'m, кг',title:'масса m(t)',
+        series:[{f:t=>Math.max(p.mp,m0-p.q*t),color:dang,dash:true,width:1.2},{pts:tr.map(q=>[q[0],q[3]]),color:acc,width:2}],
+        dots:[{x:s.t,y:s.m,color:acc}]});
+      // формула на полях — с числами текущего мгновения
+      const vf=p.u*Math.log(m0/Math.max(s.m,1e-9))-g*Math.min(s.t,tb)-g*Math.max(0,s.t-tb);
+      v.text(ctx,'v = u·ln(m₀/m) − g·t',3.0,10.6,ink,12,'left',true);
+      v.text(ctx,`= ${p.u}·ln(${m0.toFixed(0)}/${s.m.toFixed(0)})${g?` − ${g}·${Math.min(s.t,tb).toFixed(1)}`:''} = ${vf.toFixed(0)} м/с`,3.0,10.15,dang,10,'left');
+      v.text(ctx,lift?'пунктир — формула, сплошная — расчёт по шагам':'тяга меньше веса: формула с t = 0 здесь не работает',3.0,9.75,ink3,9,'left');
+    }
 
     // ---- итог главы внизу
     const dv=this.dvIdeal(p), loss=this.gLoss(p);
