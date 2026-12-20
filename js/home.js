@@ -332,6 +332,7 @@ function drawHome(h){
           <button id="hm-board">Доска<small>нарисуйте задачу — она оживёт</small></button>
           <button id="hm-calc">Вычислитель<small>формулы, единицы, графики</small></button>
           <button id="hm-path">Мой путь<small>${pathNote}</small></button>
+          <button id="hm-film">Введение<small>полминуты: от маятника до атома</small></button>
         </nav>
       </aside>
     </div>
@@ -349,6 +350,7 @@ function drawHome(h){
   const tg=h.querySelector('#hm-task-go'); if(tg) tg.onclick=()=>openProblem(pod.t.id,pod.i);
   const hb=h.querySelector('#hm-board'); if(hb) hb.onclick=()=>{ if(typeof openBoard==='function') openBoard(); };
   const hc=h.querySelector('#hm-calc'); if(hc) hc.onclick=()=>{ if(typeof openCalc==='function') openCalc(); };
+  const hf=h.querySelector('#hm-film'); if(hf) hf.onclick=()=>{ if(typeof FILM!=='undefined') FILM.open(); };
   const hp=h.querySelector('#hm-path'); if(hp) hp.onclick=()=>{ if(typeof openPath==='function') openPath(stateOf?'today':'diag'); };
   const stt=h.querySelector('.hm4-stmt'); if(stt&&typeof typeset==='function') try{ typeset(stt); }catch(_){}
 }

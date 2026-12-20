@@ -78,6 +78,13 @@ const res = await page.evaluate(() => {
     check('rocket q=217,3: v в конце горения', o.st.v, o.d.dvIdeal(o.pr), 1e-6);
     check('rocket q=217,3: момент конца горения', o.st.t, o.d.tBurn(o.pr), 1e-9);
   }
+  { // точки живого графика v(t) лежат на кривой Циолковского v = u·ln(m₀/m) − g·t
+    for (const where of ['space', 'earth']) {
+      const o = run('rocket', { where, q: 400 }, 400), pr = o.pr, g = where === 'earth' ? pr.g : 0, m0 = pr.mp + pr.mf, tb = pr.mf / pr.q;
+      let worst = 0; for (const q of o.st.tr) { if (q[0] > tb + 1e-9) continue; worst = Math.max(worst, Math.abs(q[2] - (pr.u * Math.log(m0 / q[3]) - g * q[0]))); }
+      truth(`rocket ${where}: точки графика v(t) на кривой Циолковского`, o.st.tr.length > 100 && worst < 1e-6, `точек ${o.st.tr.length}, наибольшее отклонение ${worst} м/с`);
+    }
+  }
   { // тяга меньше веса — стоит на столе
     const o = run('rocket', { where: 'earth', q: 10, u: 3000 }, 5);
     truth('rocket: тяга < веса — ракета стоит', o.st.y === 0 && o.st.v === 0, `y=${o.st.y}, v=${o.st.v}`);
@@ -249,7 +256,41 @@ const res = await page.evaluate(() => {
   }, MINPX);
   for (const [id, q] of Object.entries(small))
     res.push({ name: `телефон: ${id} по частям, текст не мельче ${MINPX}px`, ok: q.n >= 2 && q.min >= MINPX, got: `${q.n} ч., мин ${q.min}px «${q.what}», медиана ${q.med}px`, d: 0, msg: JSON.stringify(q) });
+  /* Введение: все кадры рисуются без ошибок и быстро; физика в кадрах честная */
+  const film = await ph.evaluate(() => {
+    FILM.open(); cancelAnimationFrame(FILM.raf); FILM.raf = 0;
+    const out = { shown: !!document.getElementById('film'), still: FILM.still, worst: 0, sum: 0, n: 0, err: null };
+    try { for (let t = 0; t < 29.9; t += 0.25) { FILM.advance(t); FILM.t = t; const t0 = performance.now(); FILM.frame(); const ms = performance.now() - t0; out.worst = Math.max(out.worst, ms); out.sum += ms; out.n++; } }
+    catch (e) { out.err = String(e); }
+    // маятник: период по переходам через ноль против 2π√(L/g)(1 + θ₀²/16 + 11θ₀⁴/3072)
+    FILM.reset(); const P = FILM.pend, th0 = P.th, zs = []; let prev = P.th;
+    for (let i = 0; i < 240 * 8; i++) { FILM.stepPend(1 / 240); if (prev > 0 && P.th <= 0) zs.push(P.t - (1 / 240) * P.th / (P.th - prev)); prev = P.th; }
+    out.Tm = (zs[zs.length - 1] - zs[0]) / (zs.length - 1);
+    out.Tth = 2 * Math.PI * Math.sqrt(P.L / P.g) * (1 + th0 * th0 / 16 + 11 * th0 ** 4 / 3072);
+    // облако |ψ₂₁₀|²: ⟨z²⟩/⟨x²⟩ = 3 (⟨r²⟩ = 30a₀², ⟨cos²θ⟩ = 3/5)
+    let zz = 0, xx = 0; for (const q of FILM.cloud) { zz += q[1] * q[1]; xx += q[0] * q[0]; } out.ratio = zz / xx;
+    FILM.close(); out.closed = !document.getElementById('film') || document.getElementById('film').classList.contains('out');
+    out.seen = LS.get('filmSeen', 0);
+    return out;
+  });
+  res.push({ name: 'введение: открывается, все кадры рисуются без ошибок', ok: film.shown && !film.err && film.n > 100, msg: JSON.stringify(film) });
+  res.push({ name: 'введение: кадр в среднем < 4 мс (60 fps с запасом)', ok: film.sum / film.n < 4, got: `${(film.sum / film.n).toFixed(2)} мс, худший ${film.worst.toFixed(1)} мс`, d: 0, msg: JSON.stringify(film) });
+  const near = (name, got, want, tol) => { const d = Math.abs(got - want) / Math.abs(want); res.push({ name, ok: isFinite(got) && d <= tol, got, d, msg: `получено ${got}, ожидалось ${want}` }); };
+  near('введение: период маятника = 2π√(L/g)·(1 + θ₀²/16 + …)', film.Tm, film.Tth, 2e-4);
+  near('введение: облако |ψ₂₁₀|², ⟨z²⟩/⟨x²⟩ = 3', film.ratio, 3, 0.08);
+  res.push({ name: 'введение: «пропустить» закрывает и запоминает', ok: film.closed && !!film.seen, msg: JSON.stringify(film) });
   await ctx2.close();
+}
+{
+  const ctx3 = await browser.newContext({ reducedMotion: 'reduce' });
+  const pr = await ctx3.newPage();
+  await pr.goto(`http://localhost:${port}/index.html`);
+  await pr.waitForFunction(() => typeof FILM === 'object' && typeof WAVEPACKET === 'object');
+  await pr.waitForTimeout(600);
+  const r = await pr.evaluate(() => { const auto = !!document.getElementById('film');
+    FILM.open(); const still = FILM.still, raf = FILM.raf; FILM.tap(); const k = FILM.k; FILM.close(); return { auto, still, raf, k }; });
+  res.push({ name: 'введение при «уменьшить движение»: само не идёт, кадры неподвижны и листаются', ok: !r.auto && r.still && !r.raf && r.k === 1, msg: JSON.stringify(r) });
+  await ctx3.close();
 }
 await browser.close();
 server.close();
