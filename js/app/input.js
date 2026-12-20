@@ -549,6 +549,23 @@ function inkBlocks(g){
   }
   return blocks.length>1?blocks:null;
 }
+/* Части, заданные сценой: def.pageRects — прямоугольники [x0,y0,x1,y1] в
+   долях рамки рисунка (y вниз). Нужны там, где панели стоят вплотную и
+   пустых промежутков для разреза нет. Каждую часть поджимаем по чернилам. */
+function sceneBlocks(g,rects){
+  const {grid,nx,ny}=g; let l=nx,r=-1,t=ny,b=-1;
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) if(grid[j*nx+i]){ if(i<l)l=i; if(i>r)r=i; if(j<t)t=j; if(j>b)b=j; }
+  if(r<0) return null;
+  const W=r-l+1, H=b-t+1, out_=[];
+  for(const q of rects){
+    let L=Math.max(l,Math.floor(l+q[0]*W)), R=Math.min(r,Math.ceil(l+q[2]*W)-1), T=Math.max(t,Math.floor(t+q[1]*H)), B=Math.min(b,Math.ceil(t+q[3]*H)-1);
+    const col=i=>{ for(let j=T;j<=B;j++) if(grid[j*nx+i]) return true; return false; };
+    const row=j=>{ for(let i=L;i<=R;i++) if(grid[j*nx+i]) return true; return false; };
+    while(L<R&&!col(L)) L++; while(R>L&&!col(R)) R--; while(T<B&&!row(T)) T++; while(B>T&&!row(B)) B--;
+    if(R>L&&B>T) out_.push({l:L,r:R,t:T,b:B});
+  }
+  return out_.length>1?out_:null;
+}
 function pagesWanted(a){
   return a&&a.def&&a.def.schema&&typeof isNarrow==='function'&&isNarrow()
     &&CW<620&&CH>CW*0.9&&CH>=140&&prefGet('panelPages')!==false
@@ -562,7 +579,7 @@ function pagedView(a,v){
   const D0=DPR; DPR=2; let g=null;
   try{ g=inkTraceAt(a,v,true); }catch(_){ g=null; } finally{ DPR=D0; }
   if(!g||!g.grid) return v;
-  const bl=inkBlocks(g); if(!bl) return v;
+  const bl=a.def.pageRects?sceneBlocks(g,a.def.pageRects):inkBlocks(g); if(!bl) return v;
   const k0=PX_PER_M*v.scale, sc=1/g.k;
   const toW=(px,py)=>[v.x+(px-CW/2)/k0, v.y-(py-CH/2)/k0];
   const rects=bl.map(b=>{ const [x0,y1]=toW(b.l*sc,b.t*sc), [x1,y0]=toW((b.r+1)*sc,(b.b+1)*sc); return {x0,x1,y0,y1}; });

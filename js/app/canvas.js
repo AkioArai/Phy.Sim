@@ -107,7 +107,8 @@ const VIEW={
      с рисунком, но не мельче 72 %. Прочие сцены не затрагиваются. */
   textK:1,
   fontPx(def){ const ref=def&&(def.textRef||(def.hudAware&&def.schema?36:0));
-    this.textK=ref?clamp(ppm()/ref,0.72,1):1; },
+    // по частям панели уже разведены, и места под полный кегль хватает
+    this.textK=ref&&!this.paged?clamp(ppm()/ref,0.72,1):1; },
   /* Подписи на сцене. Позиции в симуляциях заданы вручную пиксельными
      сдвигами, поэтому на разных зумах и наборах параметров они наезжали друг
      на друга и уползали за кадр. Раскладку чиним здесь, централизованно —
@@ -676,6 +677,7 @@ const fmt=v=>{
 function drawAll(){
   const a=A(); if(!a) return;
   { const pb=document.getElementById('pagebar'); if(pb&&!pb.hidden&&!a.pages) pb.hidden=true; }
+  VIEW.paged=!!a.pages;   // сцена показана по частям — длинные подписи переносит сама
   VIEW.labelFrame();                       // новый кадр — раскладка подписей с чистого листа
   VIEW.fontPx(a.def);
   if(typeof layersCamera==='function') layersCamera(a);

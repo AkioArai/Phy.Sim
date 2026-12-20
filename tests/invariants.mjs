@@ -194,6 +194,34 @@ const res = await page.evaluate(() => {
       bigger: s0 > a.pages.base.scale * 1.3 };
   });
   res.push({ name: 'телефон: схема по частям (неопределённость)', ok: r.n >= 2 && r.shown && r.moved && r.bigger, msg: JSON.stringify(r) });
+  /* Сцены, где панели стоят вплотную: части заданы самой сценой (pageRects).
+     В каждой части текст текущей панели не мельче порога. */
+  const MINPX = 9;
+  const small = await ph.evaluate(async (MINPX) => {
+    const out = {};
+    for (const id of ['periodic', 'quarks', 'rlc', 'battery', 'nucleus', 'fermi', 'bands', 'bench', 'emwave']) {
+      if (typeof closeHome === 'function') closeHome();
+      openSim(id); openSimMobile(); S.playing = false;
+      await new Promise(r => setTimeout(r, 120)); resize(); fitView();
+      const a = A(), n = a.pages ? a.pages.rects.length : 0, fonts = [];
+      const ft = sctx.fillText;
+      sctx.fillText = function (t, x, y, w) {
+        const m = this.getTransform(), sc = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) / DPR;
+        const fm = /([\d.]+)px/.exec(this.font), px = (fm ? +fm[1] : 10) * sc;
+        const P = A().pages, r = P && P.rects[P.k], [sx, sy] = [(m.a * x + m.c * y + m.e) / DPR, (m.b * x + m.d * y + m.f) / DPR];
+        if (r && String(t).trim()) { const [x0, y0] = toScreen(r.x0, r.y1), [x1, y1] = toScreen(r.x1, r.y0);
+          if (sx > x0 && sx < x1 && sy > y0 && sy < y1 && this.globalAlpha > 0.3) fonts.push([px, String(t).slice(0, 24)]); }
+        return ft.apply(this, arguments);
+      };
+      try { for (let k = 0; k < Math.max(n, 1); k++) { if (a.pages) { a.pages.k = k; a.view = Object.assign(a.view, pageView(a)); } drawAll(); } }
+      finally { sctx.fillText = ft; }
+      fonts.sort((p, q) => p[0] - q[0]);
+      out[id] = { n, min: fonts.length ? +fonts[0][0].toFixed(1) : 0, what: fonts.length ? fonts[0][1] : '', med: fonts.length ? +fonts[fonts.length >> 1][0].toFixed(1) : 0 };
+    }
+    return out;
+  }, MINPX);
+  for (const [id, q] of Object.entries(small))
+    res.push({ name: `телефон: ${id} по частям, текст не мельче ${MINPX}px`, ok: q.n >= 2 && q.min >= MINPX, got: `${q.n} ч., мин ${q.min}px «${q.what}», медиана ${q.med}px`, d: 0, msg: JSON.stringify(q) });
   await ctx2.close();
 }
 await browser.close();

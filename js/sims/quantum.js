@@ -909,6 +909,7 @@ periodic:{
   /* Сцена — таблица, а не пространство. Поэтому ни осей с числами, ни
      надписи «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.5,.45],[0,.45,.5,1],[.5,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
   /* Время здесь ни на что не влияет: показания и графики от него не
      зависят. Движение на сцене — иллюстрация процесса, а не его ход во
      времени, поэтому часы, шкала времени и графики по времени скрыты. */
@@ -985,7 +986,7 @@ periodic:{
     // ---- слева снизу: атом выбранного элемента — оболочки и электроны
     const ax=-6.3, ay=-1.85, sh=this.shells(p.Z), R0=0.55, dR=0.55;
     ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(ax,ay,0.24,0,7); ctx.fill();
-    v.text(ctx,`+${p.Z}`,ax,ay,'#fff',8.5,'center',true);
+    v.text(ctx,`+${p.Z}`,ax,ay,'#fff',9,'center',true);
     sh.forEach((n,k)=>{ const r=R0+k*dR, outer=k===sh.length-1;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.45; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.arc(ax,ay,r,0,7); ctx.stroke(); ctx.globalAlpha=1;
       for(let i=0;i<n;i++){ const q=i/n*2*Math.PI+(s.t||0)*0.3/(k+1); ART.point(ctx,v,ax+r*Math.cos(q),ay+r*Math.sin(q),outer?3.4:2.6,outer?meas:acc); } });
