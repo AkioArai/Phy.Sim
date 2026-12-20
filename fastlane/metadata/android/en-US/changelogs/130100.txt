@@ -1,0 +1,5 @@
+13.1.0 — more accurate physics, phone-friendly scenes, "living notebook".
+• Fixed rocket, puck collisions, slide, loop-the-loop, lever and Atwood machine.
+• Labels no longer overlap or get clipped; wide schemes page by parts on phones.
+• Tunnelling: a live wave packet. Rocket: flame and v(t), m(t) margin plots.
+• A half-minute intro: from a pendulum to an atom.

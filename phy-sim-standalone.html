@@ -21,7 +21,7 @@
      файлом (file://) браузер их просто не запросит — на однофайловую сборку,
      .apk и .exe это никак не влияет. -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="physim-build" content="13.0.0">
+<meta name="physim-build" content="13.1.0">
 <script>
   /* СТОРОЖ ЗАГРУЗКИ. Написан на ES5 нарочно: он обязан дожить до конца на
      любом движке, иначе на старом планшете некому объяснить, что случилось.
@@ -3418,6 +3418,21 @@ details.deep>summary,.deep-h{font-family:var(--read-font)}
 @media (max-width:700px){.bd-pal{flex-basis:46px}.bd-t{width:36px;height:36px;flex-basis:36px}.bd-graph{width:220px;height:120px;left:54px}.bd-gtabs{left:54px;bottom:142px}.bd-info{left:54px}.bd-menu-pop{width:auto;left:10px!important;right:10px!important}.bd-mgrid{grid-template-columns:1fr}.bd-parts-g{grid-template-columns:1fr 1fr}}
 
 .bd-del.sure{background:var(--danger);color:var(--on-accent,#fff);border-radius:8px;padding:6px 10px}
+
+/* переключатель частей схемы на телефоне (js/app/input.js, pageBar) */
+.pagebar{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink-2);font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.pagebar[hidden]{display:none}
+.pagebar span{min-width:92px;text-align:center;font-variant-numeric:tabular-nums}
+.pagebar button{width:34px;height:30px;border:0;border-radius:999px;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+.pagebar button:active{background:var(--line)}
+
+/* ---- введение (js/film.js): лист во весь экран поверх всего ---- */
+.film{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9000;background:var(--canvas,var(--bg,#111));cursor:pointer;opacity:1;transition:opacity .35s ease}
+.film canvas{display:block;width:100%;height:100%}
+.film.out{opacity:0;pointer-events:none}
+.film-skip{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:8px 14px;background:var(--canvas,transparent);color:var(--ink-2);border:1px solid var(--line);border-radius:6px;font:inherit;cursor:pointer}
+.film-skip:hover,.film-skip:focus-visible{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.film{transition:none}}
 </style>
 <style>/* ===================== КАРАНДАШ (13.0) =====================
    Облик «Тетрадь»: чёрная бумага в клетку, светлый карандаш, рукописные
@@ -4967,6 +4982,197 @@ globalThis.PARAM_HANDLES=function(opts){
         t.set(h.key,h.logged?v0*Math.pow(2,d/h.logged):v0+d*h.k); },
       keys_:h.axis==='y'?{ArrowUp:[h.key,step_*(h.signOf||1)],ArrowDown:[h.key,-step_*(h.signOf||1)]}:{ArrowRight:[h.key,step_*(h.signOf||1)],ArrowLeft:[h.key,-step_*(h.signOf||1)]}}; }); }});
 };
+
+;
+'use strict';
+/* ===================== ЖИВАЯ ТЕТРАДЬ: ПРИЁМЫ РИСОВАНИЯ =====================
+   Общие приёмы для сцен в стиле «нарисовано карандашом, но честно».
+   Правила стиля — в CLAUDE.md. Коротко:
+   • величину показываем плотностью штриха, а не градиентом и не свечением;
+   • графит — рисунок, синие чернила — векторы и графики, красный
+     карандаш — одна ключевая величина;
+   • дрожь линий делает SKETCH (js/sketch.js) и зависит от длины линии,
+     не от времени, поэтому рисунок не «кипит».
+   Здесь только рисование: физику сцена считает сама и передаёт числа.   */
+const NB={
+  /* Штриховка под кривой: вертикальные штрихи от базовой линии y0 до y(x).
+     Штрихи стоят там, где накопленная площадь проходит кратные q, поэтому
+     их густота пропорциональна высоте кривой (|ψ|², давление…). Привязка
+     к накопленной площади, а не к сетке экрана: штрихи едут вместе с
+     пакетом и не мерцают. xs, ys — мировые координаты, ys ≥ y0. */
+  hatchUnder(ctx,v,xs,ys,y0,o){
+    o=o||{}; const n=xs.length; if(n<2) return;
+    let area=0; for(let i=1;i<n;i++) area+=Math.max(0,(ys[i]+ys[i-1])/2-y0)*(xs[i]-xs[i-1]);
+    const q=o.q||area/(o.lines||60); if(!(q>0)) return;
+    ctx.save(); ctx.strokeStyle=o.color||v.c('--ink-3'); ctx.lineWidth=v.lw(o.width||1); ctx.globalAlpha=o.alpha==null?0.75:o.alpha;
+    ctx.beginPath(); let acc=0, next=q/2, drawn=0;
+    for(let i=1;i<n&&drawn<(o.max||400);i++){
+      const h0=Math.max(0,ys[i-1]-y0), h1=Math.max(0,ys[i]-y0), dA=(h0+h1)/2*(xs[i]-xs[i-1]);
+      while(acc+dA>=next&&drawn<(o.max||400)){ const f=dA>0?(next-acc)/dA:0, x=xs[i-1]+(xs[i]-xs[i-1])*f, h=h0+(h1-h0)*f;
+        if(h*ppm()>1.5){ ctx.moveTo(x,y0); ctx.lineTo(x+(o.slant||0)*h,y0+h); drawn++; } next+=q; }
+      acc+=dA;
+    }
+    ctx.stroke(); ctx.restore();
+  },
+  /* Косая штриховка прямоугольника: шаг в пикселях, cross — вторым слоем
+     поперёк. Плотность (шаг) задаёт сцена из величины. */
+  hatchRect(ctx,v,x0,y0,x1,y1,o){
+    o=o||{}; const k=ppm(), gap=Math.max(2.5,o.gap||6)/k, W=x1-x0, H=y1-y0; if(W<=0||H<=0) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(x0,y0,W,H); ctx.clip();
+    ctx.strokeStyle=o.color||v.c('--ink-2'); ctx.lineWidth=v.lw(o.width||1); ctx.globalAlpha=o.alpha==null?0.7:o.alpha;
+    const pass=(sgn)=>{ ctx.beginPath(); for(let s=-H;s<=W+H;s+=gap){ ctx.moveTo(x0+s,y0); ctx.lineTo(x0+s+sgn*H,y1); } ctx.stroke(); };
+    pass(1); if(o.cross) pass(-1);
+    ctx.restore();
+  },
+  /* Штриховка внутри произвольного контура: build(ctx) строит путь,
+     bb — охватывающий прямоугольник {x0,y0,x1,y1} */
+  hatchPath(ctx,v,build,bb,o){
+    ctx.save(); ctx.beginPath(); build(ctx); ctx.clip();
+    this.hatchRect(ctx,v,bb.x0,bb.y0,bb.x1,bb.y1,o); ctx.restore();
+  },
+  /* Полилиния по точкам (мировые координаты) */
+  line(ctx,v,xs,ys,o){
+    o=o||{}; ctx.save(); ctx.strokeStyle=o.color||v.c('--ink-2'); ctx.lineWidth=v.lw(o.width||1.6); if(o.alpha!=null) ctx.globalAlpha=o.alpha;
+    if(o.dash) ctx.setLineDash([v.lw(5),v.lw(4)]);
+    ctx.beginPath(); for(let i=0;i<xs.length;i++) i?ctx.lineTo(xs[i],ys[i]):ctx.moveTo(xs[i],ys[i]); ctx.stroke(); ctx.restore();
+  },
+  /* «Водопад» — поверхность f(x,t) в косой проекции. Срезы рисуем от
+     дальнего к ближнему, каждый закрашиваем цветом листа: ближний срез
+     закрывает дальние, и получается объём без 3D-движка. slices —
+     [{ys:[…], tag}], xs общие (0…1 по ширине), высота ys — 0…1. */
+  waterfall(ctx,v,slices,o){
+    const n=slices.length; if(!n) return;
+    const bg=v.c('--canvas')||'#111', ink=o.color||v.c('--ink-2'), m=o.xs.length;
+    for(let j=0;j<n;j++){
+      const s=slices[j], f=n>1?j/(n-1):1, ox=o.x+o.dx*(1-f), oy=o.y+o.dy*(1-f);   // последний срез — ближний, внизу слева
+      ctx.save(); ctx.beginPath();
+      for(let i=0;i<m;i++){ const X=ox+o.xs[i]*o.w, Y=oy+s.ys[i]*o.h; i?ctx.lineTo(X,Y):ctx.moveTo(X,Y); }
+      ctx.lineTo(ox+o.w,oy); ctx.lineTo(ox,oy); ctx.closePath();
+      ctx.fillStyle=bg; ctx.fill();
+      ctx.strokeStyle=ink; ctx.lineWidth=v.lw(j===n-1?1.8:1); ctx.globalAlpha=0.35+0.65*f;
+      ctx.beginPath(); for(let i=0;i<m;i++){ const X=ox+o.xs[i]*o.w, Y=oy+s.ys[i]*o.h; i?ctx.lineTo(X,Y):ctx.moveTo(X,Y); } ctx.stroke();
+      ctx.restore();
+    }
+  },
+  /* Лупа: рамка-выноска и тонкая линия к месту, которое она увеличивает */
+  loupe(ctx,v,box,target,title){
+    const ink3=v.c('--ink-3');
+    ctx.save(); ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.globalAlpha=0.8;
+    ctx.strokeRect(box.x,box.y,box.w,box.h);
+    if(target){ ctx.setLineDash([v.lw(2),v.lw(3)]); ctx.beginPath(); ctx.moveTo(box.x+box.w/2,box.y+box.h); ctx.lineTo(target[0],target[1]); ctx.stroke(); }
+    ctx.restore();
+    if(title) v.text(ctx,title,box.x,box.y+box.h+0.25,ink3,10,'left');
+  }
+};
+globalThis.NB=NB;
+
+;
+'use strict';
+/* ===================== ВОЛНОВОЙ ПАКЕТ: УРАВНЕНИЕ ШРЁДИНГЕРА =====================
+   Одномерное нестационарное уравнение для электрона
+       iħ ∂ψ/∂t = −(ħ²/2m) ∂²ψ/∂x² + V(x) ψ
+   в единицах, удобных атомным масштабам: x — нм, энергия — эВ, время —
+   ħ/эВ (0,658 фс). Тогда ħ²/2m = C = 0,0381 эВ·нм², и уравнение
+       i ∂ψ/∂τ = −C ∂²ψ/∂x² + V ψ.
+
+   Метод — расщепление по Стрэнгу (split-operator):
+       ψ(τ+Δ) = e^{−iVΔ/2} · F⁻¹ e^{−iCk²Δ} F · e^{−iVΔ/2} ψ(τ).
+   Каждый множитель — поворот фазы, поэтому шаг унитарен при любом Δ:
+   нормировка сохраняется до ошибок округления. Кинетическая часть точна
+   (в импульсном представлении), ошибка O(Δ³) на шаг — только от того,
+   что V и p не коммутируют.
+
+   Края расчётной области поглощают (маска плавно гасит ψ у границ), иначе
+   пакет вышел бы с другой стороны: БПФ делает область кольцом. Что
+   поглотилось, учитываем отдельно слева и справа — так прошедшая доля
+   считается и после того, как пакет ушёл за край.
+
+   Физика здесь, отрисовка — в сценах (tunnel) и во введении.            */
+const WAVEPACKET={
+  C:0.0380998212,          // ħ²/2mₑ, эВ·нм²
+  TU:0.6582119569,         // ħ/эВ в фемтосекундах
+
+  /* БПФ по основанию 2 на месте; inv — обратное (с делением на N) */
+  fft(re,im,inv){
+    const n=re.length;
+    for(let i=1,j=0;i<n;i++){ let bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit;
+      if(i<j){ let t=re[i]; re[i]=re[j]; re[j]=t; t=im[i]; im[i]=im[j]; im[j]=t; } }
+    for(let len=2;len<=n;len<<=1){
+      const ang=(inv?2:-2)*Math.PI/len, wr=Math.cos(ang), wi=Math.sin(ang), h=len>>1;
+      for(let i=0;i<n;i+=len){ let cr=1, ci=0;
+        for(let k=0;k<h;k++){ const a=i+k, b=a+h, xr=re[b]*cr-im[b]*ci, xi=re[b]*ci+im[b]*cr;
+          re[b]=re[a]-xr; im[b]=im[a]-xi; re[a]+=xr; im[a]+=xi;
+          const t=cr*wr-ci*wi; ci=cr*wi+ci*wr; cr=t; } }
+    }
+    if(inv){ for(let i=0;i<n;i++){ re[i]/=n; im[i]/=n; } }
+  },
+
+  /* Прямоугольный барьер высоты V на [0, a]. Ячейки на краях берут V по
+     доле перекрытия, иначе ширина барьера в 2–3 ячейки округлялась бы. */
+  barrier(V,a){ return (x0,x1)=>{ const o=Math.max(0,Math.min(x1,a)-Math.max(x0,0)); return V*o/(x1-x0); }; },
+
+  /* o: {N, L, x0, sigma, E, pot(xa,xb)→V, dt, absorb} — всё в нм, эВ, ħ/эВ */
+  make(o){
+    const N=o.N||2048, L=o.L||40, dx=L/N, dt=o.dt||0.016, C=this.C;
+    const w={N,L,dx,dt,tau:0,re:new Float64Array(N),im:new Float64Array(N),
+      vr:new Float64Array(N),vi:new Float64Array(N),kr:new Float64Array(N),ki:new Float64Array(N),
+      V:new Float64Array(N),mask:new Float64Array(N),x:new Float64Array(N),lostL:0,lostR:0,
+      k0:Math.sqrt(Math.max(o.E,1e-6)/C),sigma:o.sigma||1.5,E:o.E};
+    for(let i=0;i<N;i++){ const x=-L/2+(i+0.5)*dx; w.x[i]=x;
+      w.V[i]=o.pot?o.pot(x-dx/2,x+dx/2):0;
+      const ph=-w.V[i]*dt/2; w.vr[i]=Math.cos(ph); w.vi[i]=Math.sin(ph);
+      const k=2*Math.PI*(i<N/2?i:i-N)/L, pk=-C*k*k*dt; w.kr[i]=Math.cos(pk); w.ki[i]=Math.sin(pk);
+      // поглощающие края: последние 12 % с каждой стороны, гладкий спад
+      const edge=(L/2-Math.abs(x))/(L*0.12); w.mask[i]=o.absorb===false||edge>=1?1:Math.pow(Math.sin(Math.PI/2*Math.max(0,edge)),0.125);
+    }
+    // гауссов пакет: |ψ|² — нормальное распределение с σ, средний импульс ħk₀
+    const s=w.sigma; let nn=0;
+    for(let i=0;i<N;i++){ const d=w.x[i]-o.x0, g=Math.exp(-d*d/(4*s*s)); w.re[i]=g*Math.cos(w.k0*w.x[i]); w.im[i]=g*Math.sin(w.k0*w.x[i]); nn+=g*g*dx; }
+    nn=1/Math.sqrt(nn); for(let i=0;i<N;i++){ w.re[i]*=nn; w.im[i]*=nn; }
+    return w;
+  },
+  /* n шагов Стрэнга; соседние полушаги V склеены в один */
+  step(w,n){
+    const {N,re,im,vr,vi,kr,ki,mask}=w, half=N>>1;
+    for(let s=0;s<n;s++){
+      for(let i=0;i<N;i++){ const a=re[i]*vr[i]-im[i]*vi[i], b=re[i]*vi[i]+im[i]*vr[i]; re[i]=a; im[i]=b; }
+      this.fft(re,im,false);
+      for(let i=0;i<N;i++){ const a=re[i]*kr[i]-im[i]*ki[i], b=re[i]*ki[i]+im[i]*kr[i]; re[i]=a; im[i]=b; }
+      this.fft(re,im,true);
+      for(let i=0;i<N;i++){ const a=re[i]*vr[i]-im[i]*vi[i], b=re[i]*vi[i]+im[i]*vr[i]; re[i]=a; im[i]=b; }
+      // поглощение у краёв: что исчезло, записываем на свою сторону
+      let lL=0, lR=0;
+      for(let i=0;i<N;i++){ const m=mask[i]; if(m<1){ const p=re[i]*re[i]+im[i]*im[i]; re[i]*=m; im[i]*=m;
+        const lost=p*(1-m*m)*w.dx; if(i<half) lL+=lost; else lR+=lost; } }
+      w.lostL+=lL; w.lostR+=lR; w.tau+=w.dt;
+    }
+  },
+  prob(w,xa,xb){ let p=0; for(let i=0;i<w.N;i++){ const x=w.x[i]; if(x>=xa&&x<xb) p+=w.re[i]*w.re[i]+w.im[i]*w.im[i]; } return p*w.dx; },
+  norm(w){ return this.prob(w,-Infinity,Infinity); },
+  /* средняя энергия ⟨H⟩: кинетическая в импульсном представлении + ⟨V⟩ */
+  energy(w){
+    const N=w.N, re=Float64Array.from(w.re), im=Float64Array.from(w.im); let ek=0, ev=0, n=0;
+    for(let i=0;i<N;i++){ const p=w.re[i]*w.re[i]+w.im[i]*w.im[i]; ev+=w.V[i]*p; n+=p; }
+    this.fft(re,im,false);
+    let nk=0; for(let i=0;i<N;i++){ const k=2*Math.PI*(i<N/2?i:i-N)/w.L, p=re[i]*re[i]+im[i]*im[i]; ek+=this.C*k*k*p; nk+=p; }
+    return ek/nk+ev/n;
+  },
+  /* точная прозрачность прямоугольного барьера для плоской волны с энергией E */
+  Tplane(E,V,a){
+    const C=this.C; if(E<=0) return 0;
+    if(Math.abs(E-V)<1e-9){ const k=Math.sqrt(E/C); return 1/(1+k*k*a*a/4); }
+    if(E<V){ const K=Math.sqrt((V-E)/C), sh=Math.sinh(K*a); return 1/(1+V*V*sh*sh/(4*E*(V-E))); }
+    const q=Math.sqrt((E-V)/C), sn=Math.sin(q*a); return 1/(1+V*V*sn*sn/(4*E*(E-V)));
+  },
+  /* прозрачность для гауссова пакета: T(E(k)), усреднённая по его
+     импульсному распределению |φ(k)|² ∝ exp(−(k−k₀)²/(2σₖ²)), σₖ = 1/(2σ) */
+  Tpacket(E,V,a,sigma){
+    const C=this.C, k0=Math.sqrt(E/C), sk=1/(2*sigma); let num=0, den=0;
+    for(let i=-400;i<=400;i++){ const k=k0+sk*8*i/400, g=Math.exp(-(k-k0)*(k-k0)/(2*sk*sk)); den+=g; if(k>0) num+=g*this.Tplane(C*k*k,V,a); }
+    return num/den;
+  }
+};
+globalThis.WAVEPACKET=WAVEPACKET;
 
 ;
 'use strict';
@@ -6701,7 +6907,7 @@ incline:{
     ctx.translate(G.x,G.y); ctx.rotate(-G.th);
     ctx.fillStyle=v.c('--accent'); ctx.fillRect(-hb,0,2*hb,1.6*hb);
     ctx.restore();
-    v.label(ctx,`m = ${p.m} кг`,G.x,G.y,10,-14,v.c('--accent'));
+    v.label(ctx,`m = ${p.m} кг`,G.x,G.y,12,18,v.c('--accent'));   // под бруском: над ним — подписи сил
     v.label(ctx,f.stuck&&Math.abs(s.v)<1e-9?'покой':(s.v<0?'вверх по склону':'вниз по склону'),G.x,G.y,10,-2,f.stuck?v.c('--ink-3'):v.c('--accent'));
     // пройденный путь вдоль плоскости
     if(p.dist!==false && Math.abs(s.s-s.s0)>1e-6){
@@ -6785,7 +6991,7 @@ loop:{
   step(s,dt,p){ if(s.event) return; let end=s.t+dt; if(p.tStop>0) end=Math.min(end,p.tStop);
     const n=20, h=(end-s.t)/n, R=p.R, C=this.center(p);
     for(let k=0;k<n;k++){
-      if(s.flight){ const f=s.flight; f.x+=f.vx*h; f.vy-=p.g*h; f.y+=f.vy*h; s.t+=h;
+      if(s.flight){ const f=s.flight; f.x+=f.vx*h; f.y+=f.vy*h-0.5*p.g*h*h; f.vy-=p.g*h; s.t+=h;   // парабола — точно
         const r=Math.hypot(f.x-C[0],f.y-C[1]);
         if(p.mode==='sphere'&&f.y<=-R){ s.event={type:'land',t:s.t}; s.__stop=`Тело упало на землю: t = ${s.t.toFixed(3)} с`; return; }
         if(p.mode!=='sphere'&&r>=R&&f.vy*(f.y-C[1])+f.vx*(f.x-C[0])>0){ s.event={type:'catch',t:s.t};
@@ -7327,7 +7533,8 @@ energy:{
       s.y+=s.v*dt-0.5*p.g*dt*dt; s.v-=p.g*dt;
       if(s.y<0){
         // отражаем от земли; энергию на диаграмме считаем по |v| на уровне y=0
-        s.y=0; s.v=Math.abs(s.v);
+        // поднимаем на y=0 без прибавки энергии: ½v² + g·y сохраняется точно
+        s.v=Math.sqrt(Math.max(0,s.v*s.v+2*p.g*s.y)); s.y=0;
         if(!(s.done&&s.done.bottom)){ s.event={t:s.t,type:'bottom'};
           if(p.stopEvent) s.__stop=`Низ горки: вся E_пот перешла в E_кин. v = ${Math.abs(s.v).toFixed(2)} м/с`; else s.event=null; }
       }
@@ -7597,7 +7804,9 @@ cmass:{
     const ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'), pk=1/ppm();
     const cm2=(x,y)=>{ ctx.fillStyle=meas; ctx.beginPath(); ctx.moveTo(x,y+6*pk); ctx.lineTo(x-6*pk,y-5*pk); ctx.lineTo(x+6*pk,y-5*pk); ctx.closePath(); ctx.fill(); };
     if(p.mode==='boat'){ const L_=this.boat(p,s.t), L=p.Lb, h=L*0.12, cm=(p.M*(L_.X+L/2)+p.mh*L_.xh)/(p.M+p.mh);
-      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); for(let x=-L;x<=2*L;x+=L/30){ const y=0.012*L*Math.sin(x*12/L+s.t*2); x>-L?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
+      // вода — по обе стороны лодки, но не сквозь корпус
+      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); { const a0=L_.X+L*0.05, a1=L_.X+L*0.95; let pen=false;
+        for(let x=-L;x<=2*L;x+=L/60){ const y=0.012*L*Math.sin(x*12/L+s.t*2); if(x>a0&&x<a1){ pen=false; continue; } pen?ctx.lineTo(x,y):ctx.moveTo(x,y); pen=true; } } ctx.stroke();
       ctx.fillStyle=ink2; ctx.beginPath(); ctx.moveTo(L_.X-L*0.03,h); ctx.lineTo(L_.X+L*1.03,h); ctx.lineTo(L_.X+L*0.92,-h*0.4); ctx.lineTo(L_.X+L*0.08,-h*0.4); ctx.closePath(); ctx.fill();
       const hx=L_.xh, ph=L*0.22; ctx.strokeStyle=acc; ctx.lineWidth=v.lw(3); ctx.beginPath(); ctx.moveTo(hx,h); ctx.lineTo(hx,h+ph); ctx.stroke();
       ctx.fillStyle=acc; ctx.beginPath(); ctx.arc(hx,h+ph+0.05*L,0.05*L,0,7); ctx.fill();
@@ -7789,7 +7998,7 @@ econs:{
         const u2=((p.m2-p.e*p.m1)*s.v2+(1+p.e)*p.m1*s.v1)/(p.m1+p.m2);
         s.v1=u1; s.v2=u2; s.hit=true;
         s.heat=eB-(0.5*p.m1*u1*u1+0.5*p.m2*u2*u2);
-        const ov=(h1+h2)-(s.x2-s.x1); s.x1-=ov/2; s.x2+=ov/2;
+        const ov=(h1+h2)-(s.x2-s.x1), sm=p.m1+p.m2; s.x1-=ov*p.m2/sm; s.x2+=ov*p.m1/sm;   // ∝ 1/m: центр масс не дёргается
         if(p.stopHit&&!(s.done&&s.done.hit)){ s.event={t:s.t,type:'hit'};
           const p0=p.m1*p.u1+p.m2*p.u2;
           s.__stop=`Удар: импульс ${p0.toFixed(1)} кг·м/с сохранился, в тепло ушло ${s.heat.toFixed(1)} Дж`; }
@@ -7972,13 +8181,17 @@ momentum:{
     const r1=this.rad(p.m1), r2=this.rad(p.m2), R=r1+r2;
     s.x1+=s.vx1*dt; s.y1+=s.vy1*dt;
     s.x2+=s.vx2*dt; s.y2+=s.vy2*dt;
-    if(!s.hit){
+    {
+      /* Удар — всякий раз, когда шайбы касаются и СБЛИЖАЮТСЯ: так повторное
+         касание (например, при неупругом ударе) тоже обрабатывается. */
       const dx=s.x2-s.x1, dy=s.y2-s.y1, d=Math.hypot(dx,dy);
-      if(d<=R && d>1e-9){
-        const n=[dx/d,dy/d];
+      const nn=d>1e-9?[dx/d,dy/d]:[1,0];
+      const app=(s.vx1-s.vx2)*nn[0]+(s.vy1-s.vy2)*nn[1];
+      if(d<=R && d>1e-9 && app>1e-12){
+        const n=nn;
         const [a,b,J]=this.resolve(p.m1,[s.vx1,s.vy1],p.m2,[s.vx2,s.vy2],n,p.e);
         s.vx1=a[0]; s.vy1=a[1]; s.vx2=b[0]; s.vy2=b[1];
-        s.n=n; s.Jimp=Math.abs(J); s.hit=true; s.tHit=s.t;
+        s.n=n; s.Jimp=Math.abs(J); if(!s.hit) s.tHit=s.t; s.hit=true;
         /* Разводим шайбы, чтобы не залипли, — но обратно пропорционально массам.
            Если развести поровну, центр масс дёрнется, а он обязан идти
            равномерно сквозь удар: внешних сил нет. */
@@ -7986,7 +8199,7 @@ momentum:{
         const d1=ov*p.m2/sum, d2=ov*p.m1/sum;
         s.x1-=n[0]*d1; s.y1-=n[1]*d1;
         s.x2+=n[0]*d2; s.y2+=n[1]*d2;
-        s.event={type:'hit',t:s.t};
+        if(!s.event) s.event={type:'hit',t:s.t};
       }
     }
     if(p.trail){
@@ -8339,15 +8552,15 @@ stability:{
     // итог
     const t=this.tipAngle(p), sl=this.slipAngle(p), yb=-2.9;
     const col=verd==='стоит'?acc:dang;
-    v.label(ctx,`опрокидывание при ${t.toFixed(1)}°, скольжение при ${sl.toFixed(1)}°`,-4.6,yb,0,0,ink3);
+    v.label(ctx,`опрокидывание при ${t.toFixed(1)}°, скольжение при ${sl.toFixed(1)}°`,-4.6,yb,0,-44,ink3);   // стопка вверх: внизу кадра места нет
     v.label(ctx, verd==='стоит' ? `α = ${p.ang}° меньше обоих пределов — тело стоит`
               : (verd==='скользит' ? `α = ${p.ang}° ≥ ${sl.toFixed(1)}° — трения не хватило, тело едет вниз`
                                    : (s.fallen ? `тело опрокинулось через нижнее ребро и легло`
                                                : `α = ${p.ang}° ≥ ${t.toFixed(1)}° — отвес вышел за ребро, тело валится`)),
-      -4.6,yb,0,17,col);
+      -4.6,yb,0,-22,col);
     v.label(ctx, sl<t ? 'узкое высокое тело опрокидывается, широкое низкое — скользит: здесь раньше наступит скольжение'
                       : 'здесь раньше наступит опрокидывание: тело слишком высокое для своей ширины',
-      -4.6,yb,0,34,ink3);
+      -4.6,yb,0,0,ink3);
   }
 },
 
@@ -8436,7 +8649,10 @@ statics:{
     // показательное (не гиперточное) вращение неуравновешенных систем
     const d=this.solve(p);
     let drive=0;
-    if(p.sys==='lever')  drive = -d.tau*0.00002;               // момент → угловое ускорение (условный масштаб)
+    if(p.sys==='lever'){                                         // настоящая динамика: ε = −M·cos φ / I
+      const I=p.m1*d.a*d.a+p.m2*d.b*d.b;
+      drive = -d.tau*Math.cos(s.rot)/Math.max(I,1e-9)/60;
+    }
     else if(p.sys==='ladder' && d.slips) drive = -0.15;        // низ уезжает, угол падает: rot < 0
     else if(p.sys==='beam' && !d.balanced)                      // груз вынесен за опору — балка опрокидывается
       drive = (d.tipR? 1:-1)*0.05;
@@ -8445,7 +8661,7 @@ statics:{
     }
     if(Math.abs(drive)>1e-9){
       s.vrot += drive*dt*60;
-      s.vrot *= 0.998;                                          // лёгкое затухание, чтобы не разносило
+      if(p.sys!=='lever') s.vrot *= 0.998;                      // лёгкое затухание (у рычага его нет)
       s.rot  += s.vrot*dt;
       if(p.sys==='ladder'){
         // лестница валится, пока не ляжет на пол: угол не может стать меньше нуля
@@ -8916,8 +9132,8 @@ rolling:{
         }
       }
       const lab=`${b.name} β=${b.beta}`+(o.fin!==null?`  ${o.fin.toFixed(2)} с`:'');
-      v.label(ctx,lab,q[0],q[1],-14,-p.R*20-10-i*13,col);
-      if(this.slips(p,b.beta)) v.label(ctx,'буксует!',q[0],q[1],-14,p.R*20+14,dang);
+      v.label(ctx,lab,q[0],q[1],-14,-(p.R*ppm()+12+i*16),col);   // над своим телом, ряды не сливаются
+      if(this.slips(p,b.beta)) v.label(ctx,'буксует!',q[0],q[1],-14,p.R*ppm()+14,dang);
     });
     // разделение энергии для первого активного тела
     if(p.energy && act.length){
@@ -9133,6 +9349,9 @@ rocket:{
   /* Высота сжата масштабом, иначе ракета мгновенно улетела бы за кадр.
      Поэтому ни осей с числами, ни надписи «сетка N м». */
   schema:true,
+  /* «Живая тетрадь», пилот: паспорт — docs/scenes/rocket.md. Физика — в
+     step (точный шаг Циолковского), рисунок только читает состояние. */
+  pageRects:[[0,0,.58,1],[.55,0,1,1]],   // на телефоне: ракета · графики на полях
   params:[
     {key:'where',label:'Где летим',type:'select',default:'space',
      options:[{v:'space',t:'В космосе — чистая формула Циолковского'},
@@ -9159,27 +9378,35 @@ rocket:{
   dvIdeal(p){ return p.u*Math.log(this.m0(p)/Math.max(p.mp,1e-9)); },
   gLoss(p){ return p.where==='earth' ? p.g*this.tBurn(p) : 0; },
   init(p){
-    return {t:0,y:0,v:0,m:this.m0(p),burned:0,jet:0,vmax:0,event:null,__stop:null};
+    return {t:0,y:0,v:0,m:this.m0(p),burned:0,jet:0,vmax:0,tr:[[0,0,0,this.m0(p)]],event:null,__stop:null};
   },
   step(s,dt,p){
     if(s.event) return;
     const t=s.t+dt;
     if(p.tStop>0&&t>=p.tStop){ s.t=p.tStop; s.event={t:p.tStop,type:'time'};
       s.__stop=`Остановка по времени: t = ${p.tStop.toFixed(2)} с`; return; }
-    s.t=t; s.jet+=dt*6;
     const g = p.where==='earth' ? p.g : 0;
     const burning = s.burned < p.mf-1e-9;
-    // расход и тяга: пока есть топливо
-    let F=0;
+    /* Пока идёт горение, скорость меняется ТОЧНО по Циолковскому за шаг:
+       Δv = u·ln(m₁/m₂) − g·Δt. На последнем шаге топлива меньше, чем q·dt,
+       поэтому шаг укорачиваем до момента, когда оно кончилось. */
+    let h=dt, F=0;
+    const v0=s.v;
     if(burning){
       const dm=Math.min(p.q*dt, p.mf-s.burned);
-      s.burned+=dm; s.m=this.m0(p)-s.burned;
-      F=p.q*p.u;                                        // реактивная тяга F = q·u
-    } else s.m=p.mp;
-    const a=F/Math.max(s.m,1e-9)-g;
-    s.v+=a*dt; s.y+=s.v*dt;
-    s.a=a;
+      h=dm/p.q;
+      const m1=this.m0(p)-s.burned;
+      s.burned+=dm; s.m=m1-dm;
+      F=p.q*p.u;
+      s.v+=p.u*Math.log(m1/Math.max(s.m,1e-9))-g*h;
+    } else { s.m=p.mp; s.v-=g*h; }
+    s.t+=h; s.jet+=h*6;
+    s.y+=(v0+s.v)/2*h;
+    s.a=F/Math.max(s.m,1e-9)-g;
     if(s.v>s.vmax) s.vmax=s.v;
+    /* точки живых графиков и следа: ~120 на время работы двигателя */
+    if(s.tr){ const last=s.tr[s.tr.length-1], step_=this.tBurn(p)/120;
+      if(s.t-last[0]>=step_-1e-9||(burning&&s.burned>=p.mf-1e-9)){ s.tr.push([s.t,s.y,s.v,s.m]); if(s.tr.length>400) s.tr.splice(1,1); } }
     /* На Земле ракета может не оторваться: если тяга меньше веса, она просто
        стоит на стартовом столе, а не проваливается сквозь него. */
     if(p.where==='earth'&&s.y<0){ s.y=0; if(s.v<0) s.v=0; }
@@ -9234,8 +9461,8 @@ rocket:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-60)/(9*PX_PER_M),(H-60)/(12*PX_PER_M)),0.002,30);
-    return {x:0,y:3,scale};
+    const scale=clamp(Math.min((W-30)/(12.4*PX_PER_M),(H-30)/(13.6*PX_PER_M)),0.002,30);
+    return {x:1.2,y:4.2,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), dang=v.c('--danger'), meas=v.c('--measure'),
@@ -9252,37 +9479,59 @@ rocket:{
       ctx.globalAlpha=1;
     }
 
-    // ---- струя газов: длина ∝ расходу, мерцает
-    if(p.jet&&burning){
-      const L=clamp(p.q/200,0.3,2.2);
-      for(let i=0;i<7;i++){
-        const f=i/7, w=0.34*(1-f)+0.06;
-        ctx.fillStyle=i<3?dang:meas; ctx.globalAlpha=(1-f)*0.75*(0.75+0.25*Math.sin(s.jet+i));
-        ctx.beginPath();
-        ctx.ellipse(0,Y-0.75-L*f,w,L*0.22,0,0,7); ctx.fill();
+    const ys_=this.yScale(p), tb=this.tBurn(p);
+    // ---- след: отметки положения через равные промежутки времени. Расстояние
+    //      между ними растёт — это и есть ускорение, видимое глазом
+    if(s.tr&&s.tr.length>1){
+      const dtm=tb/8; let next=dtm, lastY=-1e9;
+      ctx.save(); ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.globalAlpha=.8;
+      ctx.setLineDash([v.lw(2),v.lw(4)]); ctx.beginPath(); ctx.moveTo(-0.95,0);
+      for(const q of s.tr) ctx.lineTo(-0.95,q[1]/ys_); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+      for(let i=1;i<s.tr.length;i++){ const q=s.tr[i]; if(q[0]+1e-9<next) continue; next+=dtm;
+        const yy=q[1]/ys_; if(Math.abs(yy-Y)<0.25) continue;
+        ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(-1.08,yy); ctx.lineTo(-0.82,yy); ctx.stroke();
+        if(yy-lastY>0.32){ v.text(ctx,`${q[0].toFixed(0)} с`,-1.15,yy,ink3,9,'right'); lastY=yy; } }
+      // дым у Земли: клубы остаются на высотах, где ракета была, и расплываются со временем
+      if(p.where==='earth'){
+        for(let i=1;i<s.tr.length;i++){ const q=s.tr[i], age=s.t-q[0]; if(q[0]>tb+1e-9||age<0.3||age>tb*0.35) continue;
+          const r=0.12+0.9*age/tb, yy=q[1]/ys_-0.85, dx=0.18*Math.sin(i*1.7)*(1+age/tb*3);
+          if(yy>Y-0.6) continue;
+          ctx.save(); ctx.globalAlpha=Math.max(0,0.55*(1-age/(tb*0.35)));
+          ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.arc(dx,yy,r,0,7); ctx.stroke(); ctx.restore(); }
       }
-      ctx.globalAlpha=1;
     }
 
-    // ---- корпус ракеты
-    ctx.fillStyle=v.c('--panel'); ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-    ctx.beginPath();
-    ctx.moveTo(0,Y+1.15);                 // нос
-    ctx.lineTo(0.3,Y+0.4); ctx.lineTo(0.3,Y-0.7);
-    ctx.lineTo(-0.3,Y-0.7); ctx.lineTo(-0.3,Y+0.4);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // ---- факел: длина — от тяги q·u, густота штриховки — от расхода q
+    if(p.jet&&burning){
+      const Fk=p.q*p.u/(200*3000), L=clamp(0.5+1.4*Math.sqrt(Fk),0.45,2.8)*(1+0.06*Math.sin(s.jet*7.1)+0.04*Math.sin(s.jet*12.7));
+      const yN=Y-0.7, gap=clamp(9-p.q/250,3,9);
+      const flame=(k,wid)=>c=>{ c.moveTo(-wid,yN); c.bezierCurveTo(-wid*1.5,yN-L*k*0.35,-wid*0.4,yN-L*k*0.8,0,yN-L*k);
+        c.bezierCurveTo(wid*0.4,yN-L*k*0.8,wid*1.5,yN-L*k*0.35,wid,yN); c.closePath(); };
+      NB.hatchPath(ctx,v,flame(1,0.26),{x0:-0.6,y0:yN-L,x1:0.6,y1:yN},{gap,color:ink,alpha:.55});
+      NB.hatchPath(ctx,v,flame(0.55,0.17),{x0:-0.4,y0:yN-L,x1:0.4,y1:yN},{gap:gap*0.6,cross:true,color:dang,alpha:.85});
+      ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.4); ctx.beginPath(); flame(1,0.26)(ctx); ctx.stroke();
+      // газ уносит импульс вниз со скоростью u — стрелка в масштабе u
+      v.arrow(ctx,0.55,yN-0.15,0.55,yN-0.15-clamp(p.u/2500,0.4,2),ink3);
+      v.text(ctx,`u = ${p.u} м/с`,0.65,yN-0.35,ink3,9,'left');
+    }
+
+    // ---- корпус: тень штриховкой справа — объём цилиндра
+    const body=c=>{ c.moveTo(0,Y+1.15); c.lineTo(0.3,Y+0.4); c.lineTo(0.3,Y-0.7); c.lineTo(-0.3,Y-0.7); c.lineTo(-0.3,Y+0.4); c.closePath(); };
+    ctx.fillStyle=v.c('--canvas'); ctx.beginPath(); body(ctx); ctx.fill();
+    NB.hatchPath(ctx,v,c=>{ c.rect(0.1,Y-0.7,0.2,1.9); },{x0:0.1,y0:Y-0.7,x1:0.32,y1:Y+1.2},{gap:4,color:ink3,alpha:.6});
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2); ctx.beginPath(); body(ctx); ctx.stroke();
     ctx.beginPath();                       // стабилизаторы
     ctx.moveTo(0.3,Y-0.35); ctx.lineTo(0.68,Y-0.75); ctx.lineTo(0.3,Y-0.75);
-    ctx.moveTo(-0.3,Y-0.35); ctx.lineTo(-0.68,Y-0.75); ctx.lineTo(-0.3,Y-0.75);
-    ctx.fillStyle=acc; ctx.fill(); ctx.stroke();
+    ctx.moveTo(-0.3,Y-0.35); ctx.lineTo(-0.68,Y-0.75); ctx.lineTo(-0.3,Y-0.75); ctx.stroke();
+    NB.hatchPath(ctx,v,c=>{ c.moveTo(0.3,Y-0.35); c.lineTo(0.68,Y-0.75); c.lineTo(0.3,Y-0.75); c.closePath(); c.moveTo(-0.3,Y-0.35); c.lineTo(-0.68,Y-0.75); c.lineTo(-0.3,Y-0.75); c.closePath(); },
+      {x0:-0.7,y0:Y-0.8,x1:0.7,y1:Y-0.3},{gap:3.5,color:acc,alpha:.8});
 
-    // ---- бак: сколько топлива осталось
+    // ---- бак: уровень топлива — перекрёстная штриховка, её высота = доля топлива
     if(p.tank){
       const frac=clamp(1-s.burned/Math.max(p.mf,1e-9),0,1);
       ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
-      ctx.strokeRect(-0.22,Y-0.6,0.44,0.85);
-      ctx.fillStyle=meas; ctx.globalAlpha=.65;
-      ctx.fillRect(-0.22,Y-0.6,0.44,0.85*frac); ctx.globalAlpha=1;
+      ctx.strokeRect(-0.2,Y-0.6,0.4,0.85);
+      if(frac>0) NB.hatchRect(ctx,v,-0.2,Y-0.6,0.2,Y-0.6+0.85*frac,{gap:3.2,cross:true,color:meas,alpha:.75});
     }
 
     /* ---- Силы приложены к ЦЕНТРУ ракеты: тяга вверх, вес вниз. Тяга не
@@ -9309,10 +9558,27 @@ rocket:{
 
     /* Сводка — справа и ВЫШЕ ракеты: под ней проходит стрелка веса со своей
        подписью, и раньше строки накладывались друг на друга. */
-    const x0=2.4, ys=Y+1.55;
-    v.label(ctx,`v = ${s.v.toFixed(1)} м/с`,x0,ys,0,0,meas);
-    v.label(ctx,`m = ${s.m.toFixed(0)} кг`,x0,ys,0,14,ink3);
-    v.label(ctx,`a = ${(s.a||0).toFixed(2)} м/с²`,x0,ys,0,28,ink3);
+    const x0=0.75, ys=Y+1.55;
+    v.label(ctx,`v = ${s.v.toFixed(0)} м/с`,x0,ys,0,0,meas);     // m(t) и a — на полях и в показаниях
+
+    /* ---- поля страницы: живые графики v(t) и m(t) поверх теории ---- */
+    { const tmax=Math.max(tb*1.25,s.t*1.05,1), m0=this.m0(p), g=p.where==='earth'?p.g:0;
+      const lift=p.where!=='earth'||p.q*p.u>m0*g;                // со стола уходит сразу — формула верна с t = 0
+      const vth=t=>{ if(!lift) return NaN; const tt=Math.min(t,tb), m=m0-p.q*tt; return p.u*Math.log(m0/m)-g*tt-g*Math.max(0,t-tb); };
+      const vEnd=this.dvIdeal(p)-this.gLoss(p), vmin=Math.min(0,...(s.tr||[]).map(q=>q[2]),lift?vth(tmax):0), vmax=Math.max(vEnd*1.08,s.vmax*1.05,1);
+      const tr=s.tr||[];
+      ART.plot(ctx,v,{x:3.0,y:5.7,w:3.3,h:2.5,x0:0,x1:tmax,y0:vmin,y1:vmax,ny:3,nx:3,xl:'t, с',yl:'v, м/с',title:'скорость v(t)',
+        series:[{f:vth,color:dang,dash:true,width:1.2},{pts:tr.map(q=>[q[0],q[2]]),color:acc,width:2}],
+        marks:[{x:tb,label:'топливо кончилось',color:ink3}],dots:[{x:s.t,y:s.v,color:acc}]});
+      ART.plot(ctx,v,{x:3.0,y:1.0,w:3.3,h:2.2,x0:0,x1:tmax,y0:0,y1:m0*1.05,ny:2,nx:3,xl:'t, с',yl:'m, кг',title:'масса m(t)',
+        series:[{f:t=>Math.max(p.mp,m0-p.q*t),color:dang,dash:true,width:1.2},{pts:tr.map(q=>[q[0],q[3]]),color:acc,width:2}],
+        dots:[{x:s.t,y:s.m,color:acc}]});
+      // формула на полях — с числами текущего мгновения
+      const vf=p.u*Math.log(m0/Math.max(s.m,1e-9))-g*Math.min(s.t,tb)-g*Math.max(0,s.t-tb);
+      v.text(ctx,'v = u·ln(m₀/m) − g·t',3.0,10.6,ink,12,'left',true);
+      v.text(ctx,`= ${p.u}·ln(${m0.toFixed(0)}/${s.m.toFixed(0)})${g?` − ${g}·${Math.min(s.t,tb).toFixed(1)}`:''} = ${vf.toFixed(0)} м/с`,3.0,10.15,dang,10,'left');
+      v.text(ctx,lift?'пунктир — формула, сплошная — расчёт по шагам':'тяга меньше веса: формула с t = 0 здесь не работает',3.0,9.75,ink3,9,'left');
+    }
 
     // ---- итог главы внизу
     const dv=this.dvIdeal(p), loss=this.gLoss(p);
@@ -13220,6 +13486,7 @@ battery:{
   /* Сцена — схема цепи: метров на ней нет. Поэтому ни осей с числами, ни
      надписи «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.62,1],[.62,0,1,.52],[.62,.52,1,1]],   // на телефоне — по частям, панели стоят вплотную
   params:[
     {key:'topo',label:'Схема',type:'select',default:'series',
      options:[{v:'series', t:'R + C последовательно (RC-заряд)'},
@@ -13319,7 +13586,7 @@ battery:{
       else if(Math.abs(I)>0.01*p.U/p.R1) ART.flowDots(ctx,v,[[xL,-0.45],[xL,yT],[xR,yT],[xR,yB],[xL,yB],[xL,-0.45]],s.flow,dang);
     }
     // батарея слева, «+» сверху; амперметр в общей ветви
-    ART.cell(ctx,v,xL,0.45,xL,-0.45,{label:`ℰ = ${p.U} В`,side:1});
+    ART.cell(ctx,v,xL,0.45,xL,-0.45,{label:`ℰ = ${p.U} В`,side:-1});   // подпись внутрь цепи: слева — край кадра
     ART.wire(ctx,v,[[xL,0.45],[xL,yT],[xL+1.0,yT]]);
     ART.meterSym(ctx,v,xL+1.5,yT,'A',`${fmt(I)} мА`,{ry:0.78});
     ART.wire(ctx,v,[[xL+1.92,yT],[xL+2.4,yT]]);
@@ -14377,6 +14644,7 @@ rlc:{
   title:'Переменный ток: RLC-контур и резонанс',
   timeUnit:'мс',
   schema:true,
+  pageRects:[[0,0,.37,.5],[0,.5,.37,1],[.33,0,.68,1],[.68,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
   SLOW:10,                                            // мс физического времени на секунду сцены
   params:[
     {key:'U0',label:'Амплитуда напряжения U₀',unit:'В',min:1,max:50,step:1,default:10},
@@ -14653,6 +14921,7 @@ emwave:{
   /* Сцена в условном масштабе: длину волны на экране задаёт отдельный
      ползунок. Поэтому ни осей с числами, ни надписи «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.56,1],[.44,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
   /* объёмный вид по умолчанию. В плоском виде B приходилось рисовать
      косой синусоидой «в перспективе», и она читалась как вторая волна рядом
      с E, а не поперёк неё. В объёме E колеблется в вертикальной плоскости,
@@ -14748,8 +15017,15 @@ emwave:{
     const c=this.cLight(), lam=this.lambda(p), f=this.freq(p);
     const fs = f>=1e12?`${(f/1e12).toPrecision(3)} ТГц`:(f>=1e9?`${(f/1e9).toPrecision(3)} ГГц`:`${(f/1e6).toPrecision(3)} МГц`);
     const ls = lam>=1?`${lam.toPrecision(3)} м`:(lam>=1e-6?`${(lam*1e6).toPrecision(3)} мкм`:`${(lam*1e9).toPrecision(3)} нм`);
-    v.text(ctx,`f = ${fs},  λ = c/f = ${ls},  E/B = c`,0,-4.2,ink,10,'center',true);
-    v.text(ctx,'E, B и направление бега взаимно перпендикулярны; поля в фазе',0,-4.6,ink3,9,'center');
+    if(v.paged){   // по частям: подпись столбиком в левой части, а не через весь кадр
+      v.text(ctx,`f = ${fs},  λ = ${ls}`,X0,-3.6,ink,10,'left',true);
+      v.text(ctx,'λ = c/f,  E/B = c',X0,-4.1,ink,10,'left');
+      v.text(ctx,'E ⊥ B ⊥ направление бега,',X0,-4.6,ink3,9,'left');
+      v.text(ctx,'поля в фазе',X0,-5.0,ink3,9,'left');
+    } else {
+      v.text(ctx,`f = ${fs},  λ = c/f = ${ls},  E/B = c`,0,-4.2,ink,10,'center',true);
+      v.text(ctx,'E, B и направление бега взаимно перпендикулярны; поля в фазе',0,-4.6,ink3,9,'center');
+    }
   },
   draw(ctx,s,v,p){
     if(p.d3) return this.draw3(ctx,s,v,p);
@@ -15303,6 +15579,7 @@ bench:{
   /* Сцена — оптическая скамья со своей шкалой в сантиметрах. Поэтому ни осей
      с числами, ни надписи «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.56,1],[.44,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
   params:[
     {key:'demo',label:'Готовый прибор',type:'select',default:'micro',
      options:[{v:'single',t:'Одна линза'},
@@ -16889,13 +17166,17 @@ photoeffect:{
 /* ================= ГЛ.25: ТУННЕЛЬНЫЙ ЭФФЕКТ ================= */
 tunnel:{
   title:'Туннельный эффект: сквозь барьер',
-  /* Сцена — график барьера и волновой функции. Поэтому ни осей с числами, ни
-     надписи «сетка N м». */
+  /* «Живая тетрадь», пилот. Паспорт сцены — docs/scenes/tunnel.md.
+     Электронный волновой пакет честно решает уравнение Шрёдингера
+     (WAVEPACKET, js/sims/wavepacket.js) и налетает на прямоугольный
+     барьер. На экране: |ψ|² — штриховкой (густота = плотность
+     вероятности), Re ψ — синими чернилами, барьер — перекрёстной
+     штриховкой (чем выше, тем гуще), «водопад» |ψ(x,t)|² — история
+     пакета, живой график прошедшей доли и лупа на барьер. */
   schema:true,
-  /* Время здесь ни на что не влияет: показания и графики от него не
-     зависят. Движение на сцене — иллюстрация процесса, а не его ход во
-     времени, поэтому часы, шкала времени и графики по времени скрыты. */
-  timeless:true,
+  pageRects:[[0,0,1,.5],[0,.5,.5,1],[.5,.5,1,1]],   // на телефоне: пакет и барьер · водопад · график и лупа
+  /* время пакета — в фемтосекундах; у опытов со счётчиками (qlab-scenes.js) — секунды */
+  get timeUnit(){ const a=typeof A==='function'&&A(); const m=a&&a.def===this&&a.params&&a.params.mode; return !m||m==='packet'?'фс':'c'; },
   params:[
     {key:'E',label:'Энергия частицы E',unit:'эВ',min:0.1,max:10,step:0.1,default:2},
     {key:'V',label:'Высота барьера V',unit:'эВ',min:0.1,max:10,step:0.1,default:5},
@@ -16911,7 +17192,7 @@ tunnel:{
     if(p.E>=p.V) return 0;
     return Math.sqrt(2*this.me*(p.V-p.E)*this.e)/this.hbar;
   },
-  /* точная прозрачность прямоугольного барьера */
+  /* точная прозрачность прямоугольного барьера для плоской волны */
   T(p){
     const E=p.E, V=p.V, a=p.a*1e-9;
     if(Math.abs(E-V)<1e-9) {
@@ -16926,14 +17207,64 @@ tunnel:{
     return 1/(1+ V*V*sn*sn/(4*E*(E-V)));
   },
   R(p){ return 1-this.T(p); },
-  /* волновое число снаружи */
   k1(p){ return Math.sqrt(2*this.me*p.E*this.e)/this.hbar; },
   lamOut(p){ return 2*Math.PI/this.k1(p)*1e9; },              // нм
-  init(p){ return {t:0,event:null,__stop:null}; },
-  step(s,dt,p){ if(p.auto) s.t+=dt; },
+
+  /* ---- расчёт пакета ----
+     Сетка 1024 точки на 40 нм (шаг 0,039 нм), шаг по времени 0,012 ħ/эВ:
+     при нём C·k²max·Δτ ≈ 3 и ошибка расщепления не рождает ложного
+     прохождения (проверено: T совпадает с усреднённой по пакету формулой
+     до 2 % вплоть до T ~ 10⁻⁷). Старт в −10 нм, σ = 1,5 нм: хвост гауссианы
+     за барьером на старте ~10⁻¹⁰, он не подменяет туннелирование. */
+  PK:{N:1024,L:40,x0:-10,sigma:1.5,dtau:0.012,win:14,secs:7,slices:36},
+  /* длительность одного прохода (в ħ/эВ): пакет доходит до барьера и
+     обе части уходят из окна; и темп — проход за ~7 с при любой энергии */
+  passOf(p){ const vg=2*WAVEPACKET.C*Math.sqrt(Math.max(p.E,0.05)/WAVEPACKET.C); return (-this.PK.x0+18)/vg*1.6; },
+  Tpacket(p){ return WAVEPACKET.Tpacket(p.E,p.V,p.a,this.PK.sigma); },
+  /* Тяжёлое (сетка ψ, история) держим вне состояния: неперечисляемое
+     поле не попадает в снимки шкалы времени. Если его нет или оно от
+     другого момента — пересчитываем с начала прохода: расчёт
+     детерминированный, результат тот же. */
+  wave(s,p){
+    const key=p.E+'|'+p.V+'|'+p.a; let c=s._c;
+    if(!c||c.key!==key||c.n>s.n){
+      const PK=this.PK, w=WAVEPACKET.make({N:PK.N,L:PK.L,x0:PK.x0,sigma:PK.sigma,E:p.E,pot:WAVEPACKET.barrier(p.V,p.a),dt:PK.dtau});
+      const pass=this.passOf(p);
+      c={key,w,n:0,pass,hist:[],ps:[],nextH:0,nextP:0};
+      Object.defineProperty(s,'_c',{value:c,writable:true,configurable:true,enumerable:false});
+      this.record(c,p);
+    }
+    if(c.n<s.n) this.advance(c,p,s.n-c.n);
+    return c;
+  },
+  advance(c,p,k){
+    const W=WAVEPACKET, dtau=this.PK.dtau;
+    while(k>0){
+      const toH=Math.max(1,Math.ceil((c.nextH-c.n*dtau)/dtau)), toP=Math.max(1,Math.ceil((c.nextP-c.n*dtau)/dtau)), m=Math.min(k,toH,toP);
+      W.step(c.w,m); c.n+=m; k-=m; this.record(c,p);
+    }
+  },
+  record(c,p){
+    const W=WAVEPACKET, tau=c.n*this.PK.dtau, w=c.w;
+    if(tau>=c.nextP-1e-9){ c.ps.push([tau*W.TU, W.prob(w,p.a,1e9)+w.lostR, W.prob(w,-1e9,0)+w.lostL]); c.nextP+=c.pass/120; }
+    if(tau>=c.nextH-1e-9){ const ys=[], PK=this.PK, i0=Math.floor((PK.L/2-PK.win)/w.dx), i1=Math.ceil((PK.L/2+PK.win)/w.dx), st=Math.max(1,Math.round((i1-i0)/150));
+      for(let i=i0;i<=i1;i+=st){ let m=0; for(let j=i;j<Math.min(i+st,w.N);j++) m=Math.max(m,w.re[j]*w.re[j]+w.im[j]*w.im[j]); ys.push(m); }
+      c.hist.push(ys); if(c.hist.length>PK.slices) c.hist.shift(); c.nextH+=c.pass/PK.slices; }
+  },
+  measured(s,p){ const c=this.wave(s,p), w=c.w; return {T:WAVEPACKET.prob(w,p.a,1e9)+w.lostR, R:WAVEPACKET.prob(w,-1e9,0)+w.lostL, N:WAVEPACKET.norm(w)+w.lostL+w.lostR}; },
+
+  init(p){ return {t:0,n:0,run:1,acc:0,lastT:null,event:null,__stop:null}; },
+  step(s,dt,p){
+    if(!p.auto) return;
+    const c=this.wave(s,p), PK=this.PK, rate=c.pass/PK.secs;          // ħ/эВ за секунду показа
+    s.acc+=rate*dt/PK.dtau; const k=Math.floor(s.acc); s.acc-=k; if(!k) return;
+    s.n+=k; s.t+=k*PK.dtau*WAVEPACKET.TU; this.advance(c,p,k);
+    if(s.n*PK.dtau>=c.pass){                                           // проход закончен — новый пакет
+      s.lastT=this.measured(s,p).T; s.run++; s.n=0; s._c=null; }
+  },
   anchors(s,p){ return [{x:0,y:0}]; },
   readouts(s,p){
-    const T=this.T(p), K=this.kappa(p);
+    const T=this.T(p), K=this.kappa(p), m=this.measured(s,p);
     const out=[['энергия частицы E',p.E,'эВ'],
       ['высота барьера V',p.V,'эВ'],
       ['ширина барьера a',p.a,'нм'],
@@ -16941,7 +17272,11 @@ tunnel:{
       ['прозрачность T',T,''],
       ['вероятность прохождения',T*100,'%'],
       ['вероятность отражения',this.R(p)*100,'%'],
-      ['длина волны снаружи',this.lamOut(p),'нм']];
+      ['длина волны снаружи',this.lamOut(p),'нм'],
+      ['пакет: прошло сейчас',m.T*100,'%'],
+      ['пакет: ожидается (T, усреднённая по пакету)',this.Tpacket(p)*100,'%'],
+      ['нормировка ∫|ψ|²dx',m.N,'']];
+    if(s.lastT!=null) out.push(['прошлый проход: прошло',s.lastT*100,'%']);
     if(p.E<p.V){
       out.push(['коэффициент затухания κ',K/1e9,'1/нм'],
         ['глубина проникновения 1/κ',1/K*1e9,'нм'],
@@ -16959,86 +17294,81 @@ tunnel:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-30)/(10.6*PX_PER_M),(H-30)/(7.4*PX_PER_M)),0.002,30);
-    return {x:0,y:2.1,scale};
+    const scale=clamp(Math.min((W-24)/(11.2*PX_PER_M),(H-24)/(10.9*PX_PER_M)),0.002,30);
+    return {x:0,y:-0.35,scale};
   },
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const T=this.T(p), K=this.kappa(p);
-    const AW=clamp(p.a*2.2,0.3,3.2);              // ширина барьера на экране
-    const x1=-AW/2, x2=AW/2, SY=clamp(4.2/Math.max(p.V,p.E,1),0.3,1.2);   // энергия в единицы сцены: выше барьер — мельче шкала, но картина во всю высоту
-    // ось
-    ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
-    ctx.beginPath(); ctx.moveTo(-5,0); ctx.lineTo(5,0); ctx.stroke(); ctx.globalAlpha=1;
-    // барьер
-    ctx.fillStyle=ink; ctx.globalAlpha=.18; ctx.fillRect(x1,0,AW,p.V*SY); ctx.globalAlpha=1;
-    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
-    ctx.beginPath(); ctx.moveTo(x1,0); ctx.lineTo(x1,p.V*SY); ctx.lineTo(x2,p.V*SY); ctx.lineTo(x2,0); ctx.stroke();
-    v.label(ctx,`барьер V = ${p.V} эВ`,x2,p.V*SY,6,-6,ink);
-    v.label(ctx,`a = ${p.a} нм`,(x1+x2)/2,0,-22,20,ink3);
-    // уровень энергии
-    ctx.strokeStyle=dang; ctx.setLineDash([v.lw(5),v.lw(4)]); ctx.lineWidth=v.lw(1.8);
-    ctx.beginPath(); ctx.moveTo(-5,p.E*SY); ctx.lineTo(5,p.E*SY); ctx.stroke(); ctx.setLineDash([]);
-    v.label(ctx,`E = ${p.E} эВ`,-5,p.E*SY,4,-32,dang);
+    const W=WAVEPACKET, PK=this.PK, c=this.wave(s,p), w=c.w;
+    const ink=v.c('--ink-2'), ink3=v.c('--ink-3'), blue=v.c('--accent'), red=v.c('--danger');
+    const SC=5/PK.win, X=x=>x*SC;                                       // нм → сцена
+    const SY=2.4/Math.max(p.V,p.E,1), base=p.E*SY;
+    const peak0=1/(PK.sigma*Math.sqrt(2*Math.PI)), HS=1.5/peak0, AS=1.0/Math.sqrt(peak0);
+    const T=this.T(p), Tp=this.Tpacket(p), m=this.measured(s,p), pct=q=>{ const v_=q*100; return (v_<0.01?v_.toExponential(1):v_<1?v_.toFixed(3):v_.toFixed(1)).replace('.',',')+' %'; };
 
-    // волновая функция
+    /* ===== главная полоса: пакет и барьер ===== */
+    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-5,0); ctx.lineTo(5,0); ctx.stroke();
+    for(let x=-10;x<=10;x+=5){ ctx.beginPath(); ctx.moveTo(X(x),0); ctx.lineTo(X(x),-0.08); ctx.stroke(); v.text(ctx,String(x),X(x),-0.25,ink3,9,'center'); }
+    v.text(ctx,'x, нм',5,-0.25,ink3,9,'right');
+    // барьер: густота перекрёстной штриховки растёт с высотой V
+    const bx0=X(0), bx1=Math.max(X(p.a),bx0+v.lw(3)), bh=p.V*SY;
+    NB.hatchRect(ctx,v,bx0,0,bx1,bh,{gap:9-0.55*p.V,cross:p.V>p.E,color:ink,alpha:.8});
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.8); ctx.beginPath(); ctx.moveTo(bx0,0); ctx.lineTo(bx0,bh); ctx.lineTo(bx1,bh); ctx.lineTo(bx1,0); ctx.stroke();
+    v.label(ctx,`барьер V = ${p.V} эВ, a = ${p.a} нм`,bx1,bh,8,-8,ink);
+    // уровень энергии — красный карандаш: ключевая величина
+    ctx.save(); ctx.strokeStyle=red; ctx.setLineDash([v.lw(6),v.lw(4)]); ctx.lineWidth=v.lw(1.6);
+    ctx.beginPath(); ctx.moveTo(-5,base); ctx.lineTo(5,base); ctx.stroke(); ctx.restore();
+    v.text(ctx,`E = ${p.E} эВ`,-5,base+0.22,red,10,'left',true);
     if(p.wave){
-      const A=1.0, base=p.E*SY;
-      const kk=clamp(12/Math.max(this.lamOut(p),0.05),3,40);
-      const ph=s.t*3;
-      /* ВАЖНО: все три участка отсчитывают фазу от общей точки, поэтому волна
-         переходит через барьер непрерывно — прошедшая часть выходит ровно в такт
-         с той, что вошла. Раньше участки жили по своим часам и не сходились. */
-      const rR=Math.sqrt(Math.max(0,1-T)), sT=Math.sqrt(Math.max(T,0));
-      const NORM=1/(1+rR);
-      const evan=p.E<p.V;
-      // волновое число внутри барьера: под барьером волна не бежит, только затухает
-      const kIn = evan ? 0 : clamp(12/Math.max(2*Math.PI/(Math.sqrt(2*this.me*(p.E-p.V)*this.e)/this.hbar)*1e9,0.05),3,40);
-      const ampIn = x => evan ? Math.pow(Math.max(sT,1e-6),(x-x1)/AW)
-                              : 1+(sT-1)*(x-x1)/AW;
-      // падающая + отражённая слева
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=240;i++){ const x=-5+(x1+5)*i/240;
-        const inc=Math.cos(kk*(x-x1)-ph);
-        const ref=rR*Math.cos(kk*(x1-x)-ph);
-        const y=base+0.75*A*NORM*(inc+ref);
-        i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-      ctx.stroke();
-      v.label(ctx,'падающая + отражённая',-4.9,base+1.3,0,0,meas);
-      // под барьером — затухание без бега
-      ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=200;i++){
-        const x=x1+AW*i/200;
-        const y=base+0.75*A*ampIn(x)*Math.cos(kIn*(x-x1)-ph);
-        i?ctx.lineTo(x,y):ctx.moveTo(x,y);
-      }
-      ctx.stroke();
-      // огибающая затухания — тонким пунктиром, чтобы читалось, что амплитуда падает
-      if(evan){
-        ctx.strokeStyle=sec; ctx.globalAlpha=.35; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.lineWidth=v.lw(1);
-        for(const sgn of [1,-1]){
-          ctx.beginPath();
-          for(let i=0;i<=60;i++){ const x=x1+AW*i/60;
-            const y=base+sgn*0.75*A*ampIn(x); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-          ctx.stroke();
-        }
-        ctx.setLineDash([]); ctx.globalAlpha=1;
-      }
-      // прошедшая справа — продолжает фазу, накопленную в барьере
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=240;i++){ const x=x2+(5-x2)*i/240;
-        const y=base+0.75*A*sT*Math.cos(kk*(x-x2)+kIn*AW-ph);
-        i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-      ctx.stroke();
-      v.label(ctx,`прошедшая: T = ${(T*100).toFixed(T<0.01?3:1)}%`,5,base+1.0,-104,0,acc);
+      const i0=Math.floor((PK.L/2-PK.win)/w.dx), i1=Math.ceil((PK.L/2+PK.win)/w.dx), xs=[], ys=[], rs=[];
+      for(let i=i0;i<=i1;i++){ const q=w.re[i]*w.re[i]+w.im[i]*w.im[i]; xs.push(X(w.x[i])); ys.push(base+q*HS); rs.push(base+w.re[i]*AS); }
+      // |ψ|²: штрихи — густота пропорциональна плотности вероятности
+      NB.hatchUnder(ctx,v,xs,ys,base,{q:HS/90,color:ink,alpha:.55,slant:0.12});
+      NB.line(ctx,v,xs,ys,{color:ink,width:1.7});
+      NB.line(ctx,v,xs,rs,{color:blue,width:1.1,alpha:.85});
+      // подписи у самих частей пакета
+      let iL=-1, iR=-1, mL=0, mR=0; for(let j=0;j<xs.length;j++){ const q=ys[j]-base; if(xs[j]<bx0&&q>mL){ mL=q; iL=j; } if(xs[j]>bx1&&q>mR){ mR=q; iR=j; } }
+      v.text(ctx,s.n*PK.dtau<c.pass*0.4?'|ψ|² — густота штрихов: где вероятнее найти электрон':'слева — отражённая часть, справа — прошедшая',-5,3.55,ink,10,'left');
+      if(iR>=0&&mR>0.01) v.label(ctx,`прошла: ${pct(m.T)}`,xs[iR],ys[iR],6,-16,blue);
+      v.text(ctx,'Re ψ',-5,base-0.35,blue,9,'left');
     }
-    // вывод
-    const txt = p.E<p.V
-      ? `классически частица отскочила бы, но T = ${(T*100).toFixed(T<0.01?3:1)}% — она проходит сквозь барьер`
-      : `энергии хватает, но часть волны всё равно отражается: T = ${(T*100).toFixed(1)}%`;
-    v.label(ctx,txt,0,-0.6,-Math.round(txt.length*3),0,p.E<p.V?dang:ink3);
-    if(p.E<p.V) v.label(ctx,'прозрачность падает экспоненциально с шириной и высотой барьера',0,-0.6,-142,16,ink3);
-    v.label(ctx,'на этом работают туннельный микроскоп и альфа-распад',0,-0.6,-118,32,ink3);
+    // формула на полях: точная прозрачность и сверка с расчётом
+    const f1=p.E<p.V?'T = [1 + V²·sh²(κa) / 4E(V−E)]⁻¹':(p.E>p.V?'T = [1 + V²·sin²(qa) / 4E(E−V)]⁻¹':'T = [1 + (ka)²/4]⁻¹');
+    v.text(ctx,`${f1} = ${pct(T)}`,-5.2,4.75,ink,11,'left',true);
+    v.text(ctx,`пакет: ожидается ${pct(Tp)}, расчёт уравнения Шрёдингера: ${pct(m.T)}`,-5.2,4.35,ink3,10,'left');
+    if(p.E<p.V) v.text(ctx,'классически электрон отскочил бы весь',-5.2,3.98,red,10,'left');
+
+    /* ===== водопад: |ψ(x,t)|², время идёт к нам ===== */
+    if(c.hist.length){
+      const n=c.hist[0].length, xsn=Array.from({length:n},(_,i)=>i/(n-1)), sl=c.hist.map(ys=>({ys:ys.map(q=>Math.min(1.25,q/peak0))}));
+      const o={x:-5.2,y:-5.0,w:3.6,h:0.9,dx:1.0,dy:2.2,xs:xsn};
+      NB.waterfall(ctx,v,sl,o);
+      // барьер: красная линия через всю историю
+      const bxf=o.x+o.w*(PK.win/(2*PK.win));
+      ctx.save(); ctx.strokeStyle=red; ctx.globalAlpha=.75; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(bxf,o.y); ctx.lineTo(bxf+o.dx,o.y+o.dy); ctx.stroke(); ctx.restore();
+      v.arrow(ctx,o.x+o.w+0.2+o.dx*0.55,o.y+0.05+o.dy*0.55,o.x+o.w+0.2,o.y+0.05,ink3);       // время идёт к нам
+      v.text(ctx,'t',o.x+o.w+0.32+o.dx*0.3,o.y+o.dy*0.3,ink3,10,'left');
+      v.text(ctx,'|ψ(x,t)|² — история пакета',-5.2,-1.15,ink,11,'left',true);
+      v.text(ctx,'ближний срез — сейчас, дальние — раньше',-5.2,-1.5,ink3,9,'left');
+    }
+
+    /* ===== живой график: прошедшая доля P(t) ===== */
+    const tmax=c.pass*W.TU, y1=Math.min(1,Math.max(Tp*1.6,0.02));
+    ART.plot(ctx,v,{x:1.25,y:-4.95,w:3.7,h:1.15,x0:0,x1:tmax,y0:0,y1,ny:2,nx:3,xl:'t, фс',yl:'P',title:'прошло за барьер',
+      series:[{pts:[[0,Tp],[tmax,Tp]],color:red,dash:true,width:1.2},{pts:c.ps.map(q=>[q[0],q[1]]),color:blue,width:2}],
+      dots:c.ps.length?[{x:c.ps[c.ps.length-1][0],y:c.ps[c.ps.length-1][1],color:blue}]:[]});
+
+    /* ===== лупа на барьер: ψ под барьером затухает ===== */
+    { const bx={x:1.25,y:-2.55,w:3.7,h:1.3}, xa=-1.0, xb=p.a+1.0, Lx=t=>bx.x+bx.w*(t-xa)/(xb-xa), My=bx.y+bx.h/2, Ay=bx.h*0.42/Math.sqrt(peak0)/1.6;
+      NB.loupe(ctx,v,bx,[bx0,-0.02],null);
+      NB.hatchRect(ctx,v,Lx(0),bx.y,Lx(p.a),bx.y+bx.h,{gap:9-0.55*p.V,cross:p.V>p.E,color:ink,alpha:.35});
+      const xs=[], re=[], up=[], dn=[];
+      for(let i=0;i<w.N;i++){ const x=w.x[i]; if(x<xa||x>xb) continue; const a_=Math.sqrt(w.re[i]*w.re[i]+w.im[i]*w.im[i]);
+        xs.push(Lx(x)); re.push(My+clamp(w.re[i]*Ay,-bx.h/2,bx.h/2)); up.push(My+Math.min(a_*Ay,bx.h/2)); dn.push(My-Math.min(a_*Ay,bx.h/2)); }
+      NB.line(ctx,v,xs,up,{color:ink,width:1.2}); NB.line(ctx,v,xs,dn,{color:ink,width:1.2,alpha:.5});
+      NB.line(ctx,v,xs,re,{color:blue,width:1.3});
+      v.text(ctx,'лупа на барьер: |ψ| и Re ψ',bx.x,bx.y+bx.h+0.25,ink,10,'left',true);
+      v.text(ctx,p.E<p.V?`внутри ψ не бежит, а гаснет как e^(−κx), 1/κ = ${(1/this.kappa(p)*1e9).toFixed(3).replace('.',',')} нм`:'над барьером волна бежит, но короче',bx.x,bx.y-0.25,ink3,9,'left');
+    }
   }
 },
 
@@ -17522,8 +17852,8 @@ pauli:{
         v.label(ctx,`${q.e} из ${this.cap(q.l)}`,-4.3+cells*0.62,y,6,4,ink3);
         y-=0.62;
       }
-      v.label(ctx,'в клетке не больше двух электронов, и спины у них разные',-5.2,-3.2,0,0,ink3);
-      v.label(ctx,'клетки подоболочки заселяются сначала по одному (правило Хунда)',-5.2,-3.2,0,16,ink3);
+      v.label(ctx,'в клетке не больше двух электронов, и спины у них разные',-5.2,-3.2,0,-20,ink3);
+      v.label(ctx,'клетки подоболочки заселяются сначала по одному (правило Хунда)',-5.2,-3.2,0,0,ink3);
     }
 
     // оболочки
@@ -17573,6 +17903,7 @@ periodic:{
   /* Сцена — таблица, а не пространство. Поэтому ни осей с числами, ни
      надписи «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.5,.45],[0,.45,.5,1],[.5,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
   /* Время здесь ни на что не влияет: показания и графики от него не
      зависят. Движение на сцене — иллюстрация процесса, а не его ход во
      времени, поэтому часы, шкала времени и графики по времени скрыты. */
@@ -17649,14 +17980,17 @@ periodic:{
     // ---- слева снизу: атом выбранного элемента — оболочки и электроны
     const ax=-6.3, ay=-1.85, sh=this.shells(p.Z), R0=0.55, dR=0.55;
     ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(ax,ay,0.24,0,7); ctx.fill();
-    v.text(ctx,`+${p.Z}`,ax,ay,'#fff',8.5,'center',true);
+    v.text(ctx,`+${p.Z}`,ax,ay,'#fff',9,'center',true);
     sh.forEach((n,k)=>{ const r=R0+k*dR, outer=k===sh.length-1;
       ctx.strokeStyle=ink3; ctx.globalAlpha=.45; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.arc(ax,ay,r,0,7); ctx.stroke(); ctx.globalAlpha=1;
       for(let i=0;i<n;i++){ const q=i/n*2*Math.PI+(s.t||0)*0.3/(k+1); ART.point(ctx,v,ax+r*Math.cos(q),ay+r*Math.sin(q),outer?3.4:2.6,outer?meas:acc); } });
     v.text(ctx,`${this.names[p.Z]}, Z = ${p.Z}`,-3.4,-0.6,ink,12,'left',true);
     v.text(ctx,`оболочки: ${sh.join(' · ')}`,-3.4,-1.15,ink3,10,'left');
-    v.text(ctx,this.kind(p),-3.4,-1.7,acc,10,'left',true);
-    v.text(ctx,`ионизация: ${d2(this.E(p))} эВ`,-3.4,-2.25,meas,10,'left');
+    /* «щелочной металл: один электрон сверху» в одну строку залезала на
+       график справа — делим по двоеточию на две */
+    const kd=String(this.kind(p)).split(': ');
+    kd.forEach((t,i)=>v.text(ctx,i<kd.length-1?t+':':t,-3.4,-1.7-0.5*i,acc,10,'left',true));
+    v.text(ctx,`ионизация: ${d2(this.E(p))} эВ`,-3.4,-2.25-0.5*(kd.length-1),meas,10,'left');
     // ---- справа: первая энергия ионизации от Z
     if(p.graph){
       const pts=[]; for(let Z=1;Z<=36;Z++) pts.push([Z,this.ion[Z]]);
@@ -18847,6 +19181,7 @@ bands:{
   /* Сцена — зонная диаграмма: по вертикали энергия. Поэтому ни осей с
      числами, ни надписи «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.54,1],[.54,0,1,.5],[.54,.5,1,1]],   // на телефоне — по частям, панели стоят вплотную
   /* Время здесь ни на что не влияет: показания и графики от него не
      зависят. Движение на сцене — иллюстрация процесса, а не его ход во
      времени, поэтому часы, шкала времени и графики по времени скрыты. */
@@ -18980,6 +19315,7 @@ nucleus:{
   /* Сцена — ядро в условном масштабе: настоящий радиус в фемтометрах.
      Поэтому ни осей с числами, ни надписи «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.38,1],[.38,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
   /* Время здесь ни на что не влияет: показания и графики от него не
      зависят. Движение на сцене — иллюстрация процесса, а не его ход во
      времени, поэтому часы, шкала времени и графики по времени скрыты. */
@@ -19641,6 +19977,7 @@ quarks:{
   /* Сцена — схема состава адронов. Поэтому ни осей с числами, ни надписи
      «сетка N м». */
   schema:true,
+  pageRects:[[0,0,.5,.5],[.5,0,1,.5],[0,.5,.5,1],[.5,.5,1,1]],   // на телефоне — по частям, панели стоят вплотную
   /* Время здесь ни на что не влияет: показания и графики от него не
      зависят. Движение на сцене — иллюстрация процесса, а не его ход во
      времени, поэтому часы, шкала времени и графики по времени скрыты. */
@@ -19796,15 +20133,15 @@ quarks:{
       qs.forEach((r,i)=>{ const y=by+bh-1.35-i*0.66, on=exists.has(r[0]);
         if(on){ ctx.fillStyle=acc; ctx.globalAlpha=.12; ctx.fillRect(bx+0.15,y-0.3,2.85,0.6); ctx.globalAlpha=1; }
         this.quark(ctx,v,bx+0.5,y,r[0],0.22);
-        v.text(ctx,r[1],bx+0.85,y+0.1,on?ink:ink3,9.5,'left',on);
-        v.text(ctx,`заряд ${r[2]}`,bx+0.85,y-0.17,ink3,9,'left'); });
+        v.text(ctx,r[1],bx+0.85,y+0.14,on?ink:ink3,9.5,'left',on);
+        v.text(ctx,`заряд ${r[2]}`,bx+0.85,y-0.2,ink3,9,'left'); });
       const ls=[['e⁻','электрон','−1'],['νₑ','нейтрино','0'],['μ⁻','мюон','−1']];
       ls.forEach((r,i)=>{ const y=by+bh-1.35-i*0.66, on=(p.part==='e'&&i===0);
         if(on){ ctx.fillStyle=acc; ctx.globalAlpha=.12; ctx.fillRect(bx+3.15,y-0.3,2.8,0.6); ctx.globalAlpha=1; }
         ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(bx+3.5,y,0.2,0,7); ctx.fill();
         v.text(ctx,r[0],bx+3.5,y,'#fff',9,'center',true);
-        v.text(ctx,r[1],bx+3.82,y+0.1,on?ink:ink3,9.5,'left',on);
-        v.text(ctx,`заряд ${r[2]}`,bx+3.82,y-0.17,ink3,9,'left'); });
+        v.text(ctx,r[1],bx+3.82,y+0.14,on?ink:ink3,9.5,'left',on);
+        v.text(ctx,`заряд ${r[2]}`,bx+3.82,y-0.2,ink3,9,'left'); });
       v.text(ctx,'протон, нейтрон, пион —',bx+6.3,by+bh-1.35,ink3,9,'left');
       v.text(ctx,'из кварков;',bx+6.3,by+bh-1.72,ink3,9,'left');
       v.text(ctx,'лептоны — нет',bx+6.3,by+bh-2.09,ink3,9,'left');
@@ -20149,6 +20486,7 @@ atwood:{
 
   init(p){ this.db(p); return {t:0, pos:{}, event:null, __stop:null}; },
   step(s,dt,p){
+    if(s.event) return;
     s.t+=dt;
     if(!p.anim) return;
     const val=this.validate(p); if(!val.ok) return;
@@ -20162,11 +20500,17 @@ atwood:{
       if(!s.pos[key]) s.pos[key]={x:0,v:0};
       const st=s.pos[key];
       st.v += (a||0)*dt; st.x += st.v*dt;
-      // ограничение: грузы не «улетают» — при достижении предела мягко тормозим и разворачиваем
+      /* Грузы движутся равноускоренно, как в настоящей машине. Когда какой-то
+         груз прошёл предельный путь (дошёл до блока или пола), опыт закончен:
+         останавливаем всё, а не «отскакиваем» — отскока в машине Атвуда нет. */
       const LIM=1.1;
-      if(st.x> LIM){ st.x= LIM; st.v=-Math.abs(st.v)*0.3; }
-      if(st.x<-LIM){ st.x=-LIM; st.v= Math.abs(st.v)*0.3; }
+      if(Math.abs(st.x)>=LIM && !s.event){
+        st.x=Math.sign(st.x)*LIM;
+        s.event={type:'end',t:s.t};
+        s.__stop=`Груз прошёл ${LIM} м и дошёл до упора: t = ${s.t.toFixed(2)} с`;
+      }
     }
+    if(s.event) for(const k in s.pos) s.pos[k].v=0;
   },
   anchors(s,p){ const d=this.db(p); return d.blocks.map(b=>({x:b.x,y:b.y})); },
   readouts(s,p){
@@ -20627,6 +20971,7 @@ crystal:{
 fermi:{
   title:'Свободные электроны в металле: уровень Ферми',
   schema:true,
+  pageRects:[[0,0,.32,1],[.32,0,.62,1],[.62,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
   timeless:true,
   hudAware:true,
   params:[
@@ -24566,23 +24911,30 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
    ним и высоту барьера (работу выхода). */
 (function(){
   const D=SIMS.tunnel; if(!D) return;
+  /* Опыт по умолчанию — волновой пакет из js/sims/quantum.js: честное
+     решение уравнения Шрёдингера. Счётчики и микроскоп — второй и третий
+     опыты; в режиме «пакет» все методы передают управление ему. */
+  const PKT={init:D.init,step:D.step,readouts:D.readouts,draw:D.draw,fit:D.fit,pageRects:D.pageRects};
+  const isP=p=>!p||!p.mode||p.mode==='packet';
   Object.assign(D,{
     timeless:false,
     params:[
       {key:'E',label:'Энергия частицы E',unit:'эВ',min:0.1,max:10,step:0.1,default:2},
       {key:'V',label:'Высота барьера V',unit:'эВ',min:0.1,max:10,step:0.1,default:5},
       {key:'a',label:'Ширина барьера (зазор) a',unit:'нм',min:0.05,max:2,step:0.01,default:0.3},
-      {key:'mode',label:'Опыт',type:'select',default:'count',
-       options:[{v:'count',t:'Счётчики: сколько прошло, сколько отразилось'},{v:'stm',t:'Туннельный микроскоп: ток через зазор'}]},
+      {key:'mode',label:'Опыт',type:'select',default:'packet',
+       options:[{v:'packet',t:'Волновой пакет: уравнение Шрёдингера'},{v:'count',t:'Счётчики: сколько прошло, сколько отразилось'},{v:'stm',t:'Туннельный микроскоп: ток через зазор'}]},
       {key:'rate',label:'Электронов в секунду',min:10,max:2000,step:10,default:400,showIf:p=>p.mode==='count'},
       LAB_SOUND,
       {type:'group',label:'Показывать'},
-      {key:'wave',label:'Теория поверх данных',type:'check',default:true},
+      {key:'wave',label:'Теория поверх данных',type:'check',default:true,showIf:p=>p.mode!=='packet'},
       {key:'auto',label:'',type:'check',default:true,showIf:()=>false}
     ],
     I0:2e4,                                              // нА при T = 1 (условно)
-    init(p){ return {t:0,seed:1928,N:0,NT:0,NR:0,sch:[],I:0,σI:0,capOf:0,event:null,__stop:null}; },
+    pageRects:p=>isP(p)?PKT.pageRects:null,
+    init(p){ if(isP(p)) return PKT.init.call(this,p); return {t:0,seed:1928,N:0,NT:0,NR:0,sch:[],I:0,σI:0,capOf:0,event:null,__stop:null}; },
     step(s,dt,p){
+      if(isP(p)) return PKT.step.call(this,s,dt,Object.assign({},p,{auto:true}));
       LAB.soundOn=!!p.snd; s.t+=dt;
       const T=this.T(p);
       if(p.mode==='count'){
@@ -24594,6 +24946,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       }
     },
     readouts(s,p){
+      if(isP(p)) return PKT.readouts.call(this,s,p);
       const T=this.T(p), K=this.kappa(p);
       const out=[['энергия частицы E',p.E,'эВ'],
         ['высота барьера V',p.V,'эВ'],
@@ -24610,9 +24963,10 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       return out;
     },
     onPress:labPress,
-    fit(p,vp){ return LAB.fitBench(vp); },
+    fit(p,vp){ return isP(p)?PKT.fit.call(this,p,vp):LAB.fitBench(vp); },
     logName(p){ return 'tunnel:'+p.mode+':'+p.E+':'+p.V; },
     draw(ctx,s,v,p){
+      if(isP(p)) return PKT.draw.call(this,ctx,s,v,Object.assign({},p,{wave:true}));
       LAB.frame();
       const c=LAB.colOf(v), L=LAB.layout_(), ax=L.ax, ay=L.ay, T=this.T(p);
       const lit=k=>s.sch.some(q=>q.x===k&&s.t-q.t<0.06);
@@ -41543,6 +41897,7 @@ function drawHome(h){
           <button id="hm-board">Доска<small>нарисуйте задачу — она оживёт</small></button>
           <button id="hm-calc">Вычислитель<small>формулы, единицы, графики</small></button>
           <button id="hm-path">Мой путь<small>${pathNote}</small></button>
+          <button id="hm-film">Введение<small>полминуты: от маятника до атома</small></button>
         </nav>
       </aside>
     </div>
@@ -41560,6 +41915,7 @@ function drawHome(h){
   const tg=h.querySelector('#hm-task-go'); if(tg) tg.onclick=()=>openProblem(pod.t.id,pod.i);
   const hb=h.querySelector('#hm-board'); if(hb) hb.onclick=()=>{ if(typeof openBoard==='function') openBoard(); };
   const hc=h.querySelector('#hm-calc'); if(hc) hc.onclick=()=>{ if(typeof openCalc==='function') openCalc(); };
+  const hf=h.querySelector('#hm-film'); if(hf) hf.onclick=()=>{ if(typeof FILM!=='undefined') FILM.open(); };
   const hp=h.querySelector('#hm-path'); if(hp) hp.onclick=()=>{ if(typeof openPath==='function') openPath(stateOf?'today':'diag'); };
   const stt=h.querySelector('.hm4-stmt'); if(stt&&typeof typeset==='function') try{ typeset(stt); }catch(_){}
 }
@@ -41615,6 +41971,238 @@ function readingMode(on){
   const btn=document.getElementById('btn-reading'); if(btn) btn.classList.toggle('on',!!reading_);
   requestAnimationFrame(()=>{ try{ resize(); }catch(_){} });
 }
+
+;
+'use strict';
+/* ===================== ВВЕДЕНИЕ: «ЖИВАЯ ТЕТРАДЬ» =====================
+   Полминуты, шесть кадров, и каждый — настоящий расчёт, а не мультфильм:
+   1. карандаш рисует маятник, и он качается: θ'' = −(g/L)·sin θ, РК4;
+   2. под маятником едет лента, перо на грузе пишет x(t) = L·sin θ(t);
+   3. источник догоняет свои волны: фронт, испущенный в момент tᵢ, — круг
+      радиуса c(t − tᵢ) с центром там, где был источник; впереди гуще;
+   4. приближение к атому: боровская орбита n = 2 рассыпается в облако
+      |ψ₂₁₀|² — точки выбраны точно по распределению (r⁴e^(−r) и cos²θ),
+      густота штрихов = плотность вероятности;
+   5. волновой пакет налетает на барьер-линейку: уравнение Шрёдингера
+      (WAVEPACKET, тот же решатель, что в сцене туннелирования);
+   6. отдаление — улитка-логотип и подпись.
+   Тап, клавиша или «Пропустить» закрывают. При prefers-reduced-motion
+   движения нет: кадры показываются неподвижными, листаются тапом.
+   Само не запускается при reduced-motion, под автоматическим браузером и
+   при ссылке прямо на сцену; второй раз — только с главной.            */
+const FILM={
+  BEATS:[0,5.5,10.5,15.5,20.5,26,30],             // начала кадров и конец, с
+  CAP:['маятник: θ″ = −(g/L)·sin θ','лента: перо на грузе пишет x(t) — почти синусоида','источник догоняет свои волны: впереди λ короче, f′ = f/(1 − v/c)',
+       'электрон — не шарик на орбите: облако |ψ₂₁₀|², густота штрихов — вероятность','пакет у барьера-линейки: часть проходит насквозь','Phy.Sim — физика, которую можно потрогать'],
+  el:null, cv:null, ctx:null, t:0, last:0, raf:0, still:false, k:0,
+
+  /* ---------- расчёты ---------- */
+  reset(){
+    // маятник: L = 0,805 м даёт период 1,8 с
+    this.pend={th:0.62,w:0,t:0,g:9.81,L:0.805};
+    this.tape=[];
+    // облако |ψ₂₁₀|²: r — Гамма(5,1) в единицах a₀ (сумма пяти экспонент), cos θ ∝ u², φ — равномерно
+    let seed=20261220; const rnd=()=>{ seed=(seed+0x6D2B79F5)|0; let t=Math.imul(seed^(seed>>>15),seed|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; };
+    this.cloud=[];
+    for(let i=0;i<2400;i++){
+      let r=0; for(let k=0;k<5;k++) r-=Math.log(Math.max(1e-12,rnd()));
+      const u=(rnd()<0.5?-1:1)*Math.cbrt(rnd()), s=Math.sqrt(1-u*u), ph=2*Math.PI*rnd();
+      this.cloud.push([r*s*Math.cos(ph), r*u, 2*Math.PI*rnd()]);       // проекция на плоскость xz и угол на орбите
+    }
+    this.wp=null; this.wpT=0;
+  },
+  stepPend(dt){
+    const p=this.pend, f=(th)=>-p.g/p.L*Math.sin(th);
+    const k1t=p.w, k1w=f(p.th), k2t=p.w+dt/2*k1w, k2w=f(p.th+dt/2*k1t), k3t=p.w+dt/2*k2w, k3w=f(p.th+dt/2*k2t), k4t=p.w+dt*k3w, k4w=f(p.th+dt*k3t);
+    p.th+=dt/6*(k1t+2*k2t+2*k3t+k4t); p.w+=dt/6*(k1w+2*k2w+2*k3w+k4w); p.t+=dt;
+  },
+  /* довести все расчёты до момента t (фиксированным шагом — кадры не влияют на физику) */
+  advance(t){
+    if(t<this.t-1e-9){ this.reset(); this.t=0; }
+    const dt=1/240, B=this.BEATS;
+    while(this.t+dt<=t+1e-9){
+      this.t+=dt;
+      if(this.t>1.2&&this.t<B[2]+0.6) this.stepPend(dt);
+      if(this.t>=B[1]&&this.t<B[2]+0.6&&Math.round(this.t*240)%3===0) this.tape.push([this.t,this.L()*Math.sin(this.pend.th)]);
+      if(this.t>=B[4]-0.3&&this.t<B[5]+0.6){
+        if(!this.wp) this.wp=WAVEPACKET.make({N:512,L:40,x0:-8,sigma:1.2,E:2.6,pot:WAVEPACKET.barrier(3.2,0.3),dt:0.012});
+        this.wpT+=dt*7.5; const n=Math.floor(this.wpT/0.012); if(n>0){ WAVEPACKET.step(this.wp,n); this.wpT-=n*0.012; }
+      }
+    }
+  },
+  L(){ return 3.0; },                                                      // длина нити на рисунке
+
+  /* ---------- рисование ---------- */
+  col(n,f){ try{ return (typeof css==='function'&&css(n))||f; }catch(_){ return f; } },
+  font(px){ try{ return typeof sceneFont==='function'?sceneFont(px):px+'px serif'; }catch(_){ return px+'px serif'; } },
+  frame(){
+    const c=this.ctx, W=this.W, H=this.H, t=this.t, B=this.BEATS, P=CanvasRenderingContext2D.prototype;
+    const bg=this.col('--canvas','#111'), ink=this.col('--ink','#eee'), ink3=this.col('--ink-3','#888'), blue=this.col('--accent','#6aa0ff'), red=this.col('--danger','#e06060');
+    c.setTransform(this.dpr,0,0,this.dpr,0,0); c.globalAlpha=1; c.fillStyle=bg; c.fillRect(0,0,W,H);
+    const S=Math.min(W,H)/10.5;                                            // пикселей на единицу рисунка
+    const beatA=i=>{ const a=B[i], b=B[i+1], f=0.6; return Math.max(0,Math.min(1,(t-a+f)/f,(b+f-t)/f)); };
+    const cam=(cx,cy,z)=>{ c.setTransform(this.dpr*S*z,0,0,-this.dpr*S*z,this.dpr*(W/2-cx*S*z),this.dpr*(H/2+cy*S*z)); };
+    const lw=(px,z)=>px/(S*(z||1));
+    const reveal=(len,f)=>{ c.setLineDash([len*f,len]); };
+    const T=(str,x,y,px,color,align)=>{ c.save(); c.setTransform(this.dpr,0,0,this.dpr,0,0); c.font=this.font(px); c.fillStyle=color; c.textAlign=align||'center'; c.textBaseline='middle'; c.fillText(str,x,y); c.restore(); };
+
+    /* 1–2. маятник и лента */
+    const a12=Math.max(beatA(0),beatA(1));
+    if(a12>0){
+      const pan=t<B[1]?0:Math.min(1,(t-B[1])/1.2), cy=0.6-1.8*pan;
+      c.save(); cam(0,cy,1); c.globalAlpha=a12; c.lineCap='round';
+      const draw=Math.min(1,t/1.2), L=this.L(), th=this.pend.th, bx=L*Math.sin(th), by=3.4-L*Math.cos(th);
+      c.strokeStyle=ink; c.lineWidth=lw(2.2);
+      reveal(3,draw); c.beginPath(); c.moveTo(-1.5,3.4); c.lineTo(1.5,3.4); c.stroke();
+      c.lineWidth=lw(1); for(let x=-1.4;x<=1.4;x+=0.25){ c.beginPath(); c.moveTo(x,3.4); c.lineTo(x+0.2,3.62); c.stroke(); }
+      c.setLineDash([]); c.lineWidth=lw(1.6);
+      reveal(L,Math.max(0,draw*1.6-0.4)); c.beginPath(); c.moveTo(0,3.4); c.lineTo(bx,by); c.stroke(); c.setLineDash([]);
+      if(draw>0.6){ c.globalAlpha=a12*Math.min(1,(draw-0.6)/0.4); c.fillStyle=bg; c.beginPath(); c.arc(bx,by,0.32,0,7); c.fill(); c.lineWidth=lw(2); c.stroke();
+        // штриховка груза: тень снизу справа — объём
+        c.save(); c.beginPath(); c.arc(bx,by,0.32,0,7); c.clip(); c.lineWidth=lw(1); c.strokeStyle=ink3;
+        for(let k=-0.3;k<=0.5;k+=0.07){ c.beginPath(); c.moveTo(bx+k,by-0.4); c.lineTo(bx+k+0.4,by+0.05); c.stroke(); } c.restore(); }
+      // дуга размаха и скорость — синими чернилами, в масштабе ω·L
+      c.globalAlpha=a12*0.8; c.strokeStyle=blue; c.lineWidth=lw(1.4);
+      if(t>1.4){ const v=this.pend.w*L*0.18; c.beginPath(); c.moveTo(bx,by); c.lineTo(bx+v*Math.cos(th),by+v*Math.sin(th)); c.stroke(); }
+      // лента: едет вниз, перо на грузе оставляет x(t)
+      if(t>=B[1]-0.6){
+        const ta=Math.min(1,(t-B[1]+0.6)/0.6), vt=0.9, y0=by-0.45;
+        c.globalAlpha=a12*ta; c.strokeStyle=ink3; c.lineWidth=lw(1);
+        c.beginPath(); c.moveTo(-3.3,y0); c.lineTo(-3.3,y0-9); c.moveTo(3.3,y0); c.lineTo(3.3,y0-9); c.stroke();
+        for(let k=0;k<12;k++){ const yy=y0-((k*0.8+(t-B[1])*vt)%9.6); c.beginPath(); c.moveTo(-3.3,yy); c.lineTo(-3.1,yy); c.stroke(); }
+        c.strokeStyle=blue; c.lineWidth=lw(1.8); c.beginPath(); let st=false;
+        for(const q of this.tape){ const yy=y0-(t-q[0])*vt; if(yy<y0-9) continue; st?c.lineTo(q[1],yy):c.moveTo(q[1],yy); st=true; }
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    /* 3. Доплер: фронты от движущегося источника */
+    const a3=beatA(2);
+    if(a3>0){
+      const t0=B[2]-0.3, tt=Math.max(0,t-t0), cs=2.2, vs=0.55*cs, Tp=0.42, sx=q=>-4+vs*q;
+      const zoom=t>B[3]-1.1?1+Math.pow(Math.max(0,(t-(B[3]-1.1))/1.1),2)*9:1, fx=sx(tt);
+      c.save(); cam(fx*Math.min(1,(zoom-1)/9),0,zoom); c.globalAlpha=a3; c.lineCap='round';
+      for(let i=0;i*Tp<=tt;i++){ const ti=i*Tp, r=cs*(tt-ti); if(r>14) continue;
+        c.strokeStyle=ink; c.globalAlpha=a3*Math.max(0.15,1-r/9); c.lineWidth=lw(1.4,zoom); c.beginPath(); c.arc(sx(ti),0,r,0,7); c.stroke(); }
+      c.globalAlpha=a3; c.fillStyle=red; c.beginPath(); c.arc(fx,0,0.16/zoom,0,7); c.fill();
+      if(zoom<1.5){ c.strokeStyle=red; c.lineWidth=lw(1.6,zoom); c.beginPath(); c.moveTo(fx+0.25,0); c.lineTo(fx+0.25+vs*0.5,0); c.stroke(); }
+      c.restore();
+    }
+
+    /* 4. атом: орбита рассыпается в облако |ψ₂₁₀|² */
+    const a4=beatA(3);
+    if(a4>0){
+      const tt=t-B[3]+0.6, z=1, sc=0.34;                                  // 1 a₀ = 0,34 единицы рисунка
+      c.save(); cam(0,0,z); c.globalAlpha=a4;
+      const orb=Math.max(0,Math.min(1,1-(tt-1.6)/1.0));
+      if(orb>0){ c.strokeStyle=ink3; c.lineWidth=lw(1.2); c.globalAlpha=a4*orb; c.beginPath(); c.ellipse(0,0,4*sc,4*sc*0.35,0,0,7); c.stroke(); }
+      c.globalAlpha=a4; c.fillStyle=red; c.beginPath(); c.arc(0,0,0.09,0,7); c.fill();
+      const f=Math.max(0,Math.min(1,(tt-1.2)/1.8)), e=f*f*(3-2*f), d=lw(3.2);
+      // сотни коротких штрихов — без карандашной дрожи (P.*): это тонирование, а не линия
+      c.strokeStyle=ink; c.lineWidth=lw(1); P.beginPath.call(c);
+      for(const q of this.cloud){ const o=q[2]+tt*0.9, x=(4*Math.cos(o))*(1-e)+q[0]*e, y=(4*0.35*Math.sin(o))*(1-e)+q[1]*e;
+        if(Math.abs(x)>14||Math.abs(y)>14) continue; P.moveTo.call(c,x*sc-d,y*sc-d); P.lineTo.call(c,x*sc+d,y*sc+d); }
+      c.globalAlpha=a4*0.85; P.stroke.call(c);
+      c.restore();
+    }
+
+    /* 5. волновой пакет и барьер-линейка */
+    const a5=beatA(4);
+    if(a5>0&&this.wp){
+      const w=this.wp, sc=0.42, base=-0.6, HS=5.5, AS=1.6;                 // 1 нм = 0,42 единицы
+      c.save(); cam(0,0,1); c.globalAlpha=a5; c.lineCap='round';
+      // линейка: ширина 0,3 нм в масштабе, высота — V
+      const rx0=0, rx1=0.3*sc, rh=3.2*0.9;
+      c.strokeStyle=ink; c.lineWidth=lw(1.6); c.strokeRect(rx0,base,Math.max(rx1,lw(5)),rh);
+      c.lineWidth=lw(1); for(let k=0;k<=12;k++){ const yy=base+rh*k/12; c.beginPath(); c.moveTo(rx0,yy); c.lineTo(rx0+(k%4?0.12:0.24),yy); c.stroke(); }
+      c.strokeStyle=red; c.setLineDash([lw(6),lw(4)]); c.lineWidth=lw(1.4); c.beginPath(); c.moveTo(-5.5,base+2.6*0.9); c.lineTo(5.5,base+2.6*0.9); c.stroke(); c.setLineDash([]);
+      const xs=[], ys=[], rs=[]; for(let i=0;i<w.N;i++){ const x=w.x[i]; if(x<-13||x>13) continue; const q=w.re[i]*w.re[i]+w.im[i]*w.im[i]; xs.push(x*sc); ys.push(base+q*HS); rs.push(base+w.re[i]*AS); }
+      // |ψ|²: штрихи с густотой = плотности вероятности
+      c.strokeStyle=ink3; c.lineWidth=lw(1); P.beginPath.call(c); let acc=0, next=0.012;
+      for(let i=1;i<xs.length;i++){ const dA=(ys[i]+ys[i-1]-2*base)/2*(xs[i]-xs[i-1]); acc+=dA; while(acc>=next){ P.moveTo.call(c,xs[i],base); P.lineTo.call(c,xs[i],ys[i]); next+=0.012; } }
+      P.stroke.call(c);
+      c.strokeStyle=ink; c.lineWidth=lw(1.8); c.beginPath(); xs.forEach((x,i)=>i?c.lineTo(x,ys[i]):c.moveTo(x,ys[i])); c.stroke();
+      c.strokeStyle=blue; c.lineWidth=lw(1.1); c.globalAlpha=a5*0.8; c.beginPath(); xs.forEach((x,i)=>i?c.lineTo(x,rs[i]):c.moveTo(x,rs[i])); c.stroke();
+      c.restore();
+      const Tm=WAVEPACKET.prob(w,0.3,1e9)+w.lostR;
+      if(t>B[4]+2.5){ c.save(); c.globalAlpha=a5; T(`прошло ${(Tm*100).toFixed(0)} % — классически было бы 0`,W/2,H/2-S*3.4,Math.round(Math.max(12,S*0.32)),blue); c.restore(); }
+    }
+
+    /* 6. улитка и подпись */
+    const a6=beatA(5);
+    if(a6>0){
+      const tt=t-B[5]+0.6, k=Math.min(W*0.5/440,H*0.4/270), ox=W/2-(105+220)*k, oy=H/2-(185+135)*k-S*0.4;
+      c.save(); c.setTransform(this.dpr*k,0,0,this.dpr*k,this.dpr*ox,this.dpr*oy); c.globalAlpha=a6;
+      if(!this.snail&&typeof Path2D==='function'&&typeof SNAIL_D==='string') this.snail=new Path2D(SNAIL_D);
+      if(this.snail){ const f=Math.min(1,tt/1.8); c.strokeStyle=ink; c.lineWidth=1.6/k; c.setLineDash([4200*f,4200]); c.stroke(this.snail); c.setLineDash([]);
+        if(tt>1.6){ c.globalAlpha=a6*Math.min(1,(tt-1.6)/0.7); c.fillStyle=ink; c.fill(this.snail,'evenodd'); } }
+      c.restore();
+      if(tt>2.0){ c.save(); c.globalAlpha=a6*Math.min(1,(tt-2.0)/0.6); T('Phy.Sim',W/2,H/2+S*2.0,Math.round(Math.max(22,S*0.75)),ink); c.restore(); }
+    }
+
+    // подпись кадра — внизу слева, от руки
+    const i=Math.max(0,Math.min(5,this.BEATS.findIndex((b,j)=>t>=b&&t<this.BEATS[j+1])));
+    { const ca=beatA(i), px=Math.round(Math.max(12,Math.min(16,W/40))); c.save(); c.setTransform(this.dpr,0,0,this.dpr,0,0); c.font=this.font(px);
+      const words=this.CAP[i].split(' '), lines=[]; let cur='';
+      for(const wd of words){ const tr=cur?cur+' '+wd:wd; if(c.measureText(tr).width>W-32&&cur){ lines.push(cur); cur=wd; } else cur=tr; } if(cur) lines.push(cur);
+      c.globalAlpha=ca*0.9; lines.forEach((ln,j)=>T(ln,16,H-26-(lines.length-1-j)*(px+5),px,ink3,'left')); c.restore(); }
+    // ход введения: шесть точек
+    c.save(); c.setTransform(this.dpr,0,0,this.dpr,0,0); for(let j=0;j<6;j++){ c.globalAlpha=j===i?0.9:0.3; c.fillStyle=ink; c.beginPath(); c.arc(W/2+(j-2.5)*14,H-10,3,0,7); c.fill(); } c.restore();
+  },
+
+  /* ---------- жизнь введения ---------- */
+  open(auto){
+    if(this.el) return;
+    this.still=!this.motionOk();
+    const el=document.createElement('div'); el.id='film'; el.className='film'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Введение');
+    el.innerHTML='<canvas aria-hidden="true"></canvas><button type="button" class="film-skip">Пропустить ›</button>';
+    document.body.appendChild(el); this.el=el; this.cv=el.querySelector('canvas'); this.ctx=this.cv.getContext('2d');
+    if(typeof SKETCH!=='undefined'&&SKETCH.wrap) SKETCH.wrap(this.ctx);
+    this.size(); this.reset(); this.t=0; this.k=0;
+    this._rs=()=>{ this.size(); if(this.still) this.render(); }; addEventListener('resize',this._rs);
+    this._key=e=>{ if(e.key==='Escape'||e.key===' '||e.key==='Enter'){ e.preventDefault(); this.tap(); } }; addEventListener('keydown',this._key);
+    el.addEventListener('click',e=>{ if(e.target.closest('.film-skip')) this.close(); else this.tap(); });
+    try{ LS.set('filmSeen',1); }catch(_){}
+    if(this.still){ this.showStill(0); return; }
+    this.last=0; const loop=(ms)=>{ if(!this.el) return;
+      const dt=this.last?Math.min(0.1,(ms-this.last)/1000):0; this.last=ms; const t=this.t+dt;
+      if(t>=this.BEATS[6]){ this.close(); return; }
+      this.advance(t); this.t=t; this.frame(); this.raf=requestAnimationFrame(loop); };
+    this.raf=requestAnimationFrame(loop);
+  },
+  /* без движения: каждый кадр — в своём итоговом виде, тап листает */
+  showStill(k){ this.k=k; const ends=[4.8,9.8,14.2,19.8,25.3,29.6]; this.reset(); this.t=0; this.advance(ends[k]); this.t=ends[k]; this.frame(); },
+  tap(){ if(this.still){ if(this.k>=5) this.close(); else this.showStill(this.k+1); } else this.close(); },
+  render(){ this.frame(); },
+  size(){ const r=this.el.getBoundingClientRect(); this.W=Math.max(1,r.width); this.H=Math.max(1,r.height); this.dpr=Math.min(2,window.devicePixelRatio||1);
+    this.cv.width=Math.round(this.W*this.dpr); this.cv.height=Math.round(this.H*this.dpr); },
+  close(){
+    const el=this.el; if(!el) return; this.el=null; cancelAnimationFrame(this.raf);
+    removeEventListener('resize',this._rs); removeEventListener('keydown',this._key);
+    el.classList.add('out'); setTimeout(()=>el.remove(),350);
+  },
+  /* настройка «Анимации»: «Все» — движение всегда, «Спокойные» и «Выключены» —
+     неподвижные кадры, «Как в системе» — по prefers-reduced-motion */
+  motionOk(){
+    const m=typeof prefGet==='function'?prefGet('motion'):'auto';
+    if(m==='full') return true; if(m==='calm'||m==='off') return false;
+    try{ return !matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(_){ return true; }
+  },
+  /* сама — только при первом запуске, после заставки */
+  maybeAuto(){
+    try{
+      if(LS.get('filmSeen',0)) return;
+      if(navigator.webdriver) return;
+      if(typeof prefGet==='function'&&prefGet('intro')===false) return;
+      if(!this.motionOk()) return;
+      if(/[?&#](sim|topic|t|s)=/.test(location.search+location.hash)) return;
+    }catch(_){ return; }
+    let n=0; const wait=setInterval(()=>{ if(!document.getElementById('splash')||++n>60){ clearInterval(wait); this.open(true); } },200);
+  }
+};
+globalThis.FILM=FILM;
+if(typeof window!=='undefined') window.addEventListener('load',()=>setTimeout(()=>FILM.maybeAuto(),50));
 
 ;
 /* ===================== ИНТЕРЕСНЫЕ ФАКТЫ =====================
@@ -43018,6 +43606,7 @@ function forceLegendLayer(ctx){
       if(cx<0||cy<0) continue; const q=overlay(cx,cy);
       if(q<better-1){ x=cx; y=cy; better=q; } }
     if(better<1) break; }
+  VIEW._lbl.push({x,y,w,h});                                   // числа осей под легенду не лягут
   ctx.globalAlpha=.92; ctx.fillStyle=css('--chrome')||'#fff';
   ctx.fillRect(x,y,w,h); ctx.globalAlpha=1;
   ctx.strokeStyle=css('--line'); ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w-1,h-1);
@@ -43833,7 +44422,8 @@ const VIEW={
      с рисунком, но не мельче 72 %. Прочие сцены не затрагиваются. */
   textK:1,
   fontPx(def){ const ref=def&&(def.textRef||(def.hudAware&&def.schema?36:0));
-    this.textK=ref?clamp(ppm()/ref,0.72,1):1; },
+    // по частям панели уже разведены, и места под полный кегль хватает
+    this.textK=ref&&!this.paged?clamp(ppm()/ref,0.72,1):1; },
   /* Подписи на сцене. Позиции в симуляциях заданы вручную пиксельными
      сдвигами, поэтому на разных зумах и наборах параметров они наезжали друг
      на друга и уползали за кадр. Раскладку чиним здесь, централизованно —
@@ -44329,22 +44919,44 @@ function drawAxes(ctx,step,x0,x1,y0,y1){
   const onLeft = !(0 < x0);        // ноль ушёл ВЛЕВО → ось прижата к левому краю, числа справа
   const [,scrY]=toScreen(0,axisY), [scrX]=toScreen(axisX,0);
 
-  ctx.textAlign='center'; ctx.textBaseline=fromBottom?'top':'bottom';
+  /* Сами числа рисуются ПОСЛЕ сцены (drawGridNums): тогда видно, где уже
+     стоят подписи сцены и панели, и число, которое легло бы под них, просто
+     пропускается — раньше «-2,5» оси наезжало на «aц = 20 м/с²». */
+  const font_=ctx.font, list=[];
   for(let i=Math.ceil(x0/stepX)*stepX;i<=x1;i+=stepX){
     if(zeroVisible && Math.abs(i)<stepX/9) continue;         // ноль подпишем один раз
     const [sx]=toScreen(i,0);
-    ctx.fillText(caption_(i),sx,scrY+(fromBottom?7:-7));
+    list.push({t:caption_(i),x:sx,y:scrY+(fromBottom?7:-7),al:'center',bl:fromBottom?'top':'bottom'});
   }
-  ctx.textAlign=onLeft?'right':'left'; ctx.textBaseline='middle';
   for(let j=Math.ceil(y0/stepY)*stepY;j<=y1;j+=stepY){
     if(zeroVisible && Math.abs(j)<stepY/9) continue;
     const [,sy]=toScreen(0,j);
-    ctx.fillText(caption_(j),scrX+(onLeft?-7:7),sy);
+    list.push({t:caption_(j),x:scrX+(onLeft?-7:7),y:sy,al:onLeft?'right':'left',bl:'middle'});
   }
-  if(zeroVisible){                                          // общий ноль в начале координат
-    const [zx,zy]=toScreen(0,0);
-    ctx.textAlign='right'; ctx.textBaseline='top';
-    ctx.fillText('0',zx-4,zy+4);
+  if(zeroVisible){ const [zx,zy]=toScreen(0,0); list.push({t:'0',x:zx-4,y:zy+4,al:'right',bl:'top'}); }
+  ctx.restore();
+  GRID_NUMS={font:font_,color:color_,px:fontPx,list};
+}
+let GRID_NUMS=null;
+function drawGridNums(ctx){
+  const G=GRID_NUMS; GRID_NUMS=null; if(!G||!G.list.length) return;
+  ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.font=G.font; ctx.fillStyle=G.color;
+  // занятые места: подписи сцены и панели поверх холста
+  const busy=VIEW._txt.concat(VIEW._lbl);
+  const wr=document.getElementById('cwrap');
+  if(wr){ const w=wr.getBoundingClientRect();
+    for(const id of ['hud','energybox','pvbox','histobox','cmpbox','warnbar','pagebar']){ const el=document.getElementById(id);
+      if(!el||el.hidden||el.classList.contains('hidden')) continue; const q=el.getBoundingClientRect();
+      if(q.width>0&&q.height>0) busy.push({x:q.left-w.left,y:q.top-w.top,w:q.width,h:q.height}); } }
+  for(const n of G.list){
+    ctx.textAlign=n.al; ctx.textBaseline=n.bl;
+    const w=ctx.measureText(n.t).width, h=G.px;
+    const x=n.al==='center'?n.x-w/2:n.al==='right'?n.x-w:n.x;
+    const y=n.bl==='top'?n.y:n.bl==='bottom'?n.y-h:n.y-h/2;
+    if(x<1||y<1||x+w>CW-1||y+h>CH-1) continue;                         // не обрезаем краем кадра
+    if(busy.some(r=>x<r.x+r.w+2&&x+w>r.x-2&&y<r.y+r.h+1&&y+h>r.y-1)) continue;
+    ctx.fillText(n.t,n.x,n.y);
   }
   ctx.restore();
 }
@@ -44379,6 +44991,8 @@ const fmt=v=>{
 
 function drawAll(){
   const a=A(); if(!a) return;
+  { const pb=document.getElementById('pagebar'); if(pb&&!pb.hidden&&!a.pages) pb.hidden=true; }
+  VIEW.paged=!!a.pages;   // сцена показана по частям — длинные подписи переносит сама
   VIEW.labelFrame();                       // новый кадр — раскладка подписей с чистого листа
   VIEW.fontPx(a.def);
   if(typeof layersCamera==='function') layersCamera(a);
@@ -44394,6 +45008,8 @@ function drawAll(){
        if(typeof layersDraw==='function') layersDraw(sctx,a); }
   finally{ sctx.restore(); }
   if(typeof forceLegendLayer==='function') forceLegendLayer(sctx);
+  drawGridNums(sctx);
+  if(a.pages&&typeof pageMask==='function') pageMask(sctx);
   applyWorld(octx);
   const list=a.draft?a.annos.concat([a.draft]):a.annos;
   for(const an of list){
@@ -47207,13 +47823,17 @@ function inkTrace(a,v){
   const DPR0=DPR; DPR=0.5;
   try{ return inkTraceAt(a,v); } finally{ DPR=DPR0; }
 }
-function inkTraceAt(a,v){
+function inkTraceAt(a,v,keepGrid){
   const W=Math.max(1,Math.round(CW*DPR)), H=Math.max(1,Math.round(CH*DPR));
   const c=_traceCanvas||(_traceCanvas=document.createElement('canvas'));
   if(c.width!==W||c.height!==H){ c.width=W; c.height=H; }
   const g=c.getContext('2d',{willReadFrequently:true});
   const former=a.view; a.view=Object.assign({},former,v);
-  let st=null; try{ st=typeof structuredClone==='function'?structuredClone(a.state):JSON.parse(JSON.stringify(a.state)); }catch(_){ st=null; }
+  /* Меряем от НАЧАЛЬНОГО состояния, а не от текущего: иначе повторное
+     вписывание посреди опыта (поворот экрана, 350 мс после открытия) мерит
+     уже сдвинувшийся рисунок, и масштаб прыгает. */
+  let st=null; try{ st=a.def.homemadeOne?a.state:a.def.init(a.params);   // самодельные сцены живут в песочнице — их init не трогаем
+    st=typeof structuredClone==='function'?structuredClone(st):JSON.parse(JSON.stringify(st)); }catch(_){ st=null; }
   const frameCount=st?11:1, step_=1/120, stepsBetween=96;                  // 11 кадров через 0,8 с = 8 с модели
   /* Счёт попаданий по строкам и столбцам: линия оси во всю ширину кадра —
      не рисунок, иначе у одномерного движения «рисунок» всегда занимал бы
@@ -47241,8 +47861,126 @@ function inkTraceAt(a,v){
       for(let i=0;i<nx;i++) if(grid[j*nx+i]&&stl[i]<=ny*0.85){ const x=i*s, y=j*s; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   }catch(_){ x1=-1; }
   finally{ a.view=former; VIEW.labelFrame(); if(typeof LAB!=='undefined'){ LAB.soundOn=soundOf; LAB.frame(); } }
+  if(keepGrid&&grid.some(q=>q)) return {l:0,r:CW,t:0,b:CH,grid,nx,ny,k:DPR};   // для разбиения на части нужна вся сетка
   if(x1<0) return null;
-  return {l:x0/DPR,r:x1/DPR,t:y0/DPR,b:y1/DPR};
+  const box={l:x0/DPR,r:x1/DPR,t:y0/DPR,b:y1/DPR};
+  return box;
+}
+/* ---- Постраничный показ схем на телефоне ----
+   Сцены-схемы (квантовые опыты, цепи, графики) свёрстаны в ширину: прибор,
+   гистограмма, журнал в один ряд. В узком вертикальном кадре телефона такой
+   ряд ужимался до полосы посередине, а текст — до 5–7 px. Здесь рисунок
+   режется по пустым промежуткам (рекурсивный XY-разрез, как при разборе
+   страниц документа) на крупные блоки, и кадр показывает их по одному,
+   с переключателем «‹ 1/3 ›». Сама сцена об этом не знает: меняется
+   только вид, мировые координаты, ручки и физика те же. */
+function inkBlocks(g){
+  const {grid,nx,ny}=g, minGap=Math.max(2,Math.round(2*g.k));
+  const inkOf=(b)=>{ let n=0; for(let j=b.t;j<=b.b;j++) for(let i=b.l;i<=b.r;i++) n+=grid[j*nx+i]; return n; };
+  const shrink=(b)=>{ let {l,r,t,b:bb}=b;
+    const col=i=>{ for(let j=t;j<=bb;j++) if(grid[j*nx+i]) return true; return false; };
+    const row=j=>{ for(let i=l;i<=r;i++) if(grid[j*nx+i]) return true; return false; };
+    while(l<r&&!col(l)) l++; while(r>l&&!col(r)) r--; while(t<bb&&!row(t)) t++; while(bb>t&&!row(bb)) bb--;
+    return {l,r,t,b:bb}; };
+  const root=shrink({l:0,r:nx-1,t:0,b:ny-1}), total=inkOf(root)||1, rootArea=(root.r-root.l+1)*(root.b-root.t+1);
+  /* Все «почти пустые» промежутки по оси: линия считается пустой, если на
+     неё попало не больше 3 % её длины — сквозная подпись или тонкая
+     стрелка не склеивают две панели в одну. */
+  const gapsIn=(b,axis)=>{ const out_=[]; let run=0, start=0;
+    const A0=axis==='x'?b.l:b.t, A1=axis==='x'?b.r:b.b, ext=axis==="x"?b.b-b.t+1:b.r-b.l+1, lim=Math.min(3,Math.floor(ext*0.03));
+    for(let q=A0;q<=A1+1;q++){ let n=0;
+      if(q<=A1){ if(axis==='x'){ for(let j=b.t;j<=b.b&&n<=lim;j++) n+=grid[j*nx+q]; } else { for(let i=b.l;i<=b.r&&n<=lim;i++) n+=grid[q*nx+i]; } }
+      const empty=q<=A1&&n<=lim;
+      if(empty){ if(!run) start=q; run++; } else { if(run>=minGap&&start>A0) out_.push({axis,at:start,len:run}); run=0; } }
+    return out_; };
+  let blocks=[root];
+  for(let iter=0; iter<6 && blocks.length<4; iter++){
+    let pick=null;
+    blocks.forEach((b,idx)=>{ for(const ax of ['x','y']) for(const gp of gapsIn(b,ax)){
+      const A=ax==='x'?shrink({l:b.l,r:gp.at-1,t:b.t,b:b.b}):shrink({l:b.l,r:b.r,t:b.t,b:gp.at-1});
+      const B=ax==='x'?shrink({l:gp.at+gp.len,r:b.r,t:b.t,b:b.b}):shrink({l:b.l,r:b.r,t:gp.at+gp.len,b:b.b});
+      const ia=inkOf(A), ib=inkOf(B);
+      // мелочь (подпись, стрелка) не отдельная страница: каждая сторона — заметная доля и блока, и всего рисунка
+      if(Math.min(ia,ib)<Math.max(total*0.06,(ia+ib)*0.15)) continue;
+      // и по площади: строчка с числом — не часть схемы
+      const ar=q=>(q.r-q.l+1)*(q.b-q.t+1); if(Math.min(ar(A),ar(B))<rootArea*0.1) continue;
+      const score=Math.min(ia,ib)*Math.sqrt(gp.len);
+      if(!pick||score>pick.score) pick={idx,A,B,score}; } });
+    if(!pick) break;
+    blocks.splice(pick.idx,1,pick.A,pick.B);
+  }
+  return blocks.length>1?blocks:null;
+}
+/* Части, заданные сценой: def.pageRects — прямоугольники [x0,y0,x1,y1] в
+   долях рамки рисунка (y вниз). Нужны там, где панели стоят вплотную и
+   пустых промежутков для разреза нет. Каждую часть поджимаем по чернилам. */
+function sceneBlocks(g,rects){
+  const {grid,nx,ny}=g; let l=nx,r=-1,t=ny,b=-1;
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) if(grid[j*nx+i]){ if(i<l)l=i; if(i>r)r=i; if(j<t)t=j; if(j>b)b=j; }
+  if(r<0) return null;
+  const W=r-l+1, H=b-t+1, out_=[];
+  for(const q of rects){
+    let L=Math.max(l,Math.floor(l+q[0]*W)), R=Math.min(r,Math.ceil(l+q[2]*W)-1), T=Math.max(t,Math.floor(t+q[1]*H)), B=Math.min(b,Math.ceil(t+q[3]*H)-1);
+    const col=i=>{ for(let j=T;j<=B;j++) if(grid[j*nx+i]) return true; return false; };
+    const row=j=>{ for(let i=L;i<=R;i++) if(grid[j*nx+i]) return true; return false; };
+    while(L<R&&!col(L)) L++; while(R>L&&!col(R)) R--; while(T<B&&!row(T)) T++; while(B>T&&!row(B)) B--;
+    if(R>L&&B>T) out_.push({l:L,r:R,t:T,b:B});
+  }
+  return out_.length>1?out_:null;
+}
+function pagesWanted(a){
+  return a&&a.def&&a.def.schema&&typeof isNarrow==='function'&&isNarrow()
+    &&CW<620&&CH>CW*0.9&&CH>=140&&prefGet('panelPages')!==false
+    // у сцен с PV-диаграммой и прочими панелями поверх холста место уже поделено
+    &&!['hud','energybox','pvbox','histobox','cmpbox'].some(id=>{ const el=document.getElementById(id);
+      return el&&id!=='hud'&&!el.classList.contains('hidden')&&!el.classList.contains('fold')&&el.getBoundingClientRect().width>0; });
+}
+function pagedView(a,v){
+  const prev=a.pages; a.pages=null;
+  if(!pagesWanted(a)) return v;
+  const D0=DPR; DPR=2; let g=null;
+  try{ g=inkTraceAt(a,v,true); }catch(_){ g=null; } finally{ DPR=D0; }
+  if(!g||!g.grid) return v;
+  const pr=typeof a.def.pageRects==='function'?a.def.pageRects(a.params):a.def.pageRects, bl=pr?sceneBlocks(g,pr):inkBlocks(g); if(!bl) return v;
+  const k0=PX_PER_M*v.scale, sc=1/g.k;
+  const toW=(px,py)=>[v.x+(px-CW/2)/k0, v.y-(py-CH/2)/k0];
+  const rects=bl.map(b=>{ const [x0,y1]=toW(b.l*sc,b.t*sc), [x1,y0]=toW((b.r+1)*sc,(b.b+1)*sc); return {x0,x1,y0,y1}; });
+  const key=rects.length+':'+a.def.title;
+  const k=prev&&prev.key===key?Math.min(prev.k,rects.length-1):0;
+  a.pages={rects,k,key,base:Object.assign({},v)};
+  return pageView(a);
+}
+function pageView(a){
+  const P=a.pages, r=P.rects[P.k], top=40, pad=12;
+  const bw=Math.max(1e-6,r.x1-r.x0), bh=Math.max(1e-6,r.y1-r.y0);
+  let sc=Math.min((CW-2*pad)/bw,(CH-top-2*pad)/bh)/PX_PER_M;
+  sc=Math.min(sc,P.base.scale*4);                                  // кроху не раздуваем
+  const cy=(CH-top)/2+top, k=PX_PER_M*sc;
+  return Object.assign({},P.base,{scale:clamp(sc,ZMIN,ZMAX),x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2+(cy-CH/2)/k});
+}
+/* Всё, что вне текущей части, приглушаем: соседние панели, попавшие на
+   край кадра, иначе выглядят обрезанными кусками. */
+function pageMask(ctx){
+  const a=A(); if(!a||!a.pages) return;
+  const r=a.pages.rects[a.pages.k], [x0,y0]=toScreen(r.x0,r.y1), [x1,y1]=toScreen(r.x1,r.y0), p=8;
+  ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle=VIEW._halo||css('--canvas')||'#fff'; ctx.globalAlpha=0.82;
+  ctx.beginPath(); ctx.rect(0,0,CW,CH); ctx.rect(x0-p,y0-p,x1-x0+2*p,y1-y0+2*p); ctx.fill('evenodd');
+  ctx.restore();
+}
+function pageBar(){
+  const a=A(); let bar=document.getElementById('pagebar');
+  if(!a||!a.pages){ if(bar) bar.hidden=true; return; }
+  if(!bar){
+    bar=document.createElement('div'); bar.id='pagebar'; bar.className='pagebar';
+    bar.innerHTML='<button type="button" data-d="-1" aria-label="Предыдущая часть">‹</button><span></span><button type="button" data-d="1" aria-label="Следующая часть">›</button>';
+    bar.addEventListener('click',e=>{ const btn=e.target.closest('button'); const a2=A(); if(!btn||!a2||!a2.pages) return;
+      const n=a2.pages.rects.length; a2.pages.k=(a2.pages.k+(+btn.dataset.d)+n)%n;
+      Object.assign(a2.view,pageView(a2)); setZoom(); pageBar(); });
+    document.getElementById('cwrap').appendChild(bar);
+  }
+  bar.hidden=false;
+  bar.querySelector('span').textContent=`часть ${a.pages.k+1} из ${a.pages.rects.length}`;
 }
 function refineByInk(a,v){
   /* схемы-панели (schema/hudAware) свёрстаны во весь кадр сами — их не трогаем */
@@ -47264,7 +48002,8 @@ function refineByInk(a,v){
 function fitView(){ const a=A(); if(!a) return;
   let v=viewInFrame(a.def,a.params);
   if(prefGet('fitByInk')!==false){ try{ v=refineByInk(a,v); }catch(_){} }
-  Object.assign(a.view,v); setZoom(); }
+  try{ v=pagedView(a,v); }catch(_){ a.pages=null; }
+  Object.assign(a.view,v); setZoom(); pageBar(); }
 const kzs=()=>clamp(+prefGet('keyZoomStep')||1.8,1.2,2.6);   // настраиваемый шаг зума
 $$('#btn-zin').onclick=()=>zoom(kzs());
 $$('#btn-zout').onclick=()=>zoom(1/kzs());
@@ -51990,7 +52729,7 @@ startup();
    когда её нет, значит скрипт умер по дороге, и надо чинить кэш.
    Номер выпуска тут же: сторож сверяет его с номером в разметке и ловит
    случай, когда служебный поток отдал файлы от разных версий. */
-window.PHYSIM_BUILD = '13.0.0';
+window.PHYSIM_BUILD = '13.1.0';
 window.PHYSIM_READY = true;
 
 ;
