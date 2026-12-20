@@ -37,7 +37,7 @@ const res = await page.evaluate(() => {
   const out = [];
   const check = (name, got, want, tol) => {
     const d = Math.abs(got - want) / (Math.abs(want) > 1e-12 ? Math.abs(want) : 1);
-    out.push({ name, ok: isFinite(got) && d <= tol, msg: `получено ${got}, ожидалось ${want} (расх. ${d.toExponential(2)}, допуск ${tol})` });
+    out.push({ name, ok: isFinite(got) && d <= tol, got, d, msg: `получено ${got}, ожидалось ${want} (расх. ${d.toExponential(2)}, допуск ${tol})` });
   };
   const truth = (name, ok, msg) => out.push({ name, ok: !!ok, msg });
   S.playing = false;
@@ -57,6 +57,21 @@ const res = await page.evaluate(() => {
     const o = run('rocket', { where }, 400);
     check(`rocket ${where}: v в конце горения`, o.st.v, o.d.dvIdeal(o.pr) - (where === 'earth' ? o.d.gLoss(o.pr) : 0), 1e-6);
     check(`rocket ${where}: момент конца горения`, o.st.t, o.d.tBurn(o.pr), 1e-9);
+  }
+  { /* Высота в конце горения — против численного эталона: RK4 с шагом
+       в 100 раз мельче (dv/dt = q·u/(m₀ − q·t) − g, dy/dt = v). */
+    for (const [where, q] of [['space', 217.3], ['earth', 217.3], ['earth', 400]]) {
+      const o = run('rocket', { where, q }, 400), pr = o.pr, g = where === 'earth' ? pr.g : 0;
+      const m0 = o.d.m0(pr), tB = o.d.tBurn(pr), n = Math.ceil(tB / (DT / 100)), h = tB / n;
+      const f = (t, v) => [v, pr.q * pr.u / (m0 - pr.q * t) - g];
+      let y = 0, v = 0, t = 0;
+      for (let i = 0; i < n; i++) {
+        const k1 = f(t, v), k2 = f(t + h / 2, v + h / 2 * k1[1]), k3 = f(t + h / 2, v + h / 2 * k2[1]), k4 = f(t + h, v + h * k3[1]);
+        y += h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]); v += h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]); t += h;
+      }
+      check(`rocket ${where} q=${q}: высота в конце горения`, o.st.y, y, 1e-6);
+      check(`rocket ${where} q=${q}: v в конце горения (эталон RK4)`, o.st.v, v, 1e-6);
+    }
   }
   { // время горения не кратно шагу
     const o = run('rocket', { where: 'space', q: 217.3 }, 400);
@@ -164,7 +179,7 @@ await browser.close();
 server.close();
 let bad = 0;
 for (const r of res) {
-  if (r.ok) console.log(`  ok    ${r.name}`);
+  if (r.ok) console.log(`  ok    ${r.name}` + (process.env.VERBOSE && r.got != null ? `  [${r.got}; расх. ${r.d.toExponential(1)}]` : ""));
   else { bad++; console.log(`  ОШИБ  ${r.name}\n         · ${r.msg}`); }
 }
 if (errs.length) { console.log('\nОшибки страницы:', errs.slice(0, 3)); }
