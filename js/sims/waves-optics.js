@@ -33,9 +33,22 @@ wave:{
   /* фаза пробной частицы, приведённая к [0, 2π) */
   phase(p,t){ const sgn=p.dir==='right'?1:-1, f=this.k(p)*p.px-sgn*this.omega(p)*t, T=2*Math.PI;
     return ((f%T)+T)%T; },
-  init(p){ return {t:0,trail:[],event:null,__stop:null}; },
+  init(p){ return {t:0,trail:[],event:null,__stop:null,tr:[[0,this.yAt(p,p.px,0)]]}; },
+  /* Поле тетради: v = λf и уравнение волны с числами в точке частицы;
+     y(t) частицы и мгновенный снимок y(x) — две стороны одной синусоиды. */
+  margin(s,p){
+    const F=NB.fmt, sg=p.dir==='right'?'−':'+', T=1/p.f, x0=Math.max(0,s.t-3*T), y=this.yAt(p,p.px,s.t);
+    return { lines:[{t:`v = λ f = ${F(p.lam)}·${F(p.f)} = ${F(this.speed(p))} м/с`,c:'theory'},
+      {t:`y = A sin(kx ${sg} ωt) = ${F(p.A)}·sin(${F(this.k(p))}·${F(p.px)} ${sg} ${F(this.omega(p))}·${F(s.t)})`,c:'ink'},
+      {t:`= ${F(y)} м`,c:'live'}],
+      plots:[{title:`частица x = ${F(p.px)} м: y(t)`,xl:'t, с',x0,x1:x0+3*T,y0:-p.A*1.1,y1:p.A*1.1,dot:[s.t,y],
+        series:[{pts:NB.col(s,1),kind:'live'},{f:t=>this.yAt(p,p.px,t),kind:'theory'}]},
+        {title:'снимок y(x) в этот момент',xl:'x, м',x0:-9,x1:9,y0:-p.A*1.1,y1:p.A*1.1,dot:[p.px,y],
+        series:[{f:x=>this.yAt(p,x,s.t),kind:'live'}]}]};
+  },
   step(s,dt,p){
     if(p.run) s.t+=dt;
+    NB.rec(s,[s.t,this.yAt(p,p.px,s.t)],0.01,400);
     if(p.trail){ s.trail.push(this.yAt(p,p.px,s.t)); if(s.trail.length>240) s.trail.shift(); }
   },
   dragPoints(p){ return [{x:p.px,y:0}]; },
@@ -1632,6 +1645,19 @@ standing:{
   nodePos(p){ const out=[]; for(let m=0;m<=p.n;m++) out.push(m*this.lam(p)/2); return out; },
   antinodePos(p){ const out=[]; for(let m=0;m<p.n;m++) out.push((m+0.5)*this.lam(p)/2); return out; },
   init(p){ return {t:0,event:null,__stop:null}; },
+  /* Поле тетради: λ = 2L/n и f = nv/2L с числами; профиль струны и его
+     огибающая ±A sin kx; лестница гармоник fₙ = n·f₁. */
+  margin(s,p){
+    const F=NB.fmt, k=this.k(p), f1=p.v/(2*p.L), N=Math.max(6,p.n+1), ladder=[];
+    for(let n=1;n<=N;n++) ladder.push([n,0],[n,n*f1],[n,NaN]);
+    return { lines:[{t:`λ = 2L/n = 2·${F(p.L)}/${p.n} = ${F(this.lam(p))} м`,c:'theory'},
+      {t:`f = n v/2L = ${p.n}·${F(p.v)}/${F(2*p.L)} = ${F(this.freq(p))} Гц`,c:'theory'},
+      {t:`y = A sin kx · cos ωt, cos ωt = ${F(Math.cos(this.omega(p)*s.t))}`,c:'live'}],
+      plots:[{title:'струна y(x) и огибающая ±A sin kx',xl:'x, м',x0:0,x1:p.L,y0:-p.A*1.1,y1:p.A*1.1,
+        series:[{f:x=>this.y(p,x,s.t),kind:'live'},{f:x=>p.A*Math.sin(k*x),kind:'theory'},{f:x=>-p.A*Math.sin(k*x),kind:'theory'}]},
+        {title:'гармоники fₙ = n f₁, Гц',xl:'n',x0:0.5,x1:N+0.5,y0:0,y1:N*f1*1.08,dot:[p.n,this.freq(p)],
+        series:[{pts:ladder,kind:'theory'}]}]};
+  },
   step(s,dt,p){ if(p.auto) s.t+=dt; },
   anchors(s,p){ return [{x:0,y:0},{x:p.L,y:0}]; },
   readouts(s,p){
@@ -2035,10 +2061,38 @@ doppler:{
     const f=p.f0*num/den;
     return f>0? f : 0;
   },
+  /* Слышимая сейчас частота. Звук, который приёмник слышит в момент t,
+     испущен раньше — в момент tₑ, когда |x_пр(t) − x_ист(tₑ)| = v·(t − tₑ).
+     Для приёмника на линии движения ступенька тона приходится на пролёт,
+     но при сверхзвуке до пролёта звука нет вовсе (раньше по текущему
+     положению показывалось «0 Гц»), и в начале опыта звук ещё в пути.
+     Источник движется равномерно от последнего возврата в кадр (tReset). */
+  heard(p,s){
+    const t=s.t, t0=s.tReset||0, xsAt=te=>s.xs-p.vs*(t-te);
+    const g=te=>Math.abs(s.xo-xsAt(te))-p.c*(t-te);
+    if(g(t0)>0) return {f:NaN,te:null};
+    let lo=t0, hi=t;                                   // g(lo) ≤ 0 < g(hi)
+    for(let i=0;i<60;i++){ const m=(lo+hi)/2; if(g(m)>0) hi=m; else lo=m; }
+    const te=(lo+hi)/2, xe=xsAt(te);
+    return {f:this.fObs(p,xe,s.xo),te,xe};
+  },
   mach(p){ return Math.abs(p.vs)/p.c; },
   machAngle(p){ const M=this.mach(p); return M>1? Math.asin(1/M)*180/Math.PI : null; },
   init(p){
-    return {t:0, xs:-30, xo:p.xo, fronts:[], nextEmit:0, event:null, __stop:null};
+    return {t:0, xs:-30, xo:p.xo, fronts:[], nextEmit:0, event:null, __stop:null, tReset:0, tr:[]};
+  },
+  /* Поле тетради: формула Доплера с числами для сближения и удаления
+     и слышимая частота во времени — ступенька запаздывает на путь звука. */
+  margin(s,p){
+    const F=NB.fmt, H=this.heard(p,s);
+    /* источник стартует слева от приёмника: сначала сближение, после пролёта — удаление */
+    const fa=p.f0*(p.c-p.vo)/(p.c-p.vs), fr=p.f0*(p.c+p.vo)/(p.c+p.vs);
+    const lines=[{t:`f′ = f (v − vпр)/(v − vист) по линии «источник → приёмник»`,c:'ink'},
+      {t:`сближение: ${F(p.f0)}·(${F(p.c)} − ${F(p.vo)})/(${F(p.c)} − ${F(p.vs)}) = ${p.vs<p.c?F(fa):'∞'} Гц`,c:'theory'},
+      {t:`удаление: ${F(p.f0)}·(${F(p.c)} + ${F(p.vo)})/(${F(p.c)} + ${F(p.vs)}) = ${F(fr)} Гц`,c:'theory'},
+      {t:isFinite(H.f)?`слышно сейчас: ${F(H.f)} Гц (звук испущен ${F(s.t-H.te)} с назад)`:'звук ещё не дошёл',c:'live'}];
+    return {lines,plots:[{title:'слышимая частота f′(t), Гц',xl:'t, с',x0:Math.max(0,s.t-2),x1:Math.max(2,s.t),y0:0,y1:Math.max(p.f0*1.5,isFinite(fa)&&fa>0?fa*1.1:0,fr*1.1),
+      series:[{pts:NB.col(s,1),kind:'live'},{f:()=>p.f0,kind:'theory',color:'--ink-3'}]}]};
   },
   step(s,dt,p){
     s.t+=dt;
@@ -2052,11 +2106,12 @@ doppler:{
       if(s.fronts.length>26) s.fronts.shift();
     }
     // источник ушёл далеко — возвращаем, чтобы картинка не убегала
-    if(s.xs>90){ s.xs=-30; s.fronts=[]; }
-    if(s.xs<-90){ s.xs=60; s.fronts=[]; }
+    if(s.xs>90){ s.xs=-30; s.fronts=[]; s.tReset=s.t; }
+    if(s.xs<-90){ s.xs=60; s.fronts=[]; s.tReset=s.t; }
+    NB.rec(s,[s.t,this.heard(p,s).f],0.01,300);
   },
   readouts(s,p){
-    const f=this.fObs(p,s.xs,s.xo);
+    const f=this.heard(p,s).f;
     const M=this.mach(p), ma=this.machAngle(p);
     const approaching=(p.vs-p.vo)*Math.sign(s.xo-s.xs)>0;
     return [['t',s.t,'с'],
@@ -2066,7 +2121,7 @@ doppler:{
       ['скорость приёмника',p.vo,'м/с'],
       ['положение источника',s.xs,'м'],
       ['положение приёмника',s.xo,'м'],
-      ['слышимая частота f′',isFinite(f)?f:NaN, isFinite(f)?'Гц':'источник идёт со скоростью волны'],
+      ['слышимая частота f′',isFinite(f)?f:NaN, isFinite(f)?'Гц':'звук ещё не дошёл'],
       ['сдвиг Δf = f′ − f',isFinite(f)?f-p.f0:NaN,'Гц'],
       ['относительный сдвиг',isFinite(f)?100*(f-p.f0)/p.f0:NaN,'%'],
       ['сближаются?',0, approaching?'да — тон выше':'нет — тон ниже'],
@@ -2075,7 +2130,7 @@ doppler:{
   },
   graphs:[
     {label:'Слышимая частота f′',unit:'Гц',series:["f'"],
-     get(s,p){ const f=SIMS.doppler.fObs(p,s.xs,s.xo); return [isFinite(f)?f:0,null]; }},
+     get(s,p){ const f=SIMS.doppler.heard(p,s).f; return [isFinite(f)?f:0,null]; }},
     {label:'Расстояние источник–приёмник',unit:'м',series:['r'],
      get(s,p){ return [Math.abs(s.xo-s.xs),null]; }}
   ],
@@ -2136,9 +2191,9 @@ doppler:{
     }
     // приёмник
     ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(s.xo,0,v.lw(6),0,7); ctx.fill();
-    const f=this.fObs(p,s.xs,s.xo);
+    const f=this.heard(p,s).f;
     v.label(ctx,`приёмник`,s.xo,0,-24,16,meas);
-    v.label(ctx,isFinite(f)?`слышит ${f.toFixed(1)} Гц`:'фронт не доходит',s.xo,0,-30,32,
+    v.label(ctx,isFinite(f)?`слышит ${f.toFixed(1)} Гц`:'звук ещё не дошёл',s.xo,0,-30,32,
       isFinite(f)&&f>p.f0?dang:(isFinite(f)?sec:ink3));
     if(Math.abs(p.vo)>1e-6){
       const k=28/Math.max(Math.abs(p.vo),1);

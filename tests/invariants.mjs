@@ -212,7 +212,7 @@ const res = await page.evaluate(() => {
      Здесь: ряд совпадает с законом, а поле собирается без NaN. */
   const marginOk = (id, over, T) => {
     const o = run(id, over, T, null, true), m = o.d.margin(o.st, o.pr);
-    const nums = [].concat(...(m.plots || []).map(P => [].concat(...P.series.map(q => q.pts ? q.pts.flat()
+    const nums = [].concat(...(m.plots || []).map(P => [].concat(...P.series.map(q => q.pts ? q.pts.flat().filter(v => !Number.isNaN(v))
       : [0.1, 0.3, 0.5, 0.7, 0.9].map(k => q.f(P.x0 + (P.x1 - P.x0) * k)).filter(v => !Number.isNaN(v))))));
     const okLines = (m.lines || []).length > 0 && m.lines.every(L => !/NaN|undefined/.test(typeof L === 'string' ? L : L.t));
     truth(`${id}: поле тетради собирается`, okLines && nums.length > 4 && nums.every(isFinite), JSON.stringify((m.lines || []).map(L => L.t || L)).slice(0, 160));
@@ -419,6 +419,57 @@ const res = await page.evaluate(() => {
     check('vdw: площади петли равны', V.integral(0.9, m.phiL, m.phiP) - m.piN * (m.phiP - m.phiL) + 1, 1, 1e-9);
     check('vdw: π_н(τ = 0,9) = 0,647', m.piN, 0.647, 0.001);
     marginOk('vdw', { tau: 0.9 }, 14); marginOk('vdw', { tau: 1.15 }, 5);
+  }
+
+  /* ===== Колебания и волны ===== */
+  { // spring: Verlet против точного x = A cos ωt; фазовая ошибка ≈ ω³Δt²t/24 ≈ 6e-4 за 10 с
+    const o = marginOk('spring', {}, 10), sp = o.d; let e = 0;
+    for (const r of o.st.tr) e = Math.max(e, Math.abs(r[1] - o.pr.A * Math.cos(sp.w(o.pr) * r[0])));
+    check('spring: x(t) = A cos ωt (за 10 с, допуск 1e-3·A)', e / o.pr.A + 1, 1, 1e-3);
+    for (const springs of ['series', 'parallel']) marginOk('spring', { springs, k2: 60 }, 2);
+    check('spring: последовательно 1/k = 1/k₁ + 1/k₂', sp.kEff({ springs: 'series', k: 40, k2: 60 }), 24, 1e-12);
+  }
+  { // pendulum: период при 60° = T₀/AGM(1, cos 30°) по пересечениям нуля
+    const o = marginOk('pendulum', { exact: true, th0: 60 }, 20), tr = o.st.tr, zs = [];
+    for (let i = 1; i < tr.length; i++) if (tr[i - 1][1] > 0 && tr[i][1] <= 0) zs.push(tr[i - 1][0] + (tr[i][0] - tr[i - 1][0]) * tr[i - 1][1] / (tr[i - 1][1] - tr[i][1]));
+    const T0 = o.d.T(o.pr), Tm = (zs[zs.length - 1] - zs[0]) / (zs.length - 1);
+    check('pendulum: точный период при θ₀ = 60° (по нулям, шаг записи 0,02 с)', Tm, T0 * 1.07318, 1e-3);
+    marginOk('pendulum', { exact: false, th0: 10 }, 3);
+  }
+  { // physpend: I = m(L²/12 + d²), быстрее всего при d = L/√12
+    const o = marginOk('physpend', { pivot: 'any', xo: 0.2 }, 3), P = o.d, pr = o.pr;
+    check('physpend: I по Штейнеру', P.I(pr), pr.mr * (pr.Lr * pr.Lr / 12 + 0.04), 1e-12);
+    const Tx = x => 2 * Math.PI * Math.sqrt((pr.Lr * pr.Lr / 12 + x * x) / (pr.g * x)), xm = pr.Lr / Math.sqrt(12);
+    truth('physpend: T(d) минимален при d = L/√12', Tx(xm) < Tx(xm * 0.98) && Tx(xm) < Tx(xm * 1.02));
+  }
+  { // damped: RK4 = точному решению во всех режимах
+    for (const [name, over] of [['слабое трение', {}], ['перезатухание', { b: 20 }], ['вынужденные', { mode: 'driven' }]]) {
+      const o = marginOk('damped', over, 10); let e = 0;
+      for (const r of o.st.tr) e = Math.max(e, Math.abs(r[1] - o.d.exact(o.pr, r[0])));
+      check(`damped (${name}): x(t) = точному решению`, e + 1, 1, 1e-6);
+    }
+  }
+  { // wave, standing: v = λf, узлы
+    const w = marginOk('wave', {}, 2); check('wave: ω/k = λf', w.d.omega(w.pr) / w.d.k(w.pr), w.pr.lam * w.pr.f, 1e-12);
+    const st = marginOk('standing', { n: 3 }, 1), S = st.d;
+    let e = 0; for (const x of S.nodePos(st.pr)) e = Math.max(e, Math.abs(S.y(st.pr, x, 0.37)));
+    check('standing: в узлах y = 0', e + 1, 1, 1e-12);
+  }
+  { // doppler: слышимая частота по запаздывающему моменту испускания
+    const D = SIMS.doppler, a = run('doppler', {}, 0.6, null, true), b = run('doppler', {}, 1.2, null, true);
+    check('doppler: при сближении f(v)/(v − vₛ)', D.heard(a.pr, a.st).f, 440 * 340 / 260, 1e-9);
+    check('doppler: при удалении f(v)/(v + vₛ)', D.heard(b.pr, b.st).f, 440 * 340 / 420, 1e-9);
+    const c = run('doppler', { vs: 400, xo: 26 }, 0.1, null, true);
+    truth('doppler: сверхзвуковой источник до пролёта не слышен', Number.isNaN(D.heard(c.pr, c.st).f));
+    marginOk('doppler', {}, 1);
+  }
+  { // sound, pipe
+    const s = marginOk('sound', {}, 0.2), m = s.d.m(s.pr);
+    check('sound: p₀ = √(2ρvI) при 70 дБ в воздухе', s.d.pa(s.pr), Math.sqrt(2 * m.ρ * m.v * 1e-5), 1e-12);
+    marginOk('sound', { two: true, f2: 444 }, 0.2); marginOk('sound', { two: true, f2: 660 }, 0.2);
+    const o = marginOk('pipe', { kind: 'closed', n: 2, L: 0.5, T: 0 }, 0.2);
+    check('pipe: закрытая, n = 2 → f = 3v/4L', o.d.f(o.pr), 3 * 331.3 / 2, 1e-12);
+    marginOk('pipe', { kind: 'open', n: 3 }, 0.2);
   }
 
 

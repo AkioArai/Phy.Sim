@@ -1,4 +1,16 @@
 'use strict';
+/* Точное решение x'' = −ω₀²x − γ₁x' с x(0) = x0, x'(0) = v0 (γ₁ — коэффициент при x').
+   Нужно полям тетради: пунктир «как должно быть» рядом с расчётом. */
+function oscExact(w0,g1,x0,v0,t){
+  const g=g1/2, d=w0*w0-g*g;
+  if(Math.abs(d)<1e-9*w0*w0) return Math.exp(-g*t)*(x0+(v0+g*x0)*t);
+  if(d>0){ const wd=Math.sqrt(d); return Math.exp(-g*t)*(x0*Math.cos(wd*t)+(v0+g*x0)/wd*Math.sin(wd*t)); }
+  const q=Math.sqrt(-d), r1=-g+q, r2=-g-q, A=(v0-r2*x0)/(r1-r2);
+  return A*Math.exp(r1*t)+(x0-A)*Math.exp(r2*t);
+}
+/* Период математического маятника при амплитуде θ₀: T = T₀/AGM(1, cos(θ₀/2)) */
+function pendT(T0,th0){ let a=1, b=Math.cos(th0/2); for(let i=0;i<30&&Math.abs(a-b)>1e-15;i++){ const m=(a+b)/2; b=Math.sqrt(a*b); a=m; } return T0/a; }
+
 Object.assign(SIMS,{
 /* ================== КОЛЕБАНИЯ: ПРУЖИННЫЙ МАЯТНИК ================= */
 spring:{
@@ -32,7 +44,22 @@ spring:{
   /* формулу периода показываем только для одной горизонтальной пружины —
      в остальных опытах период и есть ответ, его измеряют счётом колебаний */
   simple(p){ return (!p.springs||p.springs==='one')&&!p.vert; },
-  init(p){ return {t:0,q:p.A,v:0,periods:0,heat:0,event:null,__stop:null}; },
+  init(p){ return {t:0,q:p.A,v:0,periods:0,heat:0,event:null,__stop:null,tr:[[0,p.A]]}; },
+  /* Поле тетради: период с числами (k_эфф для двух пружин), x(t) против
+     точного решения и энергия на параболе U = kx²/2. */
+  margin(s,p){
+    const F=NB.fmt, k=this.kEff(p), E=this.energies(s,p), g=p.damp?0.06:0, T=this.T(p);
+    const kl=p.springs==='series'?`1/k = 1/${F(p.k)} + 1/${F(p.k2||p.k)} → k = ${F(k)} Н/м`
+      :p.springs==='parallel'?`k = ${F(p.k)} + ${F(p.k2||p.k)} = ${F(k)} Н/м`:`k = ${F(k)} Н/м`;
+    const x0=Math.max(0,s.t-4*T);
+    return { lines:[{t:kl,c:'ink'},
+      {t:`T = 2π√(m/k) = 2π√(${F(p.m)}/${F(k)}) = ${F(T)} с`,c:'theory'},
+      {t:`K + U = ${F(E.Ek)} + ${F(E.Eel)} = ${F(E.Ek+E.Eel)} Дж`,c:'live'}],
+      plots:[{title:'смещение x(t), м',xl:'t, с',x0,x1:x0+4*T,y0:-p.A*1.1,y1:p.A*1.1,dot:[s.t,s.q],
+        series:[{pts:NB.col(s,1),kind:'live'},{f:t=>oscExact(this.w(p),g,p.A,0,t),kind:'theory'}]},
+        {title:'энергия на параболе U = kx²/2',xl:'x, м',x0:-p.A*1.1,x1:p.A*1.1,y0:0,y1:0.5*k*p.A*p.A*1.15,dot:[s.q,E.Eel],
+        series:[{f:x=>0.5*k*x*x,kind:'theory'},{f:()=>E.Ek+E.Eel,kind:'live',color:'--ink-3'}]}]};
+  },
   step(s,dt,p){
     if(s.event) return;
     const t=s.t+dt, w=this.w(p);
@@ -49,6 +76,7 @@ spring:{
        падала «в никуда». Мощность рассеяния = m·g·v². */
     if(g>0) s.heat=(s.heat||0)+p.m*g*s.v*s.v*dt;
     s.t=t; s.periods=s.t/this.T(p);
+    NB.rec(s,[s.t,s.q],0.02,500);
     if(p.periods>0 && s.periods>=p.periods){
       s.event={t:s.t,type:'periods'};
       s.__stop=`Пройдено ${p.periods} колебан. : t = ${s.t.toFixed(2)} с (период T = ${this.T(p).toFixed(3)} с)`;
@@ -223,7 +251,21 @@ pendulum:{
   T(p){ const g=this.gEff(p); return g>0?2*Math.PI*Math.sqrt(p.L/g):Infinity; },
   /* поправка на конечную амплитуду (первый член ряда) */
   Texact(p){ const a=p.th0*Math.PI/180; return this.T(p)*(1+a*a/16); },
-  init(p){ return {t:0,q:p.th0*Math.PI/180,v:0,periods:0,event:null,__stop:null}; },
+  init(p){ return {t:0,q:p.th0*Math.PI/180,v:0,periods:0,event:null,__stop:null,tr:[[0,p.th0]]}; },
+  /* Поле тетради: период малых колебаний и точный при амплитуде θ₀
+     (через среднее арифметико-геометрическое), θ(t) против θ₀cos ωt. */
+  margin(s,p){
+    const F=NB.fmt, T0=this.T(p), a0=p.th0*Math.PI/180, Tx=pendT(T0,a0), g=p.damp?0.06:0;
+    if(!isFinite(T0)) return {lines:[{t:'g + a = 0: невесомость, маятник не качается',c:'theory'}],plots:[{title:'',x0:0,x1:1,y0:0,y1:1,series:[{f:()=>0,kind:'theory'}]}]};
+    const x0=Math.max(0,s.t-4*T0);
+    return { lines:[{t:`T₀ = 2π√(L/g) = 2π√(${F(p.L)}/${F(this.gEff(p))}) = ${F(T0)} с`,c:'theory'},
+      {t:`при θ₀ = ${F(p.th0)}°: T = T₀/AGM(1, cos θ₀/2) = ${F(Tx)} с`,c:p.exact?'live':'ink'},
+      {t:p.exact?'считается точное θ″ = −(g/L) sin θ':'считается малоугловое θ″ = −(g/L) θ',c:'ink'}],
+      plots:[{title:'угол θ(t), °; пунктир — θ₀ cos ωt',xl:'t, с',x0,x1:x0+4*T0,y0:-p.th0*1.1,y1:p.th0*1.1,dot:[s.t,s.q*180/Math.PI],
+        series:[{pts:NB.col(s,1),kind:'live'},{f:t=>180/Math.PI*oscExact(this.w(p),g,a0,0,t),kind:'theory'}]},
+        {title:'период от амплитуды T/T₀',xl:'θ₀, °',x0:0,x1:150,y0:1,y1:1.8,dot:[p.th0,Tx/T0],
+        series:[{f:d=>pendT(1,d*Math.PI/180),kind:'theory'}]}]};
+  },
   step(s,dt,p){
     if(s.event) return;
     const t=s.t+dt, w=this.w(p);
@@ -237,6 +279,7 @@ pendulum:{
     const a2=acc(s.q,s.v+a1*dt);
     s.v+=0.5*(a1+a2)*dt;
     s.t=t; s.periods=s.t/this.T(p);
+    NB.rec(s,[s.t,s.q*180/Math.PI],0.02,500);
     if(p.periods>0 && s.periods>=p.periods){
       s.event={t:s.t,type:'periods'};
       s.__stop=`Пройдено ${p.periods} колебан. : t = ${s.t.toFixed(2)} с (период T = ${this.T(p).toFixed(3)} с)`;
@@ -369,7 +412,19 @@ physpend:{
   T(p){ return 2*Math.PI/this.w(p); },
   /* приведённая длина: нитяной маятник с таким же периодом */
   Lred(p){ return this.I(p)/(p.mr*this.d(p)); },
-  init(p){ return {t:0,q:p.thR*Math.PI/180,v:0,periods:0,event:null,__stop:null}; },
+  init(p){ return {t:0,q:p.thR*Math.PI/180,v:0,periods:0,event:null,__stop:null,tr:[[0,p.thR]]}; },
+  /* Поле тетради: Штейнер и период с числами; T(x) — у оси есть лучшее
+     место x = L/√12, где маятник качается быстрее всего. */
+  margin(s,p){
+    const F=NB.fmt, I=this.I(p), d=this.d(p), T=this.T(p), L=p.Lr, g=p.damp?0.06:0, a0=p.thR*Math.PI/180;
+    const Tx=x=>2*Math.PI*Math.sqrt((L*L/12+x*x)/(p.g*x)), x0=Math.max(0,s.t-4*T);
+    return { lines:[{t:`I = m(L²/12 + d²) = ${F(p.mr)}·(${F(L*L/12)} + ${F(d*d)}) = ${F(I)} кг·м²`,c:'ink'},
+      {t:`T = 2π√(I/mgd) = ${F(T)} с, приведённая длина ${F(this.Lred(p))} м`,c:'theory'},
+      {t:`быстрее всего при d = L/√12 = ${F(L/Math.sqrt(12))} м: T = ${F(Tx(L/Math.sqrt(12)))} с`,c:'ink'}],
+      plots:[{title:'период от места оси T(d), с',xl:'d, м',x0:L*0.05,x1:L/2,y0:Tx(L/Math.sqrt(12))*0.9,y1:Tx(L*0.05)*1.02,dot:[d,T],series:[{f:Tx,kind:'theory'}]},
+        {title:'угол θ(t), °',xl:'t, с',x0,x1:x0+4*T,y0:-p.thR*1.1,y1:p.thR*1.1,dot:[s.t,s.q*180/Math.PI],
+        series:[{pts:NB.col(s,1),kind:'live'},{f:t=>180/Math.PI*oscExact(this.w(p),g,a0,0,t),kind:'theory'}]}]};
+  },
   step(s,dt,p){
     if(s.event) return;
     const t=s.t+dt, w=this.w(p);
@@ -382,6 +437,7 @@ physpend:{
     const a2=acc(s.q,s.v+a1*dt);
     s.v+=0.5*(a1+a2)*dt;
     s.t=t; s.periods=s.t/this.T(p);
+    NB.rec(s,[s.t,s.q*180/Math.PI],0.02,500);
     if(p.periods>0 && s.periods>=p.periods){
       s.event={t:s.t,type:'periods'};
       s.__stop=`Пройдено ${p.periods} колебан. : t = ${s.t.toFixed(2)} с (период T = ${this.T(p).toFixed(3)} с)`;
@@ -536,7 +592,34 @@ damped:{
   },
   init(p){
     return {t:0, x:p.mode==='free'?p.x0:0, v:p.mode==='free'?p.v0:0,
-            xmax:0, event:null, __stop:null};
+            xmax:0, event:null, __stop:null, tr:[[0,p.mode==='free'?p.x0:0]]};
+  },
+  /* Точное решение: свободное — по режиму затухания; вынужденное —
+     установившееся A cos(ωt − φ) плюс затухающий переходный процесс из покоя. */
+  exact(p,t){
+    const w0=this.w0(p), g1=p.b/p.m;
+    if(p.mode!=='driven') return oscExact(w0,g1,p.x0,p.v0,t);
+    const A=this.amp(p,p.w), ph=this.phase(p,p.w);
+    const xp=A*Math.cos(p.w*t-ph), xp0=A*Math.cos(-ph), vp0=-A*p.w*Math.sin(-ph);
+    return xp+oscExact(w0,g1,-xp0,-vp0,t);
+  },
+  /* Поле тетради: режим и добротность с числами, x(t) против точного
+     решения; для вынужденных — кривая резонанса A(ω) с текущей точкой. */
+  margin(s,p){
+    const F=NB.fmt, w0=this.w0(p), g=this.gam(p), x0=Math.max(0,s.t-12);
+    const lines=[{t:`ω₀ = √(k/m) = ${F(w0)}, γ = b/2m = ${F(g)} 1/с`,c:'ink'},
+      {t:`Q = ω₀/2γ = ${F(this.Q(p))}: ${this.regime(p)}`,c:'theory'}];
+    const xs={title:'смещение x(t), м; пунктир — точное решение',xl:'t, с',x0,x1:x0+12,dot:[s.t,s.x],
+      series:[{pts:NB.col(s,1),kind:'live'},{f:t=>this.exact(p,t),kind:'theory'}]};
+    if(p.mode!=='driven'){
+      if(g>1e-9){ const A0=Math.hypot(p.x0,(p.v0+g*p.x0)/Math.sqrt(Math.max(w0*w0-g*g,1e-12)));
+        if(g<w0) xs.series.push({f:t=>A0*Math.exp(-g*t),kind:'live',color:'--ink-3'},{f:t=>-A0*Math.exp(-g*t),kind:'live',color:'--ink-3'}); }
+      return {lines,plots:[xs]};
+    }
+    const A=this.amp(p,p.w), wr=this.wRes(p), top=wr?this.amp(p,wr):A;
+    lines.push({t:`A = (F₀/m)/√((ω₀² − ω²)² + 4γ²ω²) = ${F(A)} м`,c:'live'});
+    return {lines,plots:[xs,{title:'резонанс A(ω), м',xl:'ω, рад/с',x0:0,x1:Math.max(3*w0,p.w*1.1),y0:0,y1:Math.min(top*1.1,1e6),dot:[p.w,A],
+      series:[{f:w=>this.amp(p,w),kind:'theory'}]}]};
   },
   step(s,dt,p){
     /* Рунге–Кутта 4-го порядка. Раньше была полушаговая схема Эйлера–Кромера:
@@ -554,6 +637,7 @@ damped:{
     s.v += dt*(k1v+2*k2v+2*k3v+k4v)/6;
     s.t += dt;
     if(s.t>1) s.xmax=Math.max(s.xmax,Math.abs(s.x));   // после переходного процесса
+    NB.rec(s,[s.t,s.x],0.02,800);
   },
   readouts(s,p){
     const w0=this.w0(p), g=this.gam(p);

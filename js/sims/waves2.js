@@ -93,6 +93,23 @@ sound:{
   },
   loudness(L){ return L<10?'на пороге слышимости':L<30?'шёпот, шорох листвы':L<60?'обычный разговор':L<85?'шумная улица':L<110?'опасно для слуха при долгом действии':L<130?'рок-концерт, отбойный молоток':'болевой порог'; },
   init(p){ return {t:0,event:null,__stop:null}; },
+  /* Поле тетради: от громкости в дБ к давлению и смещению с числами;
+     давление в точке в настоящем времени (мс), у двух тонов — биения. */
+  margin(s,p){
+    const F=NB.fmt, m=this.m(p), I=this.I(p), pa=this.pa(p), xi=this.ξa(p);
+    /* 61 точки миниграфика не разрешат несущую при биениях — тогда рисуем
+       только огибающую; иначе считаем 400 точек на три периода нижнего тона */
+    const beat=this.beats(p), tw=beat?2/Math.abs(p.f-p.f2):3/Math.min(p.f,p.two?p.f2:p.f);
+    const pr=t=>p.two?0.5*pa*(Math.sin(2*Math.PI*p.f*t)+Math.sin(2*Math.PI*p.f2*t)):pa*Math.sin(2*Math.PI*p.f*t);
+    const wave=[]; if(!beat) for(let i=0;i<=400;i++){ const t=tw*i/400; wave.push([t*1000,pr(t)]); }
+    const lines=[{t:`I = I₀·10^(L/10) = ${F(I)} Вт/м²`,c:'ink'},
+      {t:`p₀ = √(2ρvI) = √(2·${F(m.ρ)}·${F(m.v)}·I) = ${F(pa)} Па`,c:'theory'},
+      {t:`ξ₀ = p₀/(ρ v ω) = ${F(xi)} м,  λ = v/f = ${F(m.v/p.f)} м`,c:'theory'}];
+    if(p.two) lines.push({t:`биения |f₁ − f₂| = ${F(Math.abs(p.f-p.f2))} Гц`,c:'live'});
+    return {lines,plots:[{title:beat?'биения: огибающая давления, Па':'давление в точке p(t), Па',xl:'t, мс',x0:0,x1:tw*1000,y0:-pa*1.1,y1:pa*1.1,
+      series:beat?[{f:t=>pa*Math.abs(Math.cos(Math.PI*(p.f-p.f2)*t/1000)),kind:'theory'},{f:t=>-pa*Math.abs(Math.cos(Math.PI*(p.f-p.f2)*t/1000)),kind:'theory'}]
+        :[{pts:wave,kind:'live'}]}]};
+  },
   step(s,dt){ s.t+=dt; },
   readouts(s,p){
     const m=this.m(p), out=[['длина волны λ = v/f',m.v/p.f,'м'],['период T = 1/f',1000/p.f,'мс'],['скорость звука v',m.v,'м/с'],
@@ -200,6 +217,19 @@ pipe:{
   offset_(p,x){ return p.kind==='closed'?Math.sin(this.q(p)*Math.PI*x/2):Math.cos(this.q(p)*Math.PI*x); },
   pressureOf(p,x){ return p.kind==='closed'?Math.cos(this.q(p)*Math.PI*x/2):Math.sin(this.q(p)*Math.PI*x); },
   init(p){ return {t:0,event:null,__stop:null}; },
+  /* Поле тетради: резонанс с числами, огибающие смещения и давления
+     вдоль трубы и лестница резонансов (у закрытой — только нечётные). */
+  margin(s,p){
+    const F=NB.fmt, v=this.v(p), cl=p.kind==='closed', f1=this.f1(p), N=6, ladder=[];
+    for(let n=1;n<=N;n++){ const fn=cl?(2*n-1)*f1:n*f1; ladder.push([fn,0],[fn,1],[fn,NaN]); }
+    return { lines:[{t:`v = 331,3·√(1 + t/273) = ${F(v)} м/с`,c:'ink'},
+      {t:cl?`fₙ = (2n − 1) v/4L = ${this.q(p)}·${F(v)}/${F(4*p.L)} = ${F(this.f(p))} Гц`:`fₙ = n v/2L = ${p.n}·${F(v)}/${F(2*p.L)} = ${F(this.f(p))} Гц`,c:'theory'},
+      {t:`λ = ${F(this.λ(p))} м, обертон ×${F(this.f(p)/f1)}`,c:'live'}],
+      plots:[{title:'вдоль трубы: смещение — синее, давление — пунктир',xl:'x/L',x0:0,x1:1,y0:-1.1,y1:1.1,
+        series:[{f:x=>this.offset_(p,x),kind:'live'},{f:x=>this.pressureOf(p,x),kind:'theory'}]},
+        {title:'резонансы трубы, Гц',xl:'f, Гц',x0:0,x1:(cl?(2*N-1):N)*f1*1.05,y0:0,y1:1.3,dot:[this.f(p),1],
+        series:[{pts:ladder,kind:'theory'}]}]};
+  },
   step(s,dt){ s.t+=dt; },
   readouts(s,p){
     return [['скорость звука v',this.v(p),'м/с'],['частота резонанса fₙ',this.f(p),'Гц'],['длина волны λₙ',this.λ(p),'м'],
