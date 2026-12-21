@@ -206,6 +206,174 @@ const res = await page.evaluate(() => {
     truth(`${id}: показания на месте`, Array.isArray(ro) && ro.length > 0 && ro.every(r => r && r[0] != null), JSON.stringify(ro).slice(0, 200));
   }
   truth('draw не меняет состояние сцен', !bad.length, bad.join(', '));
+
+  /* ===== Механика в стиле «живой тетради» =====
+     Поле тетради (def.margin) показывает записанный ряд s.tr и точный закон.
+     Здесь: ряд совпадает с законом, а поле собирается без NaN. */
+  const marginOk = (id, over, T) => {
+    const o = run(id, over, T, null, true), m = o.d.margin(o.st, o.pr);
+    const nums = [].concat(...(m.plots || []).map(P => [].concat(...P.series.map(q => q.pts ? q.pts.flat()
+      : [0.1, 0.3, 0.5, 0.7, 0.9].map(k => q.f(P.x0 + (P.x1 - P.x0) * k)).filter(v => !Number.isNaN(v))))));
+    const okLines = (m.lines || []).length > 0 && m.lines.every(L => !/NaN|undefined/.test(typeof L === 'string' ? L : L.t));
+    truth(`${id}: поле тетради собирается`, okLines && nums.length > 4 && nums.every(isFinite), JSON.stringify((m.lines || []).map(L => L.t || L)).slice(0, 160));
+    return o;
+  };
+  { // kin1d: записанные x(t), v(t) лежат на точном решении x₀ + v₀t + at²/2
+    const o = marginOk('kin1d', { bodies: '2', law1: 'a', law2: 'a', ground: false, stopMeet: false, tStop: 0, x01: 3, v01: 12, a1: -2.5, x02: 0, v02: 2, a2: 1.5, delay: 1 }, 6);
+    let worst = 0;
+    for (const r of o.st.tr) for (const i of [0, 1]) { const b = bodyKin(o.pr, i), q = bodyAt(b, r[0]);
+      if (r[0] >= b.t0) worst = Math.max(worst, Math.abs(r[1 + 2 * i] - q.x), Math.abs(r[2 + 2 * i] - q.v)); }
+    truth('kin1d: ряд на поле = точный закон движения', o.st.tr.length > 50 && worst < 1e-9, `строк ${o.st.tr.length}, наибольшее отклонение ${worst}`);
+  }  { // proj2d: x — равномерно, y — парабола; ряд на поле совпадает с законом, vx постоянна
+    const o = marginOk('proj2d', { bodies: '1', v01: 25, a01: 50, y01: 4, stopLand: true }, 10);
+    let worst = 0, vxs = o.st.tr.map(r => r[3]).slice(1, -1);
+    for (const r of o.st.tr) { const q = o.d.posOf(o.pr, 0, r[0]); worst = Math.max(worst, Math.abs(r[1] - q.x), Math.abs(r[2] - q.y), Math.abs(r[4] - q.vy)); }
+    truth('proj2d: ряд на поле = точный закон, vx постоянна', worst < 1e-9 && Math.max(...vxs) - Math.min(...vxs) < 1e-12, `отклонение ${worst}`);
+    const th = 50 * Math.PI / 180, vy0 = 25 * Math.sin(th);
+    check('proj2d: время полёта = (vy₀ + √(vy₀² + 2g·y₀))/g', o.st.t, (vy0 + Math.sqrt(vy0 * vy0 + 2 * 9.8 * 4)) / 9.8, 1e-6);
+  }  { // circular: проекции — R·cos φ и R·sin φ, |r| = R; при разгоне aₙ = v²/R
+    for (const over of [{ mode: 'v', v: 7, R: 3 }, { mode: 'acc', v0: 1, at: 0.8, R: 4 }]) {
+      const o = marginOk('circular', over, 6);
+      let worst = 0; for (const r of o.st.tr) { worst = Math.max(worst, Math.abs(Math.hypot(r[1], r[2]) - o.pr.R)); const K = o.d.kin(o.pr, r[0]); worst = Math.max(worst, Math.abs(r[3] - K.v * K.v / o.pr.R)); }
+      truth(`circular ${over.mode}: |r| = R и aₙ = v²/R на всём ряде`, worst < 1e-9, `отклонение ${worst}`);
+    }
+  }
+  { // river: снос в конце переправы = (u + v·cosθ)·d/(v·sinθ)
+    for (const ang of [90, 120, 70]) {
+      const o = marginOk('river', { d: 200, u: 2, vb: 4, ang, stopBank: true }, 200);
+      check(`river θ=${ang}°: снос = (u + v·cosθ)·d/(v·sinθ)`, o.st.x + 1e-12, o.d.driftAt(o.pr, ang) + 1e-12, 1e-9);
+    }
+  }  { // newton2: тяга растёт F = αt — трение покоя равно тяге до μs·mg, потом μd·mg; срыв в t = μs·mg/α
+    const o = marginOk('newton2', { n: 1, m1: 4, v1: 0, r1: true, mus: 0.4, mud: 0.3, g: 9.8, Flaw: 'ramp', Fa: 5, alpha: 0, stopSlip: false, stopHit: false, stopRest: false, tStop: 0 }, 6);
+    const tS = 0.4 * 4 * 9.8 / 5; let worst = 0;
+    for (const r of o.st.tr) { if (Math.abs(r[0] - tS) < 0.05) continue; const want = r[0] < tS ? r[1] : 0.3 * 4 * 9.8; worst = Math.max(worst, Math.abs(r[2] - want)); }
+    truth('newton2: трение покоя = тяге, после срыва = μd·N', worst < 1e-9, `отклонение ${worst} Н`);
+    const vEnd = o.st.b[0].v, tE = o.st.t; // после срыва a = (αt − μd·mg)/m: v = [α(t²−tS²)/2 − μd·mg(t−tS)]/m
+    check('newton2: скорость после срыва = ∫(αt − μd·mg)dt/m', vEnd, (5 * (tE * tE - tS * tS) / 2 - 0.3 * 4 * 9.8 * (tE - tS)) / 4, 5e-3);
+  }  { // incline: с вершины s(t) = a·t²/2, a = g(sinθ − μd·cosθ); у основания v = √(2aL)
+    const o = marginOk('incline', { m: 5, th: 30, mus: 0.36, mud: 0.3, g: 9.8, L: 10, start: 'top', v0: 0, m2: 0, auto: false, stopSlip: false, stopBottom: true }, 10);
+    const a = 9.8 * (Math.sin(Math.PI / 6) - 0.3 * Math.cos(Math.PI / 6));
+    let worst = 0; for (const r of o.st.tr) worst = Math.max(worst, Math.abs(r[1] - a * r[0] * r[0] / 2));
+    truth('incline: ряд s(t) = a·t²/2', o.st.tr.length > 20 && worst < 1e-9, `отклонение ${worst} м`);
+    check('incline: у основания v = √(2aL)', o.st.v, Math.sqrt(2 * a * 10), 1e-7);   // момент касания основания — линейный откат на шаге, ошибка O(h²)
+    check('incline: поле: a(θ) по формуле', o.d.aDown(o.pr, 30), a, 1e-12);
+  }  { // loop: N/mg на ряду поля = формула из закона сохранения энергии; энергия постоянна
+    for (const over of [{ mode: 'loop', R: 2, h: 5.4, stopDetach: true }, { mode: 'sphere', R: 2, stopDetach: true }, { mode: 'thread', R: 2, th0: 90, stopDetach: true }]) {
+      const o = marginOk('loop', Object.assign({ v0: 0, m: 1, g: 9.8, stopBottom: false, tStop: 0 }, over), 4);
+      let worst = 0, dE = 0; const E0 = o.st.tr[0][3] + o.st.tr[0][4];
+      for (const r of o.st.tr) { dE = Math.max(dE, Math.abs(r[3] + r[4] - o.st.E0) / o.st.E0);
+        if (isFinite(r[1])) worst = Math.max(worst, Math.abs(r[2] - o.d.nTheory(o.pr, over.mode === 'thread' ? r[1] : r[1]))); }
+      // на петле РК4 переступает излом профиля (горка → пол → петля): энергия уходит на 1e-5, поэтому допуск 1e-4
+      truth(`loop ${over.mode}: N/mg на поле = m(v²/R ± g·cosφ) из закона сохранения`, worst < 1e-4 && dE < 1e-4, `N: ${worst.toExponential(2)}, энергия: ${dE.toExponential(2)}`);
+    }
+  }
+  { // orbit: скорость на поле совпадает с vis-viva v² = μ(2/r − 1/a) для эллипса
+    const o = marginOk('orbit', { r0: 42, v0: 2.6, ang: 90, burn: 'none', turns: 0, tStop: 0 }, 60);
+    const S = o.d.si(o.pr), E = (S.v0 ** 2) / 2 - S.mu / S.r0, a = -S.mu / (2 * E);
+    let worst = 0; for (const r of o.st.tr.slice(1)) worst = Math.max(worst, Math.abs(r[2] - Math.sqrt(S.mu * (2 / (r[1] * 1e6) - 1 / a)) / 1e3) / r[2]);
+    truth('orbit: v(r) на поле = vis-viva (Верле, 40 подшагов)', o.st.tr.length > 100 && worst < 1e-5, `наибольшее отн. отклонение ${worst.toExponential(2)}`);
+  }
+  marginOk('conical', {}, 1);
+  { // energy, econs: сумма энергий с теплом на ряду поля постоянна
+    for (const over of [{ mode: 'hill', h0: 10, v0h: 0, stopEvent: false }, { mode: 'spring', k: 80, x0: 1.5 }, { mode: 'fric', v0f: 12, mu: 0.3, stopEvent: false }, { mode: 'slope', hs: 3, alS: 35, muS: 0.25, stopEvent: false }]) {
+      const o = marginOk('energy', Object.assign({ m: 2, g: 9.8, tStop: 0 }, over), 4);
+      let dE = 0; const E0 = o.st.E0; for (const r of o.st.tr) dE = Math.max(dE, Math.abs(r[1] + r[2] + r[3] - E0) / E0);
+      // Верле у пружины держит энергию с дрожью ≈ (ωΔt)²/4 = 1,7e-4, не уплывая; остальное — точные формулы
+      truth(`energy ${over.mode}: Eкин + U + Q на поле постоянна`, dE < (over.mode === 'spring' ? 3e-4 : 1e-6), `наибольшее отн. отклонение ${dE.toExponential(2)}`);
+    }
+    const o = marginOk('econs', { exp: 'collide', m1: 2, u1: 5, m2: 3, u2: 0, e: 0.5, stopHit: false }, 3);
+    let dp = 0; for (const r of o.st.tr) dp = Math.max(dp, Math.abs(r[4] + r[5] - 10));
+    truth('econs collide: m₁v₁ + m₂v₂ на поле = 10 кг·м/с всё время', dp < 1e-9, `отклонение ${dp}`);
+    check('econs collide: тепло = (1 − e²)·μ·Δu²/2', o.st.heat, (1 - 0.25) * (6 / 5) * 25 / 2, 1e-9);
+    marginOk('econs', { exp: 'orbit' }, 2); marginOk('econs', { exp: 'spring' }, 2);
+  }
+  { // cmass: центр масс лодки стоит, центр масс осколков летит равномерно vₓ·t
+    const b = marginOk('cmass', { mode: 'boat', M: 150, Lb: 4, mh: 60, u: 1, stopEnd: true }, 6);
+    let w = 0; for (const r of b.st.tr) w = Math.max(w, Math.abs(r[3] - b.st.tr[0][3]));
+    truth('cmass лодка: центр масс неподвижен', w < 1e-12, `сдвиг ${w}`);
+    const sh = marginOk('cmass', { mode: 'shell', v0: 50, th: 60, fr: 0.3, k1: -0.5, stopEnd: true }, 12), K = sh.d.projectile(sh.pr);
+    w = 0; for (const r of sh.st.tr) w = Math.max(w, Math.abs(r[3] - K.vx * r[0]));
+    truth('cmass снаряд: x ЦМ = vₓ·t до падения осколков', w < 1e-9, `отклонение ${w}`);
+    const pd = marginOk('cmass', { mode: 'pend', mb: 0.01, vb: 400, Mb: 2, Lp: 1, stopEnd: true }, 3), U = pd.d.hit_(pd.pr);
+    check('cmass маятник: подъём = V²/2g, V = mv/(m + M)', pd.pr.Lp * (1 - Math.cos(pd.st.th)), U.h, 1e-6);
+  }
+  { // momentum: Σp на поле постоянен через удар, отдача — сумма ноль
+    const o = marginOk('momentum', { mode: 'hit', m1: 2, v1: 5, m2: 3, b: 0.3, e: 0.8 }, 3);
+    let d = 0; for (const r of o.st.tr) d = Math.max(d, Math.abs(r[1] + r[2] - 10), Math.abs(r[3] + r[4]));
+    truth('momentum: Σpx = m₁v₁ и Σpy = 0 на всём ряде', o.st.hit && d < 1e-9, `отклонение ${d}`);
+    const q = marginOk('momentum', { mode: 'recoil', M: 400, ms: 8, vs: 200 }, 2); d = 0; for (const r of q.st.tr) d = Math.max(d, Math.abs(r[1] + r[2]));
+    truth('momentum отдача: MV + mv = 0', d < 1e-9, `отклонение ${d}`);
+  }
+  { // rotor: поступательная + вращательная = потеря потенциальной энергии
+    for (const mode of ['atwood', 'unwind', 'maxwell']) {
+      const o = marginOk('rotor', { mode, shape: 'disk', m0: 2, R: 0.2, r: 0.05, m1: 3, m2: 1, h: 2, stopH: true }, 5);
+      let d = 0; for (const r of o.st.tr) d = Math.max(d, Math.abs(r[1] + r[2] - r[3]) / Math.max(r[3], 1e-9));
+      truth(`rotor ${mode}: Eпост + Eвращ = ΔU`, d < 1e-9, `отн. отклонение ${d}`);
+    }
+  }
+  { // statics, stability: поле собирается, момент при равновесной опоре — ноль
+    for (const sys of ['lever', 'beam', 'ladder', 'bracket']) marginOk('statics', { sys }, 0.5);
+    const o = SIMS.statics, pr = {}; for (const q of o.params) if (q.key) pr[q.key] = q.default; pr.sys = 'lever';
+    pr.piv = o.solve(pr).balancedPiv; check('statics: момент при a = m₂L/(m₁+m₂)', o.solve(pr).tau + 1, 1, 1e-12);
+    marginOk('stability', { ang: 12 }, 1); marginOk('stability', { ang: 30 }, 1);
+  }
+  { // lift: весы показывают m(g + a); при обрыве троса — ноль
+    const o = marginOk('lift', { mode: 'trip', dir: 'up', H: 30, a: 1.5, vmax: 3 }, 20);
+    let w = 0; for (const r of o.st.tr) { const k = o.d.cabin(o.pr, r[0]); w = Math.max(w, Math.abs(r[1] - Math.max(0, 1 + k.a / o.pr.g))); }
+    check('lift: P/mg = 1 + a/g по всей поездке', w + 1, 1, 1e-12);
+    const b = marginOk('lift', { mode: 'break', tBreak: 1, H: 30 }, 2.5), last = b.st.tr[b.st.tr.length - 1];
+    check('lift: при обрыве троса весы показывают 0', last[1] + 1, 1, 1e-12);
+  }
+  { // rolling: t = √(2L/a), a = g sin α/(1+β); при нехватке трения — юзом, a = g(sin α − μ cos α)
+    const o = marginOk('rolling', { ang: 20, L: 6, mu: 0.6 }, 4);
+    for (const b of o.d.BODIES) check(`rolling: время спуска ${b.name}`, o.st[b.key].fin, Math.sqrt(2 * 6 / (9.8 * Math.sin(20 * Math.PI / 180) / (1 + b.beta))), 1e-12);
+    const q = marginOk('rolling', { ang: 40, L: 6, mu: 0.1 }, 4), r = 40 * Math.PI / 180;
+    truth('rolling: при μ = 0,1 и 40° обруч едет юзом', q.d.slips(q.pr, 1));
+    check('rolling: юзом центр разгоняется как брусок с трением', q.st.hoop.fin, Math.sqrt(2 * 6 / (9.8 * (Math.sin(r) - 0.1 * Math.cos(r)))), 1e-12);
+  }
+  { // buoyancy: плавающее тело садится на осадку F_A(d) = mg
+    const o = marginOk('buoyancy', { mode: 'free', shape: 'cube', a: 0.4, rho: 600 }, 30);
+    check('buoyancy: осадка сходится к равновесной', o.st.d, o.d.dEq(o.pr), 2e-3);
+    check('buoyancy: куб ρ = 600 в воде — под водой 60 %', o.d.subVol(o.pr, o.d.dEq(o.pr)) / o.d.vol(o.pr), 0.6, 1e-9);
+    marginOk('buoyancy', { mode: 'free', shape: 'ball', a: 0.3, rho: 900 }, 3);
+  }
+  { // atwood: классическая машина, a = g(m₂ − m₁)/(m₁ + m₂), Σ T·a = 0
+    const d = SIMS.atwood, pr = {}; for (const q of d.params) if (q.key) pr[q.key] = q.default;
+    const L = d.loads(pr, d.solve(pr)), m = d.margin(d.init(pr), pr);
+    check('atwood: ускорение классической машины', Math.abs(L[0].a), 10 * (20 - 10) / 30, 1e-9);
+    check('atwood: натяжение 2m₁m₂g/(m₁+m₂)', L[0].T, 2 * 10 * 20 * 10 / 30, 1e-9);
+    check('atwood: Σ T·a = 0', L.reduce((z, q) => z + q.T * q.a, 0) + 1, 1, 1e-9);
+    truth('atwood: поле тетради собирается', m && m.lines.length > 2 && m.lines.every(x => !/NaN|undefined/.test(x.t)));
+  }
+  { // impact: площадь под F(t) у стенки и у мата одна — (1 + e) m v₀
+    const o = marginOk('impact', {}, 3);
+    for (const k of [o.pr.k1, o.pr.k2]) {
+      const u = o.d.hit_(o.pr, k), N = 4000, h = u.tau / N; let J = 0;
+      for (let i = 0; i <= N; i++) J += (i === 0 || i === N ? 1 : i % 2 ? 4 : 2) * o.d.trackOf(o.pr, k, i * h).F;
+      check(`impact: ∫F dt = (1 + e) m v₀ при k = ${k} кН/м`, J * h / 3, (1 + o.pr.e) * o.pr.m * o.pr.v0, 1e-9);
+    }
+  }
+  { // torricelli: одно отверстие — уровень по точной формуле, v = √(2gh/(1 − r²))
+    const o = marginOk('torricelli', { mode: 'one', fill: false }, 8);
+    let w = 0; for (const r of o.st.tr) w = Math.max(w, Math.abs(r[1] - o.d.level1(o.pr, r[0])));
+    check('torricelli: записанный уровень = точный закон', w + 1, 1, 1e-12);
+    const two = marginOk('torricelli', { mode: 'two', fill: false }, 8), t = two.st.tr;
+    truth('torricelli: два отверстия — уровень только падает', t.every((r, i) => !i || r[1] <= t[i - 1][1] + 1e-15));
+    marginOk('torricelli', { mode: 'three', fill: true }, 1);
+  }
+  { // bernoulli: H + v²/2g + y одинаково вдоль трубы
+    const d = SIMS.bernoulli, pr = {}; for (const q of d.params) if (q.key) pr[q.key] = q.default; pr.dy = 0.7;
+    const E = x => d.headAt(pr, x) + Math.pow(d.vAt(pr, x), 2) / (2 * pr.g) + d.yAt(pr, x);
+    let w = 0; for (let x = d.X0; x <= d.X1; x += 0.1) w = Math.max(w, Math.abs(E(x) - E(d.X0)));
+    check('bernoulli: H + v²/2g + y = const', w + 1, 1, 1e-12);
+    marginOk('bernoulli', { dy: 0.7 }, 0.2);
+  }
+
+
+
+
+
+
   return out;
 });
 

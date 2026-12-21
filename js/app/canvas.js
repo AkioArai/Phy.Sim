@@ -695,6 +695,7 @@ function drawAll(){
   if(typeof forceLegendLayer==='function') forceLegendLayer(sctx);
   drawGridNums(sctx);
   if(a.pages&&typeof pageMask==='function') pageMask(sctx);
+  if(a.def.margin&&typeof NB!=='undefined') NB.card(sctx,a);      // поле тетради: графики и формулы
   applyWorld(octx);
   const list=a.draft?a.annos.concat([a.draft]):a.annos;
   for(const an of list){

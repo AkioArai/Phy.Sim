@@ -43,6 +43,22 @@ impact:{
       return {δ:u.d0+A*Math.cos(u.wu*τ),v:-A*u.wu*Math.sin(u.wu*τ),F:u.Fm*Math.cos(u.wu*τ),contact:true,uu_: u}; }
     return {δ:u.d0-p.e*p.v0*(t-u.tau),v:-p.e*p.v0,F:0,contact:false,uu_: u,after:true};
   },
+  /* Поле тетради: F(t) о стенку и о мат. Площади под кривыми равны:
+     ∫F dt = m v₀ (сжатие) + e m v₀ (отскок) = (1 + e) m v₀. */
+  margin(s,p){
+    const F=NB.fmt, u1=this.hit_(p,p.k1), u2=this.hit_(p,p.k2), J=(1+p.e)*p.m*p.v0;
+    const T=u2.tau*1000*1.05, tn=s.t/1000;
+    const part=k=>{ const r=[]; const t1=Math.min(tn,T/1000); if(t1<=0) return r;
+      for(let i=0;i<=80;i++){ const t=t1*i/80; r.push([t*1000,this.trackOf(p,k,t).F/1000]); } return r; };
+    return { lines:[
+      {t:`J = (1 + e) m v₀ = ${F(1+p.e)}·${F(p.m)}·${F(p.v0)} = ${F(J)} Н·с`,c:'theory'},
+      {t:`стенка: τ = ${F(u1.tau*1000)} мс, F_max = ${F(u1.Fm)} Н`,c:'live'},
+      {t:`мат:    τ = ${F(u2.tau*1000)} мс, F_max = ${F(u2.Fm)} Н`,c:'live'},
+      {t:`F_max·τ почти одинаково: удар мягче — дольше`,c:'ink'}],
+      plots:[{title:'сила удара F(t), кН — площадь одна и та же',xl:'t, мс',x0:0,x1:T,y0:0,y1:u1.Fm/1000*1.05,
+        series:[{pts:part(p.k1),kind:'live'},{pts:part(p.k2),kind:'live'},
+          {f:t=>this.trackOf(p,p.k1,t/1000).F/1000,kind:'theory'},{f:t=>this.trackOf(p,p.k2,t/1000).F/1000,kind:'theory'}]}]};
+  },
   startAt(p){ return 0.5*this.hit_(p,p.k2).tau; },           // мяч подлетает полудлительность удара о мат
   init(p){ return {t:-this.startAt(p)*1000,event:null,__stop:null}; },
   step(s,dt,p){

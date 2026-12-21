@@ -50,7 +50,27 @@ torricelli:{
   },
   level1(p,t){ const z=this.holes(p)[0], h0=Math.max(0,p.Y0-z), r=this.r(p), β=r*Math.sqrt(2*p.g/(1-r*r));
     const k=Math.sqrt(h0)-β*t/2; return z+(k>0?k*k:0); },
-  init(p){ return {t:0,Y:p.Y0,event:null,__stop:null,phase:0}; },
+  init(p){ return {t:0,Y:p.Y0,event:null,__stop:null,phase:0,tr:[[0,p.Y0,this.speeds(p,p.Y0)[0]]]}; },
+  /* время опустошения до отверстия при одном отверстии: √h₀ = βT/2 */
+  tEmpty(p){ const z=this.holes(p)[0], h0=Math.max(0,p.Y0-z), r=this.r(p), β=r*Math.sqrt(2*p.g/(1-r*r)); return β>0?2*Math.sqrt(h0)/β:Infinity; },
+  /* Поле тетради: v = √(2gh), дальность L = 2√(h z), и уровень Y(t) —
+     парабола по t для одного отверстия (dY/dt = −r v). */
+  margin(s,p){
+    const F=NB.fmt, z=this.holes(p), v=this.speeds(p,s.Y), h=Math.max(0,s.Y-z[0]);
+    const lines=[{t:`v = √(2g h) = √(2·${F(p.g)}·${F(h)}) = ${F(v[0])} м/с`,c:'live'},
+      {t:`дальность L = 2√(h z) = ${F(2*Math.sqrt(h*z[0]))} м`,c:'theory'}];
+    if(z.length>1) lines.push({t:`струи: ${v.map(F).join(' · ')} м/с`,c:'ink'});
+    if(p.fill) return {lines:lines.concat([{t:`дальше всех бьёт струя из z = Y₀/2 = ${F(p.Y0/2)} м`,c:'ink'}]),
+      plots:[{title:'дальность струи L(z) при постоянном уровне',xl:'z, м',x0:0,x1:p.Y0,y0:0,y1:p.Y0*1.08,dot:[z[0],2*Math.sqrt(h*z[0])],
+        series:[{f:q=>2*Math.sqrt(Math.max(0,(p.Y0-q)*q)),kind:'theory'}]}]};
+    const one=z.length===1, T=one?this.tEmpty(p):Math.max(10,s.t*1.3);
+    const X=Math.max(s.t,Math.min(T,600))*1.05;
+    if(one) lines.push({t:`вытечет до отверстия за T = 2√h₀/β = ${F(T)} с`,c:'theory'});
+    return {lines, plots:[{title:'уровень воды Y(t), м',xl:'t, с',x0:0,x1:X,y0:0,y1:p.Y0,dot:[s.t,s.Y],
+      series:[{pts:NB.col(s,1),kind:'live'}].concat(one?[{f:t=>this.level1(p,t),kind:'theory'}]:[])},
+      {title:'скорость струи v(t), м/с',xl:'t, с',x0:0,x1:X,y0:0,y1:this.speeds(p,p.Y0)[0]*1.05,dot:[s.t,v[0]],
+      series:[{pts:NB.col(s,2),kind:'live'}].concat(one?[{f:t=>this.speeds(p,this.level1(p,t))[0],kind:'theory'}]:[])}]};
+  },
   step(s,dt,p){
     if(s.event) return;
     s.phase=(s.phase+dt)%10;
@@ -64,6 +84,7 @@ torricelli:{
         s.Y=Math.max(bottomPart,Y+h*(k1+2*k2+2*k3+k4)/6); }
       s.t+=dt;
     }
+    NB.rec(s,[s.t,s.Y,this.speeds(p,s.Y)[0]],0.05,300);
     if(s.Y<=bottomPart+1e-9){ s.Y=bottomPart; s.event={type:'empty',t:s.t};
       s.__stop=`Вода вытекла до ${z.length>1?'нижнего ':''}отверстия за ${s.t.toFixed(1)} с`; }
   },

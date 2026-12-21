@@ -166,7 +166,7 @@ kin1d:{
     {key:'stopMeet',label:'Останавливать при встрече тел (пересечение x(t))',type:'check',default:true}
   ],
   init(p){
-    return {t:0, prevD:null, event:null, __stop:null, b:[bodyKin(p,0),bodyKin(p,1)], ribbon:[[],[]], traceMark:0};
+    return {t:0, prevD:null, event:null, __stop:null, b:[bodyKin(p,0),bodyKin(p,1)], ribbon:[[],[]], traceMark:0, tr:[[0,+p.x01,+p.v01,+p.x02,+p.v02]]};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -243,6 +243,7 @@ kin1d:{
         const r=b.landed?{x:b.x}:bodyAt(b,tk); s.ribbon[i].push(r.x); if(s.ribbon[i].length>400) s.ribbon[i].shift(); }
       s.traceMark=+(tk+Δ).toFixed(6); }
     s.t=t;
+    NB.rec(s,[t,s.b[0].x,s.b[0].v,s.b[1].x,s.b[1].v],0.04,250);
   },
   anchors(s,p){
     const n=(p.bodies==='2')?2:1, out=[{x:0,y:0}];
@@ -293,6 +294,40 @@ kin1d:{
      values:{bodies:'2',axis:'x',law1:'stages',x01:0,v01:0,T11:5,A11:2,T12:20,T13:0,A13:0,law2:'a',x02:150,v02:-18,a2:1.5,delay:0,stopMeet:true,ground:false,tStop:0}}
   ],
   /* вписываем весь «прогон»: считаем координаты обоих тел до события/до 12 с */
+  /* сколько секунд длится «прогон»: до события или 12 с */
+  horizon(p){
+    const n=(p.bodies==='2')?2:1, bodies=[bodyKin(p,0),bodyKin(p,1)];
+    let T = p.tStop>0 ? p.tStop : 12;
+    const quad=(p.law1||'a')==='a'&&(p.law2||'a')==='a';
+    if(n===2 && p.stopMeet){ const tm=quad?meetTime(p):firstRoot(τ=>bodyAt(bodies[0],τ).x-bodyAt(bodies[1],τ).x,60,0.05);
+      if(isFinite(tm)&&tm>0) T=Math.min(T,tm*1.15); }
+    if(p.ground){ for(let i=0;i<n;i++){ const tg=groundTau(bodies[i],p.gx);
+      if(isFinite(tg)&&tg>0) T=Math.min(T,bodies[i].t0+tg*1.1); } }
+    return clamp(T,0.5,60);
+  },
+  /* Поле тетради: x(t) и v(t) — синим что было, красным пунктиром точное
+     решение закона движения (без плоскости — до первого касания) */
+  margin(s,p){
+    const n=(p.bodies==='2')?2:1, T=Math.max(this.horizon(p),s.t), F=NB.fmt;
+    const th=(i,key)=>{ const b=bodyKin(p,i), tg=p.ground?groundTau(b,p.gx):NaN, tEnd=isFinite(tg)?b.t0+tg:Infinity;
+      return t=>(t<b.t0-1e-9||t>tEnd)?NaN:bodyAt(b,t)[key]; };
+    const ser=(j,key)=>{ const r=[{pts:NB.col(s,j),kind:'live'},{f:th(0,key),kind:'theory'}];
+      if(n===2) r.push({pts:NB.col(s,j+2),kind:'live',color:css('--second')},{f:th(1,key),kind:'theory'}); return r; };
+    const b=s.b[0], law=p.law1||'a', t=s.t, lines=[];
+    if(law==='a'&&!(p.ground&&p.rest>0)){
+      const sg=x=>x<0?' − ':' + ';
+      lines.push({t:`x = x₀ + v₀t + at²/2`,c:'ink'});
+      lines.push({t:`= ${F(+p.x01)}${sg(p.v01)}${F(Math.abs(p.v01))}·${F(t)}${sg(p.a1)}${F(Math.abs(p.a1))}·${F(t)}²/2 = ${F(b.x)} м`,c:'live'});
+      lines.push({t:`v = v₀ + at = ${F(b.v)} м/с`,c:'live'});
+    } else {
+      lines.push({t:`x = ${F(b.x)} м,  v = ${F(b.v)} м/с`,c:'live'});
+      lines.push({t:`a = ${F(b.started?b.acc:0)} м/с²,  путь ${F(b.path)} м`,c:'ink'});
+    }
+    if(n===2) lines.push({t:`зазор x₂ − x₁ = ${F(s.b[1].x-b.x)} м`,c:'ink'});
+    return { lines, plots:[
+      {title:'x(t), м: линия — прошло, пунктир — закон',xl:'t, с',yl:'x, м',x0:0,x1:T,series:ser(1,'x'),dot:[t,b.x]},
+      {title:'v(t), м/с — наклон x(t)',xl:'t, с',yl:'v, м/с',x0:0,x1:T,series:ser(2,'v'),dot:[t,b.v]} ]};
+  },
   fit(p,vp){
     const n=(p.bodies==='2')?2:1;
     const bodies=[bodyKin(p,0),bodyKin(p,1)];
@@ -555,7 +590,7 @@ proj2d:{
   init(p){
     const R=[0,1,2].map(i=>this.posOf(p,i,0));
     return {t:0, trails:R.map(r=>[[r.x,r.y,0]]), hmax:R.map(r=>r.y),
-            landed:[false,false,false], event:null, __stop:null, ribbon:[[],[],[]], traceMark:0};
+            landed:[false,false,false], event:null, __stop:null, ribbon:[[],[],[]], traceMark:0, tr:[[0,R[0].x,R[0].y,R[0].vx,R[0].vy]]};
   },
   put(s,p,t,n){
     s.t=t;
@@ -570,6 +605,27 @@ proj2d:{
     while(s.traceMark<=t+1e-9){ const tk=s.traceMark;
       for(let i=0;i<n;i++){ const b=this.bodyP(p,i); if(tk<b.t0-1e-9) continue; const r=this.posOf(p,i,tk); s.ribbon[i].push([r.x,r.y,r.z]); if(s.ribbon[i].length>300) s.ribbon[i].shift(); }
       s.traceMark=+(tk+0.5).toFixed(6); }
+    const r0=this.posOf(p,0,t); NB.rec(s,[t,r0.x,r0.y,r0.vx,r0.vy],0.04,250);
+  },
+  /* Поле тетради: проекции движутся независимо — vx постоянна, vy убывает
+     прямой с наклоном a_y; y(t) — парабола. Линия — прошло, пунктир — закон. */
+  margin(s,p){
+    const F=NB.fmt, b=this.bodyP(p,0), th=b.ang*Math.PI/180, f=b.az*Math.PI/180, g=-p.ay;
+    const vx=b.v0*Math.cos(th)*Math.cos(f), vy0=b.v0*Math.sin(th), r=this.posOf(p,0,s.t), tf=fallTime(b.y0,vy0,p.ay);
+    const T=Math.max(s.t,isFinite(tf)?tf:(p.tStop>0?p.tStop:6));
+    const law=key=>t=>{ if(t<b.t0||t>b.t0+tf+1e-9) return NaN; const q=this.posOf(p,0,Math.min(t,b.t0+tf-1e-9)); return q[key]; };
+    const t=Math.max(0,s.t-b.t0), lines=[
+      {t:`x = x₀ + v₀cosθ·t = ${F(b.x0)} + ${F(vx)}·${F(t)} = ${F(r.x)} м`,c:'live'},
+      {t:`y = y₀ + v₀sinθ·t − gt²/2 = ${F(r.y)} м`,c:'live'},
+      {t:`vx = ${F(r.vx)} м/с,  vy = ${F(r.vy)} м/с`,c:'ink'} ];
+    if(g>0&&isFinite(tf)){ const H=b.y0+Math.max(0,vy0)**2/(2*g);
+      lines.push({t:`полёт ${F(tf)} с,  H = ${F(H)} м,  L = ${F(vx*tf)} м`,c:'theory'}); }
+    const S=j=>NB.col(s,j);
+    return { lines, plots:[
+      {title:'проекции скорости vx(t) и vy(t), м/с',xl:'t, с',x0:0,x1:T,dot:[s.t,r.vy],
+       series:[{pts:S(3),kind:'live'},{pts:S(4),kind:'live'},{f:law('vx'),kind:'theory'},{f:law('vy'),kind:'theory'}]},
+      {title:'высота y(t), м — парабола',xl:'t, с',x0:0,x1:T,y0:0,dot:[s.t,r.y],
+       series:[{pts:S(2),kind:'live'},{f:law('y'),kind:'theory'}]} ]};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -1029,6 +1085,27 @@ river:{
   },
   tCross(p){ const {vy}=this.vel(p); return vy>1e-9 ? p.d/vy : Infinity; },
   init(p){ return {t:0,x:0,y:0,trail:[[0,0]],event:null,__stop:null}; },
+  /* снос и время переправы как функции угла носа θ (в градусах) */
+  driftAt(p,deg){ const th=deg*Math.PI/180, vy=p.vb*Math.sin(th); return vy>1e-9?(p.u+p.vb*Math.cos(th))*p.d/vy:NaN; },
+  timeAt(p,deg){ const vy=p.vb*Math.sin(deg*Math.PI/180); return vy>1e-9?p.d/vy:NaN; },
+  /* Поле тетради: вся «карта» переправы — снос и время для каждого угла
+     носа; точка — нынешний угол. Пунктир здесь — формула, линия — расчёт
+     этой лодки, которая уже плывёт. */
+  margin(s,p){
+    const F=NB.fmt, V=this.vel(p), th=p.ang*Math.PI/180, tc=this.tCross(p);
+    const lines=[{t:`скорость у берега v + u = (${F(V.vx)}; ${F(V.vy)}) м/с`,c:'ink'}];
+    if(isFinite(tc)) lines.push({t:`t = d/(v·sinθ) = ${F(p.d)}/${F(V.vy)} = ${F(tc)} с`,c:'live'},
+                               {t:`Δx = (u + v·cosθ)·t = ${F(V.vx)}·${F(tc)} = ${F(V.vx*tc)} м`,c:'live'});
+    else lines.push({t:'поперёк лодка не движется: v·sinθ ≤ 0',c:'theory'});
+    if(p.vb>p.u) lines.push({t:`без сноса: cosθ = −u/v, θ = ${F(Math.acos(-p.u/p.vb)*180/Math.PI)}°`,c:'theory'});
+    else lines.push({t:`меньше всего снос при cosθ = −v/u, θ = ${F(Math.acos(-p.vb/p.u)*180/Math.PI)}°`,c:'theory'});
+    const dx=this.driftAt(p,p.ang), lim=Math.max(3*p.d,Math.abs(dx)||0);
+    return { lines, plots:[
+      {title:'снос Δx(θ), м: где кривая пересекает 0 — без сноса',xl:'θ, °',x0:10,x1:170,
+       y0:-lim,y1:lim,dot:[p.ang,dx],series:[{f:d=>this.driftAt(p,d),kind:'theory'}]},
+      {title:'время переправы t(θ), с: меньше всего при θ = 90°',xl:'θ, °',x0:10,x1:170,y0:0,
+       y1:Math.min(4*p.d/p.vb,Math.max(this.timeAt(p,10),0)),dot:[p.ang,this.timeAt(p,p.ang)],series:[{f:d=>this.timeAt(p,d),kind:'theory'}]} ]};
+  },
   put(s,p,t){
     const V=this.vel(p);
     s.t=t; s.x=V.vx*t; s.y=clamp(V.vy*t,0,p.d);
@@ -1093,7 +1170,17 @@ river:{
     const X=isFinite(tc)?V.vx*tc:V.vx*20;
     const L=Math.max(Math.abs(X),p.d)*1.5;
     // вода и берега
-    ctx.fillStyle=v.c('--accent-soft'); ctx.fillRect(-L,0,3*L,p.d);
+    /* Вода — штрихи течения: они плывут со скоростью u (сдвиг u·t), а их
+       густота растёт с u. Стоячая вода — пустая полоса. Берега — косая
+       штриховка земли. */
+    if(p.u>0){ const rows=9, gap=Math.max(p.d/6,p.d*0.9/Math.sqrt(p.u)), dash=Math.min(gap*0.45,p.d*0.12);
+      ctx.save(); ctx.beginPath(); ctx.rect(-L,0,3*L,p.d); ctx.clip();
+      ctx.strokeStyle=v.c('--ink-3'); ctx.lineWidth=v.lw(1); ctx.globalAlpha=0.55; ctx.beginPath();
+      for(let r=0;r<rows;r++){ const yy=p.d*(r+0.5)/rows, sh=((s.t*p.u+r*gap*0.37)%gap+gap)%gap;
+        for(let x=-L-gap+sh;x<2*L;x+=gap){ ctx.moveTo(x,yy); ctx.lineTo(x+dash,yy); } }
+      ctx.stroke(); ctx.restore(); }
+    NB.hatchRect(ctx,v,-L,-p.d*0.06,2*L,0,{gap:7,alpha:0.4});
+    NB.hatchRect(ctx,v,-L,p.d,2*L,p.d*1.06,{gap:7,alpha:0.4});
     ctx.strokeStyle=v.c('--ink-2'); ctx.lineWidth=v.lw(2);
     ctx.beginPath(); ctx.moveTo(-L,0); ctx.lineTo(2*L,0); ctx.moveTo(-L,p.d); ctx.lineTo(2*L,p.d); ctx.stroke();
     v.label(ctx,'свой берег',-L*0.35,0,0,16,v.c('--ink-3'));
@@ -1195,12 +1282,27 @@ circular:{
     const v0=p.v0||0, a=p.at||0;
     if(Math.abs(a)<1e-12) return v0>0?L/v0:Infinity;
     const D=v0*v0+2*a*L; if(D<0) return Infinity; const t=(-v0+Math.sqrt(D))/a; return t>0?t:Infinity; },
-  init(p){ return {t:0,phi:0,trail:[],event:null,__stop:null}; },
+  init(p){ return {t:0,phi:0,trail:[],event:null,__stop:null,tr:[[0,p.R,0,this.kin(p,0).ac]]}; },
   put(s,p,t){
     const K=this.kin(p,t);
     s.t=t; s.phi=p.mode==='acc'?K.sgn*K.path/p.R:K.sgn*K.w*t;
     if(p.trail){ s.trail.push([p.R*Math.cos(s.phi),p.R*Math.sin(s.phi)]);
       if(s.trail.length>4000) s.trail.shift(); }
+    NB.rec(s,[t,p.R*Math.cos(s.phi),p.R*Math.sin(s.phi),K.ac],Math.min(0.04,this.kin(p,0).T/120||0.04),250);
+  },
+  /* Поле тетради: проекции x(t) = R·cos φ и y(t) = R·sin φ — гармонические
+     колебания; центростремительное ускорение aₙ = v²/R */
+  margin(s,p){
+    const F=NB.fmt, K=this.kin(p,s.t), K0=this.kin(p,0), T=Math.max(s.t,p.turns>0?this.tTurns(p,p.turns):(isFinite(K0.T)?Math.min(2*K0.T,60):6));
+    const ang=t=>{ const k=this.kin(p,t); return p.mode==='acc'?k.sgn*k.path/p.R:k.sgn*k.w*t; };
+    const lines=[{t:`aₙ = v²/R = ${F(K.v)}²/${F(p.R)} = ${F(K.ac)} м/с²`,c:'live'},
+      {t:`ω = v/R = ${F(K.w)} рад/с,  T = 2πR/v = ${F(K.T)} с`,c:'ink'}];
+    if(p.mode==='acc') lines.push({t:`aτ = ${F(K.at)},  |a| = √(aτ² + aₙ²) = ${F(K.a)} м/с²`,c:'ink'});
+    return { lines, plots:[
+      {title:'проекции x(t) = R·cos φ, y(t) = R·sin φ, м',xl:'t, с',x0:0,x1:T,y0:-p.R,y1:p.R,dot:[s.t,p.R*Math.cos(s.phi)],
+       series:[{pts:NB.col(s,1),kind:'live'},{pts:NB.col(s,2),kind:'live'},{f:t=>p.R*Math.cos(ang(t)),kind:'theory'},{f:t=>p.R*Math.sin(ang(t)),kind:'theory'}]},
+      {title:'aₙ(t) = v²/R, м/с²',xl:'t, с',x0:0,x1:T,y0:0,dot:[s.t,K.ac],
+       series:[{pts:NB.col(s,3),kind:'live'},{f:t=>this.kin(p,t).ac,kind:'theory'}]} ]};
   },
   step(s,dt,p){
     if(s.event) return;

@@ -26,6 +26,8 @@ const readIt = p => readFileSync(join(ROOT, p), 'utf8');
 globalThis.document = { querySelector: () => null };
 const { SIMS, DT } = new Function(readIt('js/core.js') + ';return {SIMS, DT: typeof DT!=="undefined"?DT:1/240};')();
 globalThis.SIMS = SIMS;
+// сцены записывают ряд для поля тетради через NB.rec
+globalThis.NB = new Function(readIt('js/notebook.js') + ';return NB;')();
 for (const f of readdirSync(join(ROOT, 'js/sims')).filter(f => f.endsWith('.js')).sort())
   new Function(readIt('js/sims/' + f))();
 const B_ = new Function(readIt('js/calc.js') + ';return CALC;')();

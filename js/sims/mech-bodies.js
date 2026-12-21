@@ -38,11 +38,35 @@ rolling:{
   fNeed(p,beta){ return p.m*this.acc(p,beta)*beta; },
   fMax(p){ return p.mu*p.m*p.g*Math.cos(p.ang*Math.PI/180); },
   slips(p,beta){ return beta>0 && this.fNeed(p,beta)>this.fMax(p)+1e-9; },
-  tFinish(p,beta){ const a=this.acc(p,beta); return a>1e-9? Math.sqrt(2*p.L/a) : Infinity; },
+  /* Ускорение центра на самом деле: если трения не хватает, тело едет юзом,
+     и центр разгоняется как брусок с трением μ — g(sin α − μ cos α). */
+  aTr(p,beta){
+    if(!this.slips(p,beta)) return this.acc(p,beta);
+    const r=p.ang*Math.PI/180; return p.g*(Math.sin(r)-p.mu*Math.cos(r));
+  },
+  tFinish(p,beta){ const a=this.aTr(p,beta); return a>1e-9? Math.sqrt(2*p.L/a) : Infinity; },
   init(p){
     const st={t:0,event:null,__stop:null,done:{}};
     for(const b of this.BODIES) st[b.key]={s:0,v:0,fin:null};
+    st.tr=[[0,0,0,0,0]];
     return st;
+  },
+  /* Поле тетради: v(t) каждого тела — прямые с наклоном g sin α/(1+β);
+     и полка финиша v = √(2gh/(1+β)). */
+  margin(s,p){
+    const F=NB.fmt, act=this.active(p), r=p.ang*Math.PI/180, h=p.L*Math.sin(r);
+    const T=Math.max(s.t,...act.map(b=>this.tFinish(p,b.beta)).filter(isFinite))*1.05||1;
+    const lines=[{t:`a = g sin α/(1 + β),  h = L sin α = ${F(h)} м`,c:'ink'}];
+    for(const b of act){
+      const tf=this.tFinish(p,b.beta);
+      lines.push({t:`${b.name}: a = ${F(this.aTr(p,b.beta))} м/с², t = ${F(tf)} с${this.slips(p,b.beta)?' (юзом)':''}`,c:s[b.key].fin!==null?'live':'theory'});
+    }
+    const ser=[];
+    this.BODIES.forEach((b,i)=>{ if(!p[b.key]) return;
+      const a=this.aTr(p,b.beta), tf=this.tFinish(p,b.beta);
+      ser.push({pts:NB.col(s,i+1),kind:'live'},{f:t=>a*Math.min(t,tf),kind:'theory'}); });
+    const vmax=Math.sqrt(2*p.g*h)*1.05;
+    return {lines, plots:[{title:'скорость центра v(t) — чем меньше β, тем круче',xl:'t, с',x0:0,x1:T,y0:0,y1:vmax,series:ser}]};
   },
   step(s,dt,p){
     s.t+=dt;
@@ -51,10 +75,12 @@ rolling:{
       const o=s[b.key];
       if(o.fin!==null) continue;
       allDone=false;
-      const a=this.acc(p,b.beta);
-      o.v+=a*dt; o.s+=o.v*dt;
-      if(o.s>=p.L){ o.s=p.L; o.fin=s.t; }
+      // равноускоренно — считаем точно, а не накапливаем шаги
+      const a=this.aTr(p,b.beta), tf=this.tFinish(p,b.beta);
+      if(s.t>=tf){ o.s=p.L; o.v=a*tf; o.fin=tf; }
+      else { o.v=a*s.t; o.s=a*s.t*s.t/2; }
     }
+    NB.rec(s,[s.t].concat(this.BODIES.map(b=>s[b.key].v)),0.02,300);
     // как только финишировал первый — отмечаем событие
     if(!s.done.first){
       const fin=this.active(p).filter(b=>s[b.key].fin!==null);
@@ -230,7 +256,27 @@ buoyancy:{
   FA(p,d){ return this.rhoL(p)*p.g*this.subVol(p,d); },
   init(p){
     // тело начинает у поверхности и приходит к равновесию
-    return {t:0, d:0.02, v:0, rest:false, event:null, __stop:null};
+    return {t:0, d:0.02, v:0, rest:false, event:null, __stop:null, tr:[]};
+  },
+  /* осадка равновесия: F_A(d) = mg, ищем делением пополам (F_A монотонна) */
+  dEq(p){
+    const W=this.mass(p)*p.g, H=Math.min(this.height(p),p.depth);
+    if(this.FA(p,H)<=W) return H;
+    let lo=0, hi=H; for(let i=0;i<60;i++){ const m=(lo+hi)/2; if(this.FA(p,m)<W) lo=m; else hi=m; }
+    return (lo+hi)/2;
+  },
+  /* Поле тетради: F_A(d) = ρж g V_погр(d) против веса mg — пересечение и есть ватерлиния. */
+  margin(s,p){
+    const F=NB.fmt, W=this.mass(p)*p.g, H=Math.min(this.height(p),p.depth), rl=this.rhoL(p);
+    const FA=this.FA(p,s.d), de=this.dEq(p);
+    const lines=[{t:`F_A = ρж g V = ${F(rl)}·${F(p.g)}·${F(this.subVol(p,s.d))} = ${F(FA)} Н`,c:'live'},
+      {t:`mg = ${F(W)} Н,  ρ/ρж = ${F(p.rho/rl)}`,c:'ink'},
+      {t:this.floats(p)?`плавает: осадка ${F(de)} м, под водой ${F(100*this.subVol(p,de)/this.vol(p))} %`:'тонет: F_A < mg даже целиком',c:'theory'}];
+    const plots=[{title:'сила Архимеда от осадки, F_A(d)/mg',xl:'d, м',x0:0,x1:H,y0:0,y1:Math.max(1.3,this.FA(p,H)/W*1.05),dot:[s.d,FA/W],
+      series:[{f:d=>this.FA(p,d)/W,kind:'theory'},{f:()=>1,kind:'theory',color:'--ink'}]}];
+    if(p.mode!=='scale') plots.push({title:'осадка d(t) садится на ватерлинию',xl:'t, с',x0:0,x1:Math.max(4,s.t),y0:0,y1:H,dot:[s.t,s.d],
+      series:[{pts:NB.col(s,1),kind:'live'},{f:()=>de,kind:'theory'}]});
+    return {lines,plots};
   },
   step(s,dt,p){
     s.t+=dt;
@@ -248,6 +294,7 @@ buoyancy:{
     // дно сосуда: глубже погрузиться некуда
     if(s.d>Math.min(H,p.depth)){ s.d=Math.min(H,p.depth); if(s.v>0) s.v=0; }
     if(s.d<0){ s.d=0; if(s.v<0) s.v=0; }
+    NB.rec(s,[s.t,s.d,this.FA(p,s.d)/W],0.02,300);
     if(!s.rest && Math.abs(s.v)<1e-3 && s.t>1.2){
       s.rest=true; s.event={type:'rest',t:s.t};
       s.__stop=this.floats(p)
@@ -703,11 +750,25 @@ lift:{
     return {y:y0+σ*pr.s,v:σ*pr.v,a:σ*pr.acc,phase:pr.phase,T:pr.T};
   },
   weight(p,k){ return Math.max(0,p.m*(p.g+k.a)); },
-  init(p){ const s={t:0,event:null,__stop:null}; Object.assign(s,this.cabin(p,0)); return s; },
+  init(p){ const s={t:0,event:null,__stop:null}; Object.assign(s,this.cabin(p,0)); s.tr=[[0,this.weight(p,s)/(p.m*p.g),s.y,s.v]]; return s; },
+  /* Поле тетради: весы показывают m(g + a) — ступеньки перегрузки на разгоне
+     и торможении, ноль в свободном падении. Пунктир — профиль поездки. */
+  margin(s,p){
+    const F=NB.fmt, P=this.weight(p,s), mg=p.m*p.g, S=j=>NB.col(s,j);
+    const T=Math.max(s.t,p.mode==='trip'?this.profileOf(p,0).T*1.08:p.tBreak+Math.sqrt(2*p.H/p.g)*1.1);
+    return { lines:[{t:`P = m(g + a) = ${F(p.m)}·(${F(p.g)} ${s.a<0?'−':'+'} ${F(Math.abs(s.a))}) = ${F(P)} Н`,c:'live'},
+      {t:`весы: ${F(P/p.g)} кг,  перегрузка P/mg = ${F(P/mg)}`,c:'ink'},
+      {t:p.mode==='break'?`удар о дно: v = √(2gH) = ${F(Math.sqrt(2*p.g*p.H))} м/с`:`поездка займёт ${F(this.profileOf(p,0).T)} с`,c:'theory'}],
+      plots:[{title:'перегрузка P/mg(t): 1 — покой, 0 — невесомость',xl:'t, с',x0:0,x1:T,y0:0,y1:Math.max(1.5,(p.g+(p.a||0))/p.g*1.1),dot:[s.t,P/mg],
+        series:[{pts:S(1),kind:'live'},{f:t=>this.weight(p,this.cabin(p,t))/mg,kind:'theory'}]},
+        {title:'высота кабины h(t), м',xl:'t, с',x0:0,x1:T,y0:0,y1:p.H,dot:[s.t,s.y],
+        series:[{pts:S(2),kind:'live'},{f:t=>this.cabin(p,t).y,kind:'theory'}]} ]};
+  },
   step(s,dt,p){
     if(s.event) return;
     const t=s.t+dt, k=this.cabin(p,t);
     Object.assign(s,k); s.t=t;
+    NB.rec(s,[t,this.weight(p,k)/(p.m*p.g),k.y,k.v],0.03,300);
     if(p.mode==='trip'&&k.phase==='приехали'){
       s.event={t,type:'arrive'};
       if(p.stopEnd) s.__stop=`Лифт приехал: ${p.H} м за ${k.T.toFixed(2)} с`;

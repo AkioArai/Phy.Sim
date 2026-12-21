@@ -73,7 +73,24 @@ newton2:{
     const n=this.N(p);
     const b=[0,1,2].map(i=>({x:[p.x1,p.x2,p.x3][i], v:[p.v1,p.v2,p.v3][i], a:0, fr:0, N:0,
       x0:[p.x1,p.x2,p.x3][i], path:0}));   // x0 — старт, path — пройденный путь
-    return {t:0,b,n,hits:0,dE:0,p0:this.mom(p,b,n),slip:false,event:null,__stop:null};
+    return {t:0,b,n,hits:0,dE:0,p0:this.mom(p,b,n),slip:false,event:null,__stop:null,tr:[]};
+  },
+  /* Поле тетради: трение покоя подстраивается под тягу, пока не упрётся в
+     μs·N, потом сразу падает до μd·N — «срыв». Пороги — пунктиром. */
+  margin(s,p){
+    const F=NB.fmt, n=this.N(p), i=this.targetOf(p)-1, b=s.b[i], m=this.mass(p,i), al=p.alpha*Math.PI/180;
+    const Fe=this.Fv(p,s.t), Fx=Fe*Math.cos(al), N=Math.max(0,m*p.g-Fe*Math.sin(al)), rough=this.rough(p,i);
+    const lines=[{t:`F·cosα = ${F(Fx)} Н,  N = mg − F·sinα = ${F(N)} Н`,c:'ink'}];
+    if(rough) lines.push({t:`покой: Fтр ≤ μs·N = ${F(p.mus*N)} Н,  скольжение: μd·N = ${F(p.mud*N)} Н`,c:'theory'});
+    lines.push({t:`a = (F·cosα + Fтр)/m = (${F(Fx)} ${b.fr<0?'−':'+'} ${F(Math.abs(b.fr))})/${F(m)} = ${F(b.a)} м/с²`,c:'live'});
+    if(n>1) lines.push({t:`импульс системы ${F(this.mom(p,s.b,n))} кг·м/с, ударов ${s.hits}`,c:'ink'});
+    const T=Math.max(s.t,p.tStop>0?p.tStop:(p.Flaw==='ramp'?Math.max(4,1.5*(rough?p.mus*m*p.g:10)/Math.max(p.Fa*Math.cos(al),1e-9)):6));
+    const S=j=>NB.col(s,j);
+    const vs=[]; for(let k=0;k<n;k++) vs.push({pts:S(3+k),kind:'live',color:k?css('--second'):null});
+    return { lines, plots:[
+      {title:`тяга F·cosα и трение |Fтр| тела ${i+1}, Н`,xl:'t, с',x0:0,x1:T,y0:0,
+       series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')}].concat(rough?[{f:()=>p.mus*N,kind:'theory'},{f:()=>p.mud*N,kind:'theory'}]:[])},
+      {title:'скорости тел v(t), м/с: наклон — ускорение',xl:'t, с',x0:0,x1:T,series:vs} ]};
   },
   mom(p,b,n){ let s=0; for(let i=0;i<n;i++) s+=this.mass(p,i)*b[i].v; return s; },
   kin(p,b,n){ let s=0; for(let i=0;i<n;i++) s+=0.5*this.mass(p,i)*b[i].v**2; return s; },
@@ -139,6 +156,7 @@ newton2:{
         }
       }
     }
+    { const i=this.targetOf(p)-1, Fe=this.Fv(p,s.t); NB.rec(s,[s.t,Fe*Math.cos(al),Math.abs(s.b[i].fr)].concat(s.b.slice(0,n).map(q=>q.v)),0.04,250); }
     if(p.stopRest && !(s.done&&s.done.rest) && s.t>0.3 &&
        s.b.slice(0,n).every(b=>Math.abs(b.v)<1e-4)){
       s.event={t,type:'rest'};
@@ -324,7 +342,27 @@ incline:{
     const L=this.Leff(s0,p);
     if(p.start==='bottom'){ s0.s=L; s0.v=-(p.v0||0); } else { s0.s=0; s0.v=p.v0||0; }
     s0.s0=s0.s; if(Math.abs(s0.v)>1e-9){ s0.slipped=true; s0.thSlip=p.auto?p.th:null; }
+    s0.tr=[[0,s0.s,s0.v]];
     return s0; },
+  /* ускорение бруска (+ вниз по склону) при угле deg, если он уже едет вниз */
+  aDown(p,deg){ const th=deg*Math.PI/180, m2=p.m2||0; return (p.m*p.g*(Math.sin(th)-p.mud*Math.cos(th))-m2*p.g)/(p.m+m2); },
+  /* Поле тетради: s(t) — парабола с a = g(sinθ − μd·cosθ); ускорение как
+     функция угла — с порогом срыва tg θ = μs */
+  margin(s,p){
+    const F=NB.fmt, f=this.forces(s,p), deg=this.ang(s,p), m2=p.m2||0, thS=Math.atan(p.mus)*180/Math.PI;
+    const lines=[{t:`N = mg·cosθ = ${F(f.N)} Н,  mg·sinθ = ${F(f.along)} Н`,c:'ink'},
+      m2>0?{t:`a = (mg·sinθ − m₂g + Fтр)/(m + m₂) = ${F(f.a)} м/с²`,c:'live'}
+          :{t:`a = g(sinθ ∓ μd·cosθ) = ${F(f.a)} м/с²`,c:'live'},
+      {t:`срыв из покоя при tg θ = μs: θ = ${F(thS)}°`,c:'theory'}];
+    const L=this.Leff(s,p), T=Math.max(s.t,p.tStop>0?p.tStop:6);
+    const a0=this.forces({t:0,s:s.s0,v:(s.tr[0]||[0,0,0])[2],thSlip:null},p).a, v0=(s.tr[0]||[0,0,0])[2];
+    const simple=!p.auto&&m2===0&&(v0>=0);
+    return { lines, plots:[
+      {title:'путь вдоль склона s(t), м (от вершины)',xl:'t, с',x0:0,x1:T,y0:0,y1:L,dot:[s.t,s.s],
+       series:[{pts:NB.col(s,1),kind:'live'}].concat(simple&&a0>0||v0>0?[{f:t=>{ const q=s.s0+v0*t+a0*t*t/2; return q>L?NaN:q; },kind:'theory'}]:[])},
+      {title:'ускорение вниз a(θ), м/с²: левее порога брусок стоит',xl:'θ, °',x0:0,x1:85,y0:0,y1:p.g,dot:[deg,Math.max(0,f.a)],
+       series:[{f:d=>d<thS&&m2===0?0:Math.max(0,this.aDown(p,d)),kind:'theory'}]} ]};
+  },
   step(s,dt,p){
     if(s.event) return;
     let t=s.t+dt;
@@ -355,7 +393,7 @@ incline:{
         s.v=s.event?s.v:0; return; }
       if(s.s<=0&&s.v<0){ s.s=0; s.stopped=true; s.event={t:s.t,type:'top'}; s.__stop=`Брусок дошёл до вершины: t = ${s.t.toFixed(3)} с, v = ${(-s.v).toFixed(2)} м/с`; return; }
     }
-    s.t=t;
+    s.t=t; NB.rec(s,[s.t,s.s,s.v],0.04,250);
     if(p.tStop>0&&t>=p.tStop){ s.event={t,type:'time'}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; }
   },
   geom(s,p){                       // положение бруска на плоскости (вершина в (0,H))
@@ -540,7 +578,34 @@ loop:{
           s.__stop=`Отрыв: t = ${s.t.toFixed(3)} с, высота ${hgt.toFixed(3)} м, скорость ${o.v.toFixed(3)} м/с, угол ${o.angle.toFixed(1)}°`; return; }
       }
     }
+    { const o=this.stateOf(s,p); NB.rec(s,[s.t,isFinite(o.angle)&&!s.flight?o.angle:NaN,o.N/(p.m*p.g),p.m*o.v*o.v/2,p.m*p.g*o.y],0.02,300); }
     if(p.tStop>0&&s.t>=p.tStop-1e-9){ s.event={type:'time',t:s.t}; s.__stop=`Остановка по времени: t = ${s.t.toFixed(2)} с`; } },
+  /* N/mg как функция угла по закону сохранения энергии (без отрыва):
+     петля и нить — угол от нижней точки, сфера — от вершины */
+  nTheory(p,deg){ const f=deg*Math.PI/180, R=p.R, g=p.g, v0=p.v0||0;
+    if(p.mode==='loop'){ const v2=v0*v0+2*g*(p.h-(R-R*Math.cos(f))); return v2<0?NaN:v2/(g*R)+Math.cos(f); }
+    if(p.mode==='sphere'){ const f0=v0>0?0:0.02, v2=v0*v0+2*g*R*(Math.cos(f0)-Math.cos(f)); return Math.cos(f)-v2/(g*R); }   // старт — с лёгким толчком, как в init
+    const y0=-R*Math.cos(p.th0*Math.PI/180), v2=v0*v0+2*g*(y0+R*Math.cos(f)); return v2<0?NaN:v2/(g*R)+Math.cos(f); },
+  /* Поле тетради: где N/mg пересекает ноль — там отрыв. Энергия: Ek и Ep
+     перетекают, сумма — горизонталь. */
+  margin(s,p){
+    const F=NB.fmt, o=this.stateOf(s,p), m=p.m, g=p.g, R=p.R;
+    const E=m*(o.v*o.v/2+g*o.y), lines=[];
+    if(p.mode==='loop') lines.push({t:`v² = v₀² + 2g(h − y) = ${F(o.v*o.v)} м²/с²`,c:'live'},
+      {t:`N = m(v²/R + g·cosφ) = ${F(o.N)} Н`,c:'live'},{t:`петля без отрыва при h ≥ 2,5R = ${F(2.5*R)} м (v₀ = 0)`,c:'theory'});
+    else if(p.mode==='sphere') lines.push({t:`N = m(g·cosφ − v²/R) = ${F(o.N)} Н`,c:'live'},{t:`отрыв при cosφ = 2/3: φ = 48,2°, высота 2R/3 над центром`,c:'theory'});
+    else lines.push({t:`T = m(v²/R + g·cosφ) = ${F(o.N)} Н`,c:'live'},{t:`полный оборот при v_низ ≥ √(5gR) = ${F(Math.sqrt(5*g*R))} м/с`,c:'theory'});
+    lines.push({t:`E = mv²/2 + mgy = ${F(E)} Дж (было ${F(s.E0)})`,c:'ink'});
+    const rng=p.mode==='loop'?[0,360]:p.mode==='sphere'?[0,90]:[0,180];
+    const pts=(s.tr||[]).filter(r=>isFinite(r[1])).map(r=>[r[1]>180&&p.mode==='thread'?360-r[1]:Math.abs(r[1]),r[2]]);
+    const T=Math.max(s.t,0.5);
+    return { lines, plots:[
+      {title:`${p.mode==='thread'?'T':'N'}/mg от угла: ноль — отрыв`,xl:'φ, °',x0:rng[0],x1:rng[1],
+       series:[{pts,kind:'live'},{f:d=>this.nTheory(p,d),kind:'theory'},{f:()=>0,kind:'theory'}]},
+      {title:'энергия: Ek, Ep и сумма, Дж',xl:'t, с',x0:0,x1:T,
+       series:[{pts:NB.col(s,3),kind:'live'},{pts:NB.col(s,4),kind:'live',color:css('--second')},
+               {pts:(s.tr||[]).map(r=>[r[0],r[3]+r[4]]),kind:'theory'}]} ]};
+  },
   readouts(s,p){ const s2=this.stateOf(s,p), E=p.m*(s2.v*s2.v/2+p.g*s2.y);
     return [['t',s.t,'с'],['скорость v',s2.v,'м/с'],['высота y',s2.y,'м'],
       [p.mode==='thread'?'натяжение нити T':'сила реакции N',s2.N,'Н'],[p.mode==='thread'?'T / mg':'N / mg',s2.N/(p.m*p.g),''],
@@ -642,6 +707,19 @@ conical:{
       if(t>=te&&!(s.done&&s.done.turns)){ s.t=te; s.phi=K.w*te; s.event={t:te,type:'turns'};
         s.__stop=`Пройдено ${p.turns} оборот(а): t = ${te.toFixed(3)} с (период T = ${K.per.toFixed(3)} с)`; return; } }
     s.t=t; s.phi=K.w*t;
+  },
+  /* Поле тетради: круг задаёт угол — от него зависят период и натяжение.
+     Чем круче нить, тем быстрее вращение и тем сильнее натяжение. */
+  margin(s,p){
+    const F=NB.fmt, K=this.kin(p), per=d=>2*Math.PI*Math.sqrt(p.L*Math.cos(d*Math.PI/180)/p.g);
+    return { lines:[
+      {t:`T·cosθ = mg,  T·sinθ = mv²/R  ⇒  tgθ = v²/(gR)`,c:'ink'},
+      {t:`T = mg/cosθ = ${F(p.m*p.g)}/${F(Math.cos(K.th))} = ${F(K.T)} Н`,c:'live'},
+      {t:`v = √(gR·tgθ) = ${F(K.v)} м/с,  R = L·sinθ = ${F(K.R)} м`,c:'live'},
+      {t:`период 2π√(L·cosθ/g) = ${F(K.per)} с, от m не зависит`,c:'theory'} ],
+      plots:[
+      {title:'период обращения от угла, с',xl:'θ, °',x0:0,x1:85,y0:0,dot:[p.th,K.per],series:[{f:per,kind:'theory'}]},
+      {title:'натяжение в весах T/mg = 1/cosθ',xl:'θ, °',x0:0,x1:80,y0:0,y1:6,dot:[p.th,K.T/(p.m*p.g)],series:[{f:d=>1/Math.cos(d*Math.PI/180),kind:'theory'}]} ]};
   },
   /* Проекция 3D → 2D: экранный вектор = (X, Y + kZ). Через неё нужно пропускать
      и координаты, и СИЛЫ — иначе сумма сил на экране получается неверной.        */
@@ -832,6 +910,7 @@ orbit:{
         if(s.ksecs.length>12) s.ksecs.shift(); }
     }
     s.rmin=Math.min(s.rmin,r); s.rmax=Math.max(s.rmax,r);
+    NB.rec(s,[s.t,r/1e6,Math.hypot(s.vx,s.vy)/1e3],0.1,300);
     if(p.trail){ s.trail.push([s.x,s.y]); if(s.trail.length>6000) s.trail.shift(); }
     // счётчик витков по накоплению угла
     const ang=Math.atan2(s.y,s.x);
@@ -848,6 +927,22 @@ orbit:{
       s.__stop=`Пройдено ${p.turns} витк(а): t = ${s.t.toFixed(2)} ч`; return; }
   },
   anchors(s,p){ return [{x:0,y:0},{x:s.x,y:s.y}]; },
+  /* Поле тетради: r(t) мечется между перигеем и апогеем, которые заданы
+     энергией и моментом импульса; скорость в каждой точке — по формуле
+     vis-viva v² = μ(2/r − 1/a). Пунктир — формулы, линия — интегрирование. */
+  margin(s,p){
+    const F=NB.fmt, o=this.orbitInfo(s,p), mu=o.S.mu, ell=o.e<1&&o.a>0;
+    const rp=ell?o.a*(1-o.e)/1e6:NaN, ra=ell?o.a*(1+o.e)/1e6:NaN, T=Math.max(s.t,ell?Math.min(2.2*o.T/3600,1e4):24);
+    const lines=[{t:`v² = μ(2/r − 1/a) = ${F(o.v/1e3)}² (км/с)²`,c:'live'},
+      ell?{t:`T = 2π√(a³/μ) = ${F(o.T/3600)} ч,  e = ${F(o.e)}`,c:'theory'}:{t:`e = ${F(o.e)} ≥ 1 — орбита незамкнута`,c:'theory'},
+      {t:`E = v²/2 − μ/r = ${F(o.E/1e6)} МДж/кг,  L/2 = ${F(o.L/2e10)}·10¹⁰ м²/с`,c:'ink'}];
+    const visviva=r=>{ const v2=mu*(2/(r*1e6)-1/o.a); return v2>0?Math.sqrt(v2)/1e3:NaN; };
+    return { lines, plots:[
+      {title:'расстояние r(t), 10³ км: между перигеем и апогеем',xl:'t, ч',x0:0,x1:T,y0:0,
+       series:[{pts:NB.col(s,1),kind:'live'}].concat(ell?[{f:()=>rp,kind:'theory'},{f:()=>ra,kind:'theory'}]:[])},
+      {title:'скорость v(t), км/с; пунктир — v²= μ(2/r − 1/a)',xl:'t, ч',x0:0,x1:T,y0:0,
+       series:[{pts:NB.col(s,2),kind:'live'},{pts:(s.tr||[]).map(r=>[r[0],visviva(r[1])]),kind:'theory'}]} ]};
+  },
   /* геометрия орбиты из энергии и момента импульса */
   orbitInfo(s,p){
     const S=this.si(p), r=Math.hypot(s.x,s.y), v=Math.hypot(s.vx,s.vy);

@@ -1372,6 +1372,28 @@ atwood:{
     }
     return out;
   },
+  /* Список грузов с ускорением (вниз +) и натяжением нити, на которой висят. */
+  loads(p,sol){
+    const d=this.db(p), out=[];
+    for(const b of d.blocks) for(const port of this.portList(b)){
+      const it=d.items[b.id+':'+port]; if(!it||it.type!=='mass') continue;
+      const bot=port==='bot';
+      out.push({m:it.m, a:bot?sol.vars['aax:'+b.id]:sol.vars['a:'+b.id+':'+port], T:bot?sol.vars['Tbot:'+b.id]:sol.vars['T:'+b.id]});
+    }
+    return out;
+  },
+  /* Поле тетради: второй закон для каждого груза с числами и баланс
+     мощностей — идеальная нить работы не совершает, Σ T·a = 0. */
+  margin(s,p){
+    if(!this.validate(p).ok) return null;
+    const sol=this.solve(p); if(sol.status!=='ok') return null;
+    const F=NB.fmt, L=this.loads(p,sol);
+    const lines=[{t:'m a = m g − T   (a вниз +)',c:'ink'}];
+    L.slice(0,5).forEach((q,i)=>lines.push({t:`${i+1}) ${F(q.m)}·${F(q.a)} = ${F(q.m*p.g)} − ${F(q.T)}`,c:'live'}));
+    const P=L.reduce((z,q)=>z+q.T*q.a,0);
+    lines.push({t:`Σ T·a = ${F(Math.abs(P)<1e-9?0:P)} — нить работы не совершает`,c:'theory'});
+    return {lines,plots:[]};
+  },
   presets:[
     {name:'Классическая машина Атвуда',values:{__preset:'classic',g:10,mnew:10}},
     {name:'Равные массы: равновесие',values:{__preset:'equal',g:10,mnew:15}},

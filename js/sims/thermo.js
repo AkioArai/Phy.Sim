@@ -991,6 +991,21 @@ bernoulli:{
     const D=2*Math.sqrt(A/Math.PI);              // эквивалентный диаметр круглой трубы
     return L.rho*this.vAt(p,x)*D/L.mu;
   },
+  /* Поле тетради: Бернулли в узком месте с числами и вдоль трубы
+     H + v²/2g + y = const — сумма трёх «высот» не меняется. */
+  margin(s,p){
+    const F=NB.fmt, g=p.g, v1=this.vAt(p,this.X0), v2=this.vAt(p,0), H2=this.headAt(p,0);
+    const E=p.H1+v1*v1/(2*g);
+    return { lines:[
+      {t:`v = Q/A:  v₁ = ${F(v1)},  v₂ = ${F(v2)} м/с`,c:'live'},
+      {t:`H₂ = H₁ + (v₁² − v₂²)/2g − Δy = ${F(H2)} м`,c:'live'},
+      {t:`H + v²/2g + y = ${F(E)} м везде`,c:'theory'},
+      H2<0?{t:'H₂ < 0: в горле разрежение',c:'theory',b:true}:{t:`p₂ = ρ g H₂ = ${F(this.pAt(p,0)/1000)} кПа`,c:'ink'}],
+      plots:[{title:'напоры вдоль трубы: H(x), v²/2g, сумма',xl:'x, м',x0:this.X0,x1:this.X1,
+        y0:Math.min(0,H2-0.3),y1:Math.max(E,p.H1)*1.08,
+        series:[{f:x=>this.headAt(p,x),kind:'live'},{f:x=>{const v=this.vAt(p,x); return v*v/(2*g);},kind:'live',color:'--ink-3'},
+          {f:x=>this.headAt(p,x)+Math.pow(this.vAt(p,x),2)/(2*g)+this.yAt(p,x),kind:'theory'}]}]};
+  },
   init(p){
     const parts=[];
     for(let i=0;i<90;i++) parts.push({x:this.X0+Math.random()*(this.X1-this.X0),

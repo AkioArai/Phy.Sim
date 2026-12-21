@@ -428,6 +428,8 @@ function viewInFrame(def,params){
     const r={l:q.left-w.left-6,t:q.top-w.top-6,r:q.right-w.left+6,b:q.bottom-w.top+6};
     if(r.r<=0||r.b<=0||r.l>=CW||r.t>=CH) continue;
     prep_.push(r); }
+  if(def.margin&&typeof NB!=='undefined'){ const a0=A(), R=a0&&NB.cardRect(Object.assign({},a0,{pages:null}));
+    if(R) prep_.push({l:R.l-6,t:R.t-6,r:R.l+R.w+10,b:R.t+R.h+10}); }
   if(!prep_.length) return f;
   const Ls=[0,...prep_.map(r=>r.r)], Rs=[CW,...prep_.map(r=>r.l)], Ts=[0,...prep_.map(r=>r.b)], Bs=[CH,...prep_.map(r=>r.t)];
   let best=null;
@@ -567,7 +569,7 @@ function sceneBlocks(g,rects){
   return out_.length>1?out_:null;
 }
 function pagesWanted(a){
-  return a&&a.def&&a.def.schema&&typeof isNarrow==='function'&&isNarrow()
+  return a&&a.def&&(a.def.schema||a.def.margin)&&typeof isNarrow==='function'&&isNarrow()
     &&CW<620&&CH>CW*0.9&&CH>=140&&prefGet('panelPages')!==false
     // у сцен с PV-диаграммой и прочими панелями поверх холста место уже поделено
     &&!['hud','energybox','pvbox','histobox','cmpbox'].some(id=>{ const el=document.getElementById(id);
@@ -579,10 +581,16 @@ function pagedView(a,v){
   const D0=DPR; DPR=2; let g=null;
   try{ g=inkTraceAt(a,v,true); }catch(_){ g=null; } finally{ DPR=D0; }
   if(!g||!g.grid) return v;
-  const pr=typeof a.def.pageRects==='function'?a.def.pageRects(a.params):a.def.pageRects, bl=pr?sceneBlocks(g,pr):inkBlocks(g); if(!bl) return v;
+  const pr=typeof a.def.pageRects==='function'?a.def.pageRects(a.params):a.def.pageRects;
+  let bl=pr?sceneBlocks(g,pr):inkBlocks(g);
+  /* Сцена с полем тетради: даже если сама помещается целиком, поле
+     графиков и формул идёт отдельной частью после неё */
+  if(!bl&&a.def.margin) bl=[{l:0,t:0,r:g.nx-1,b:g.ny-1}];
+  if(!bl) return v;
   const k0=PX_PER_M*v.scale, sc=1/g.k;
   const toW=(px,py)=>[v.x+(px-CW/2)/k0, v.y-(py-CH/2)/k0];
   const rects=bl.map(b=>{ const [x0,y1]=toW(b.l*sc,b.t*sc), [x1,y0]=toW((b.r+1)*sc,(b.b+1)*sc); return {x0,x1,y0,y1}; });
+  if(a.def.margin&&typeof NB!=='undefined'&&NB.cardSpec(a)) rects.push(Object.assign({card:true},rects[rects.length-1]));
   const key=rects.length+':'+a.def.title;
   const k=prev&&prev.key===key?Math.min(prev.k,rects.length-1):0;
   a.pages={rects,k,key,base:Object.assign({},v)};
@@ -600,7 +608,8 @@ function pageView(a){
    край кадра, иначе выглядят обрезанными кусками. */
 function pageMask(ctx){
   const a=A(); if(!a||!a.pages) return;
-  const r=a.pages.rects[a.pages.k], [x0,y0]=toScreen(r.x0,r.y1), [x1,y1]=toScreen(r.x1,r.y0), p=8;
+  const r=a.pages.rects[a.pages.k]; if(r.card) return;             // поле тетради закрывает холст само
+  const [x0,y0]=toScreen(r.x0,r.y1), [x1,y1]=toScreen(r.x1,r.y0), p=8;
   ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle=VIEW._halo||css('--canvas')||'#fff'; ctx.globalAlpha=0.82;
   ctx.beginPath(); ctx.rect(0,0,CW,CH); ctx.rect(x0-p,y0-p,x1-x0+2*p,y1-y0+2*p); ctx.fill('evenodd');
@@ -627,15 +636,22 @@ function refineByInk(a,v){
   const sl=inkTrace(a,v); if(!sl) return v;
   const bw=Math.max(1,sl.r-sl.l), bh=Math.max(1,sl.b-sl.t);
   const fieldOf=prefGet('fitMargin')!=null?+prefGet('fitMargin'):0.88;
-  let k=Math.min(CW*fieldOf/bw, CH*fieldOf/bh);
-  /* только увеличиваем: что «вылезает» за кадр — это силовые линии и оси,
-     они и должны уходить за край */
-  if(k<1.12) return v;
-  k=Math.min(k,3);
+  /* Поле тетради слева занимает свою полосу: рисунок вписываем справа от
+     него и при нужде уменьшаем, чтобы подписи не ушли под карточку */
+  const R=a.def.margin&&typeof NB!=='undefined'?NB.cardRect(Object.assign({},a,{pages:null})):null;
+  const fl=R?R.l+R.w+12:0, fw=CW-fl;
+  let k=Math.min(fw*fieldOf/bw, CH*fieldOf/bh);
+  /* без поля только увеличиваем: что «вылезает» за кадр — это силовые
+     линии и оси, они и должны уходить за край */
+  if(!R&&k<1.12) return v;
+  if(R&&sl.l>=fl&&k<1.12) k=1;
+  k=clamp(k,R?0.35:1,3);
   const ppm0=PX_PER_M*v.scale;
   const cx=(sl.l+sl.r)/2, cy=(sl.t+sl.b)/2;                          // центр следа на экране
   const wx=v.x+(cx-CW/2)/ppm0, wy=v.y-(cy-CH/2)/ppm0;               // он же в мире
-  return Object.assign({},v,{x:wx,y:wy,scale:clamp(v.scale*k,ZMIN,ZMAX)});
+  const sc=clamp(v.scale*k,ZMIN,ZMAX), k1=PX_PER_M*sc, shift=(fl+fw/2-CW/2)/k1;   // центр следа — в центр свободной полосы
+  if(R&&k===1&&sl.l>=fl) return v;
+  return Object.assign({},v,{x:wx-shift,y:wy,scale:sc});
 }
 function fitView(){ const a=A(); if(!a) return;
   let v=viewInFrame(a.def,a.params);
