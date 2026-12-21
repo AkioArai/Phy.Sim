@@ -574,6 +574,35 @@ const res = await page.evaluate(() => {
     check('rlc: ½U₀I₀cos φ = ½I₀²R', 0.5 * r.pr.U0 * k.I0 * Math.cos(k.phi), 0.5 * k.I0 ** 2 * r.pr.R, 1e-12);
     check('rlc: на f₀ ток I₀ = U₀/R', r.d.calc(r.pr, r.d.f0(r.pr)).I0, r.pr.U0 / r.pr.R, 1e-12);
   }
+  { /* Квантовый раздел: графики на полях, сцены — сам опыт */
+    const bb = marginOk('blackbody', {}, 0.5), p = bb.pr, M = bb.d.margin(bb.st, p).plots[0];
+    check('blackbody: λmax·T = b (закон Вина)', bb.d.λmax(p.T) * 1e-9 * p.T, 2.897771955e-3, 1e-12);
+    let best = 0, lb = 0; for (let l = 1; l < M.x1; l += 0.5) { const y = M.series[0].f(l); if (y > best) { best = y; lb = l; } }
+    check('blackbody: максимум кривой на полях — в λmax', lb, bb.d.λmax(p.T), 2e-3);
+    const fe = marginOk('fermi', { metal: 'cu' }, 0.5);
+    check('fermi: EF меди = 7,0 эВ', fe.d.EF(fe.pr), 7.04, 0.01);
+    check('fermi: f(EF) = 1/2 при любой T', fe.d.f(Object.assign({}, fe.pr, { T: 1234 }), fe.d.EF(fe.pr)), 0.5, 1e-12);
+    const pe = marginOk('periodic', { Z: 18 }, 0.1), ion = pe.d.ion;
+    truth('periodic: пики энергии ионизации — у благородных газов', [2, 10, 18].every(z => ion[z] > ion[z - 1] && ion[z] > ion[z + 1]));
+    const rf = marginOk('relforce', {}, 6), tn = rf.st.t, h = rf.d.hOf(rf.pr), g = rf.d.γ(rf.pr, tn);
+    check('relforce: работа поля F·x = (γ − 1)mc²', rf.d.F(rf.pr) * rf.d.x(rf.pr, tn), (g - 1) * h.m * 299792458 ** 2, 1e-9);
+    truth('relforce: v < c при любом t', [1, 10, 1e3, 1e6].every(t => rf.d.β(rf.pr, t * rf.d.τ(rf.pr) * 1e9) < 1));
+    { // bands: число живых пар флуктуирует около n₀ = 4·10⁶·e^(−Eg/2kT) (закон Литтла: темп × время жизни)
+      let sum = 0, k = 0;
+      const o = run('bands', { mat: 'si', T: 500 }, 600, (st, pr, d, n) => { if (n > 24000 && n % 24 === 0) { sum += st.pairs.length; k++; } });
+      marginOk('bands', { mat: 'si', T: 500 }, 1);
+      check('bands: среднее число пар = n₀', sum / k, o.d.nStar(o.pr), 0.1);
+      truth('bands: у металла пар нет, у алмаза при 300 К — тоже', run('bands', { mat: 'metal' }, 20).st.pairs.length === 0 && run('bands', { mat: 'diamond' }, 20).st.pairs.length === 0);
+    }
+    { // pauli: заполнение живое, но кончается ровно на Z; ни в одной подоболочке больше 2(2l+1)
+      const o = marginOk('pauli', { Z: 26 }, 26 * 0.45 + 0.1);
+      check('pauli: заполнилось ровно Z электронов', o.d.shown(o.st, o.pr), 26, 0);
+      let ok = true; for (let Z = 1; Z <= 36; Z++) { const f = o.d.fill({ Z }); ok = ok && f.reduce((a, q) => a + q.e, 0) === Z && f.every(q => q.e <= 2 * (2 * q.l + 1)); }
+      truth('pauli: сумма по подоболочкам = Z, ёмкость 2(2l + 1) не превышена (Z = 1…36)', ok);
+    }
+    marginOk('crystal', { kind: 'covalent' }, 0.5);
+  }
+
 
 
 
