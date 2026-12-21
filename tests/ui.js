@@ -2260,10 +2260,11 @@ async function watchdog(b) {
         const rgb = s => s.match(/\d+/g).map(Number), r = {};
         r.redColor = [650, 700, 750, 780].every(l => { const [R, G, B] = rgb(WAVES7.waveColor(l)); return R > G + 40 && R > B + 40; });
         r.flatly = ['blackbody', 'relforce', 'rutherford'].every(id => !/create(Radial|Linear)Gradient/.test(String(SIMS[id].draw)));
-        r.narrowly = SIMS.photoeffect.fit({ graph: true }, { W: 390, H: 700 }).y < -1 && SIMS.photoeffect.fit({ graph: true }, { W: 1200, H: 700 }).y > -1;
+        // журнал фотоэффекта — на полях тетради, в холсте только установка и кнопки
+        r.narrowly = typeof SIMS.photoeffect.margin === 'function' && !/graphOf/.test(String(SIMS.photoeffect.draw));
         return r;
       });
-      ok('спектр за 680 нм красный, тепловые и релятивистские сцены плоские, фотоэффект перестраивается на телефоне',
+      ok('спектр за 680 нм красный, тепловые и релятивистские сцены плоские, журнал фотоэффекта на полях',
         Object.values(t2).every(v => v === true), t2);
     }
 

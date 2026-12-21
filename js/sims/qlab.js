@@ -322,8 +322,13 @@ const LAB={
   /* ---------------- вписывание: широкая и узкая раскладки ---------------- */
   /* стандартный стенд: установка 8,4×7,2 слева и пульт 7,6×7,2 справа;
      на узком экране пульт уходит под установку */
-  layout_(){ return this.narrowly()?{ax:0,ay:4.0,px:-3.8,py:-4.1}:{ax:-4.6,ay:0,px:0.5,py:0}; },
-  fitBench(vp){ return this.narrowly(vp)?this.fitted(vp,8.9,15.8,0,0):this.fitted(vp,17.6,7.9,-0.4,0); },
+  /* стенд: установка 8,4×7,2 по центру, под ней строка кнопок пульта;
+     графики журнала — на полях тетради (margin сцены) */
+  layout_(){ return {ax:0,ay:0.5,px:-3.8,py:-3.45}; },
+  fitBench(vp){ return this.fitted(vp,9.0,8.9,0,-0.05); },
+  /* серии для NB.miniPlot: прямая МНК и бегунок развёртки */
+  fitLine(R,x0,x1){ return {pts:[[x0,R.a*x0+R.b],[x1,R.a*x1+R.b]],kind:'live'}; },
+  cursor(x,y1){ return {pts:[[x,0],[x,y1]],kind:'live',color:'--ink-3'}; },
   narrowly(vp){ const W=(vp&&vp.W)||(typeof CW!=='undefined'?CW:460), H=(vp&&vp.H)||(typeof CH!=='undefined'?CH:320); return W<1.05*H; },
   fitted(vp,w,h,cx,cy){ return ART.fitBox(vp,w,h,cx,cy); }
 };
