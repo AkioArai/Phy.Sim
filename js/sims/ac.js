@@ -60,6 +60,15 @@ rlc:{
     s.t=t;
   },
   anchors(s,p){ return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, k=this.calc(p), f0=this.f0(p);
+    return {lines:[{t:`Z = √(R² + (XL − XC)²) = √(${F(p.R)}² + (${F(k.XL)} − ${F(k.XC)})²) = ${F(k.Z)} Ом`,c:'theory'},
+      {t:`I₀ = U₀/Z = ${F(k.I0)} А, φ = ${F(k.phi*180/Math.PI)}°`},
+      {t:`f₀ = 1/(2π√LC) = ${F(f0)} Гц`,c:'theory'},
+      {t:`P = ½U₀I₀cos φ = ${F(0.5*p.U0*k.I0*Math.cos(k.phi))} Вт = ½I₀²R`,c:'live'}],
+      plots:[{title:'резонансная кривая I₀(f), А',xl:'f, Гц',x0:5,x1:200,y0:0,y1:p.U0/p.R*1.1,dot:[p.f,k.I0],
+        series:[{f:f=>this.calc(p,f).I0,kind:'theory'}]}]};
+  },
   readouts(s,p){
     const m=this.inst(p,s.t*1e-3), k=m.k;
     return [['t',s.t,'мс'],

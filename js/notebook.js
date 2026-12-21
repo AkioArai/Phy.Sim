@@ -124,7 +124,7 @@ NB.card=function(ctx,a){
   for(const L of spec.lines||[]){
     const o=typeof L==='string'?{t:L}:L; if(y>R.t+R.h-6) break;
     ctx.font=(o.b?'600 ':'')+sceneFont(fs); ctx.fillStyle=col[o.c]||ink;
-    NB.fitText(ctx,o.t,x,y,W); y+=lh;
+    NB.fitText(ctx,o.t.replace(/_/g,''),x,y,W); y+=lh;   // «F_max» в тетради пишется как Fmax
   }
   const plots=spec.plots||[]; if(plots.length){
     const room=R.t+R.h-C.pad-(y-lh/2), ph=Math.max(40,Math.min(big?220:C.plotH,room/plots.length-(2*fs+22)));

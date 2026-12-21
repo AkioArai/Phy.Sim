@@ -86,6 +86,16 @@ efield:{
     s.t+=dt;
   },
   anchors(s,p){ return this.charges(p).map(c=>({x:c.x,y:c.y})).concat([{x:p.tx,y:p.ty}]); },
+  /* Поле тетради: закон Кулона и принцип суперпозиции с числами —
+     вклад каждого заряда в точке пробы, и |E| вдоль горизонтали через пробу. */
+  margin(s,p){
+    const F=NB.fmt, cs=this.charges(p), E=this.fieldAt(p,p.tx,p.ty), r=cs.length>=2?Math.hypot(cs[1].x-cs[0].x,cs[1].y-cs[0].y):0;
+    const lines=[{t:`F = k|q₁q₂|/r² = 8,99·10⁹·${F(Math.abs(cs[0].q*cs[1].q)*1e18)}·10⁻¹⁸/${F(r*r)} = ${F(this.coulomb(p)*1e9)} нН`,c:'theory'}];
+    cs.forEach((c,i)=>{ const d=Math.hypot(p.tx-c.x,p.ty-c.y); lines.push({t:`E${'₁₂₃'[i]} = k|q|/r² = ${F(this.k*Math.abs(c.q)/(d*d))} Н/Кл (r = ${F(d)} м)`,c:'ink'}); });
+    lines.push({t:`|ΣE| = ${F(E.mag)} Н/Кл — векторная сумма`,c:'live'});
+    return {lines,plots:[{title:`|E| вдоль y = ${F(p.ty)} м, Н/Кл`,xl:'x, м',x0:-6,x1:6,y0:0,dot:[p.tx,E.mag],
+      series:[{f:x=>Math.min(this.fieldAt(p,x,p.ty).mag,E.mag*6+1),kind:'live'}]}]};
+  },
   readouts(s,p){
     const F=this.coulomb(p), E=this.fieldAt(p,p.tx,p.ty);
     const Fon=E.mag*Math.abs(p.qt)*1e-9;
@@ -303,7 +313,7 @@ gauss:{
     for(const c of this.charges(p)) if(Math.hypot(c.x-p.gx,c.y-p.gy)<p.gr) Q+=c.q;
     return Q;
   },
-  /* численный поток Φ = ∮ E·n dl по окружности. Для 2D-поля E=kq/r он равен 2πk·Q_внутр
+  /* численный поток Φ = ∮ E·n dl по окружности. Для 2D-поля E=kq/r он равен 2πk·Qвнутр
      и НЕ зависит от радиуса — двумерный аналог теоремы Гаусса. */
   flux(p){
     const N=240; let Phi=0;
@@ -316,7 +326,25 @@ gauss:{
     }
     return Phi;
   },
-  fluxTheory(p){ return 2*Math.PI*this.k*this.enclosed(p); },   // 2πk·Q_внутр
+  fluxTheory(p){ return 2*Math.PI*this.k*this.enclosed(p); },   // 2πk·Qвнутр
+  /* Поле тетради: поток, посчитанный по окружности, против 2πk·Qвнутр
+     при разных радиусах — ступенька меняется только когда заряд пересекает
+     поверхность. Поток считается по 120 точкам: заряд у самой границы даёт
+     скачок (интеграл сингулярен), он виден как выброс линии. */
+  margin(s,p){
+    const F=NB.fmt, Phi=this.flux(p), Pt=this.fluxTheory(p), R1=8;
+    const at=R=>{ const q=Object.assign({},p,{gr:R}); let Ph=0; const N=120;
+      for(let i=0;i<N;i++){ const a=i/N*2*Math.PI, E=this.fieldAt(q,q.gx+R*Math.cos(a),q.gy+R*Math.sin(a)); Ph+=(E.Ex*Math.cos(a)+E.Ey*Math.sin(a))*2*Math.PI*R/N; } return Ph; };
+    const key=JSON.stringify(this.charges(p))+'|'+p.gx+'|'+p.gy;
+    if(!this._gk||this._gk.key!==key){ const L=[]; for(let i=1;i<=40;i++){ const R=R1*i/40; L.push([R,at(R)]); } this._gk={key,L}; }
+    const live=this._gk.L;
+    const lim=Math.max(1,...this.charges(p).map(c=>2*Math.PI*this.k*Math.abs(c.q)))*1.3;
+    return { lines:[{t:`Qвнутр = ${F(this.enclosed(p)*1e9)} нКл`,c:'ink'},
+      {t:`∮E·n dl = ${F(Phi)}  (численно)`,c:'live'},
+      {t:`2πk·Qвнутр = ${F(Pt)} — от R не зависит`,c:'theory'}],
+      plots:[{title:'поток Φ от радиуса поверхности',xl:'R, м',x0:0,x1:R1,y0:-lim,y1:lim,dot:[p.gr,Phi],
+        series:[{pts:live.map(q=>[q[0],Math.max(-lim,Math.min(lim,q[1]))]),kind:'live'},{f:R=>this.fluxTheory(Object.assign({},p,{gr:R})),kind:'theory'}]}]};
+  },
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt;
   },
@@ -417,7 +445,7 @@ gauss:{
 
     // сводка потока
     const Phi=this.flux(p);
-    v.label(ctx,`Q_внутр = ${(Qin*1e9).toFixed(1)} нКл`,p.gx,p.gy+p.gr,-40,16,ink3);
+    v.label(ctx,`Qвнутр = ${(Qin*1e9).toFixed(1)} нКл`,p.gx,p.gy+p.gr,-40,16,ink3);
     v.label(ctx,`поток Φ ≈ Q/ε₀`,p.gx,p.gy+p.gr,-30,30,ink3);
   }
 }
@@ -478,6 +506,17 @@ charged:{
   },
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt;
+  },
+  /* Поле тетради: закон для формы тела с числами и E(r) — внутри шара
+     линейно, снаружи 1/r²; у нити 1/r; у плоскости — постоянная. */
+  margin(s,p){
+    const F=NB.fmt, d=this.distOf(p,p.px,p.py), E=this.fieldMag(p,d), Q=p.Q*1e-9;
+    const law={sphere:d<=p.R?`внутри: E = kQr/R³ = ${F(E)} В/м`:`снаружи: E = kQ/r² = 8,99·${F(Q*1e9)}/${F(d*d)} = ${F(E)} В/м`,
+      line:`нить: E = 2kλ/r, λ = Q/2R = ${F(Q/(2*p.R)*1e9)} нКл/м → ${F(E)} В/м`,
+      plane:`плоскость: E = 2πkσ, σ = Q/πR² → ${F(E)} В/м`}[p.shape];
+    return { lines:[{t:law,c:'live'},{t:'Гаусс: E·(площадь) = Qвнутр/ε₀',c:'theory'}],
+      plots:[{title:'поле от расстояния E(r), В/м',xl:'r, м',x0:0.05,x1:10,y0:0,y1:Math.abs(this.fieldMag(p,p.shape==='sphere'?p.R:0.3))*1.15,dot:[d,Math.abs(E)],
+        series:[{f:r=>Math.abs(this.fieldMag(p,r)),kind:'theory'}]}]};
   },
   dragPoints(p){ return [{x:p.px,y:p.py}]; },
   dragMove(p,idx,x,y){ p.px=Math.round(x*10)/10; p.py=Math.round(y*10)/10; },
@@ -649,6 +688,16 @@ capacitor:{
   step(s,dt,p){ s.t+=dt;
   },
   anchors(s,p){ return [{x:0,y:0}]; },
+  /* Поле тетради: цепочка C → Q → E → W с числами и C(d) — гипербола:
+     сблизили пластины вдвое — ёмкость вдвое больше. */
+  margin(s,p){
+    const F=NB.fmt, c=this.calc(p);
+    return { lines:[{t:`C = εε₀S/d = ${F(c.eps)}·8,85·${F(c.S)}/${F(c.d)} = ${F(c.C*1e12)} пФ`,c:'theory'},
+      {t:`Q = CU = ${F(c.Q*1e9)} нКл,  E = U/d = ${F(c.E)} В/м`,c:'live'},
+      {t:`W = CU²/2 = ${F(c.W*1e9)} нДж = u·S·d (u = ε₀εE²/2)`,c:'ink'}],
+      plots:[{title:'ёмкость от зазора C(d), пФ',xl:'d, мм',x0:0.5,x1:10,y0:0,dot:[p.gap,c.C*1e12],
+        series:[{f:g=>c.eps*this.eps0*c.S/(g*1e-3)*1e12,kind:'theory'}]}]};
+  },
   readouts(s,p){
     const c=this.calc(p);
     return [['напряжение U',p.volt,'В'],
@@ -1226,6 +1275,17 @@ resistors:{
   },
 
   init(p){ this.netOf(p); return {t:0,flow:0,event:null,__stop:null}; },
+  /* Поле тетради: закон Ома для всей цепи и для каждого резистора с числами
+     и две проверки — Кирхгоф в узлах и баланс мощностей. */
+  margin(s,p){
+    const F=NB.fmt, c=this.calc(p);
+    if(c.status!=='ok') return null;
+    const lines=[{t:`I = U/R_экв = ${F(p.U)}/${F(c.Req)} = ${F(c.I*1000)} мА`,c:'theory'}];
+    for(const e of c.els.filter(e=>e.type==='R').slice(0,5)) lines.push({t:`R${this.sub(e.idx)}: ${F(Math.abs(e.I)*1000)} мА · ${F(e.R)} Ом = ${F(Math.abs(e.dU))} В`,c:'live'});
+    lines.push({t:`ΣI в узлах: невязка ${F(Math.abs(c.kcl)<1e-12?0:c.kcl)} А`,c:'ink'},
+      {t:`ΣI²R − UI = ${F(Math.abs(c.Psum-c.Psrc)<1e-12?0:c.Psum-c.Psrc)} Вт`,c:'ink'});
+    return {lines,plots:[]};
+  },
   step(s,dt,p){
     s.t+=dt;
     const c=this.calc(p);

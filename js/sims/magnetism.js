@@ -64,10 +64,36 @@ magnetism:{
       const ca=Math.cos(a), sa=Math.sin(a);
       s.vx=ca*vx+sa*vy; s.vy=-sa*vx+ca*vy;
       if(p.d3) s.z+=(p.vpar||0)*dt;
+      NB.rec(s,[s.t,s.y],0.02,500);
       if(p.trail){ s.trail.push([s.x,s.y,s.z]); if(s.trail.length>(p.d3?1400:600)) s.trail.shift(); }
     }
   },
   anchors(s,p){ if(p.scene==='lorentz') return [{x:s.x,y:s.y}]; return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt;
+    if(p.scene==='lorentz'){
+      const w=this.omega(p), R=this.radius(p), v0=p.v0;
+      const yth=t=>Math.abs(w)<1e-12?0:-v0*(1-Math.cos(w*t))/w;
+      const T=Math.abs(w)>1e-12?2*Math.PI/Math.abs(w):Infinity, t1=Math.max(2,Math.min(3*T,20),s.t);
+      return {lines:[{t:`R = mv/(|q|B) = ${F(p.m)}·${F(v0)}/(${F(Math.abs(p.q))}·${F(p.B)}) = ${F(R)} м`,c:'theory'},
+        {t:`T = 2πm/(|q|B) = ${F(T)} с, от v не зависит`,c:'theory'},
+        {t:`|v| = ${F(Math.hypot(s.vx,s.vy))} м/с — сила ⊥ v, работы не совершает`,c:'live'}],
+        plots:[{title:'координата y(t), м',xl:'t, с',x0:0,x1:t1,dot:[s.t,s.y],
+          series:[{f:yth,kind:'theory'},{pts:NB.col(s,1),kind:'live'}]}]};
+    }
+    if(p.scene==='wire'){
+      const mu0=1.2566e-6, I=Math.abs(p.I);
+      return {lines:[{t:`B = μ₀I/2πr = 0,2·${F(I)}/1 = ${F(mu0*I/(2*Math.PI)*1e6)} мкТл (r = 1 м)`,c:'theory'},
+        {t:'линии — окружности; направление по правилу буравчика',c:'ink'}],
+        plots:[{title:'поле провода B(r), мкТл',xl:'r, м',x0:0.2,x1:5,y0:0,dot:[1,mu0*I/(2*Math.PI)*1e6],
+          series:[{f:r=>mu0*I/(2*Math.PI*r)*1e6,kind:'theory'}]}]};
+    }
+    const Fa=Math.abs(p.I)*p.wireLen*p.B;
+    return {lines:[{t:`F = BIL = ${F(p.B)}·${F(Math.abs(p.I))}·${F(p.wireLen)} = ${F(Fa)} Н`,c:'theory'},
+      {t:'направление — правило левой руки',c:'ink'}],
+      plots:[{title:'сила Ампера F(I), Н',xl:'I, А',x0:-10,x1:10,dot:[p.I,p.I*p.wireLen*p.B],
+        series:[{f:i=>i*p.wireLen*p.B,kind:'theory'}]}]};
+  },
   readouts(s,p){
     if(p.scene==='lorentz'){
       const speed=Math.hypot(s.vx,s.vy), R=this.radius(p), w=Math.abs(this.omega(p));
@@ -288,6 +314,23 @@ battery:{
     if(p.topo==='series'){ (s.hist||(s.hist=[])).push([s.t,r.isrc*1000,s.capV.C1||0]); if(s.hist.length>900) s.hist.splice(0,s.hist.length-900); }
   },
   anchors(s,p){ return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt;
+    if(p.topo==='series'){
+      const tau=p.R1*p.C1/1000, I0=p.U/p.R1, h=s.hist||[];
+      const pts=h.map(r=>[r[0],r[1]]);
+      return {lines:[{t:`τ = RC = ${F(p.R1)} кОм·${F(p.C1)} мкФ = ${F(tau)} с`,c:'theory'},
+        {t:`I = (ℰ/R)exp(−t/τ) = ${F(I0)}·exp(−${F(s.t/tau)}) = ${F(I0*Math.exp(-s.t/tau))} мА`,c:'theory'},
+        {t:`расчёт цепи: I = ${F(s.isrc*1000)} мА, Uc = ${F(s.capV.C1||0)} В`,c:'live'}],
+        plots:[{title:'ток зарядки I(t), мА',xl:'t, с',x0:0,x1:Math.max(5*tau,s.t),y0:0,y1:I0*1.1,dot:[s.t,s.isrc*1000],
+          series:[{f:t=>I0*Math.exp(-t/tau),kind:'theory'},{pts,kind:'live'}]}]};
+    }
+    const net=this.build(p), lines=[{t:`ЭДС ${F(p.U)} В, ток батареи ${F(s.isrc*1000)} мА`,c:'live'}];
+    let P=0;
+    for(const c of net.comps) if(c.type==='R'){ const V=Math.abs(s.volts[c.n1]-s.volts[c.n2]); P+=V*V/c.value; lines.push({t:`${c.id}: U = ${F(V)} В, I = U/R = ${F(V/c.value*1000)} мА`,c:'theory'}); }
+    lines.push({t:`ΣU²/R = ${F(P*1000)} мВт = ℰI = ${F(p.U*s.isrc*1000)} мВт`,c:'ink'});
+    return {lines,plots:[]};
+  },
   readouts(s,p){
     const net=this.build(p);
     const out=[['t',s.t,'с'],['ЭДС батареи',p.U,'В'],['ток батареи I',s.isrc*1000,'мА']];
@@ -453,7 +496,7 @@ ampere:{
     return {Bx,By,mag:Math.hypot(Bx,By)};
   },
   /* численная циркуляция ∮B·ds по окружности радиуса ar вокруг центра —
-     должна равняться μ₀·I_охв (закон Ампера) и НЕ зависеть от радиуса */
+     должна равняться μ₀·Iохв (закон Ампера) и НЕ зависеть от радиуса */
   circulation(p){
     const N=360, R=p.ar; let sum=0;
     for(let i=0;i<N;i++){
@@ -468,6 +511,22 @@ ampere:{
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt; },
   anchors(s,p){ const w=this.wires(p); return w.length?w.map(q=>({x:q.x,y:q.y})):[{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, mu=this.mu0;
+    if(p.scene==='solen'){
+      const B=this.Bsolen(p);
+      return {lines:[{t:`B = μ₀(N/L)I = 1,257·${F(p.N/p.L)}·${F(p.I1)} = ${F(B*1e6)} мкТл`,c:'theory'},
+        {t:'внутри поле однородно, снаружи ≈ 0',c:'ink'}],
+        plots:[{title:'поле внутри B(I), мкТл',xl:'I, А',x0:-20,x1:20,dot:[p.I1,B*1e6],
+          series:[{f:i=>mu*(p.N/p.L)*i*1e6,kind:'theory'}]}]};
+    }
+    const circ=this.circulation(p), Ie=this.Ienc(p);
+    const lines=[{t:`∮B·dl = ${F(circ*1e6)} мкТл·м (сумма по 360 точкам)`,c:'live'},
+      {t:`μ₀Iохв = 1,257·${F(Ie)} = ${F(mu*Ie*1e6)} мкТл·м`,c:'theory'}];
+    if(p.scene==='two') lines.push({t:`F/L = μ₀I₁I₂/(2πd) = ${F(this.Fpair(p)*1e6)} мкН/м`,c:'theory'});
+    return {lines, plots:[{title:'циркуляция от радиуса контура, мкТл·м',xl:'r, м',x0:0.4,x1:6,dot:[p.ar,circ*1e6],
+      series:[{f:r=>{ let I=0; for(const w of this.wires(p)) if(Math.hypot(w.x,w.y)<r) I+=w.I; return mu*I*1e6; },kind:'theory'}]}]};
+  },
   readouts(s,p){
     if(p.scene==='solen'){
       const B=this.Bsolen(p);
@@ -581,7 +640,7 @@ ampere:{
         v.arrow(ctx,x,y,x-Math.sin(a)*0.5,y+Math.cos(a)*0.5,meas); }
       /* ЖИВОЙ ОБХОД: точка идёт по контуру и на ходу набирает ∮B·ds.
          Пройденная дуга подсвечивается, а счётчик показывает, как сумма
-         дорастает ровно до μ₀·I_охв — теорема о циркуляции прямо на глазах. */
+         дорастает ровно до μ₀·Iохв — теорема о циркуляции прямо на глазах. */
       {
         const per=4.5;                                  // секунд на полный обход
         const u=((s.t%per)+per)%per/per;                // доля пройденного пути
@@ -598,8 +657,8 @@ ampere:{
         v.label(ctx,`набрано ${(circ*u*1e6).toFixed(3)} мкТл·м`,px,py,10,-8,meas);
       }
       v.label(ctx,'контур Ампера',0,p.ar,-34,-8,meas);
-      v.label(ctx,`за полный обход ∮B·ds = ${(circ*1e6).toFixed(3)} мкТл·м = μ₀·I_охв`,0,-p.ar,-96,20,meas);
-      v.label(ctx,`I_охв = ${Ienc.toFixed(1)} А — не зависит от радиуса контура`,0,-p.ar,-86,34,ink3);
+      v.label(ctx,`за полный обход ∮B·ds = ${(circ*1e6).toFixed(3)} мкТл·м = μ₀·Iохв`,0,-p.ar,-96,20,meas);
+      v.label(ctx,`Iохв = ${Ienc.toFixed(1)} А — не зависит от радиуса контура`,0,-p.ar,-86,34,ink3);
     }
     // провода (⊙ / ⊗) — с пульсацией, отражающей ток
     for(const w of this.wires(p)){
@@ -667,7 +726,7 @@ biot:{
     }
     return {Bx,By,mag:Math.hypot(Bx,By)};
   },
-  /* аналитика на оси: B = μ₀ I R² / (2(R²+x²)^{3/2}) */
+  /* аналитика на оси: B = μ₀ I R² / (2(R²+x²)^1,5) */
   Baxis(p,x){ const R=p.R, I=p.I*p.turns; return this.mu0*I*R*R/(2*Math.pow(R*R+x*x,1.5)); },
   Bcenter(p){ return this.mu0*p.I*p.turns/(2*p.R); },
   init(p){ return {t:0,event:null,__stop:null}; },
@@ -675,6 +734,14 @@ biot:{
   dragPoints(p){ return [{x:p.px,y:p.py}]; },
   dragMove(p,idx,x,y){ p.px=Math.round(x*10)/10; p.py=Math.round(y*10)/10; },
   anchors(s,p){ return [{x:0,y:0},{x:p.px,y:p.py}]; },
+  margin(s,p){
+    const F=NB.fmt, Bc=this.Bcenter(p), B=this.Bat(p,p.px,p.py);
+    return {lines:[{t:`B₀ = μ₀NI/2R = μ₀·${F(p.turns*p.I)}/${F(2*p.R)} = ${F(Bc*1e6)} мкТл`,c:'theory'},
+      {t:`ось: B = μ₀NIR²/2(R²+x²)^1,5 = ${F(Math.abs(this.Baxis(p,p.px))*1e6)} мкТл`,c:'theory'},
+      {t:`сумма вкладов dl в точке: |B| = ${F(B.mag*1e6)} мкТл`,c:'live'}],
+      plots:[{title:'поле на оси B(x), мкТл',xl:'x, м',x0:-8,x1:8,y0:0,dot:[p.px,Math.abs(this.Baxis(p,p.px))*1e6],
+        series:[{f:x=>Math.abs(this.Baxis(p,x))*1e6,kind:'theory'}]}]};
+  },
   readouts(s,p){
     const B=this.Bat(p,p.px,p.py), Bc=this.Bcenter(p), Bax=this.Baxis(p,p.px);
     return [['ток I',p.I,'А'],['витков',p.turns,''],['радиус R',p.R,'м'],
@@ -819,6 +886,14 @@ magmat:{
     s.t+=dt;
   },
   anchors(s,p){ return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, u=this.u(p), Me=this.Meq(p), M=s.Mavg==null?s.M:s.Mavg;
+    const save=Object.assign({},p);
+    return {lines:[{t:`u = сцепление·B₀/T = ${F(u)},  Mравн = ${F(Me)}`,c:'theory'},
+      {t:`M (сглаженное) = ${F(M)},  доменов ${s.dom.length}`,c:'live'}],
+      plots:[{title:'намагниченность M(B₀)',xl:'B₀, мТл',x0:-10,x1:10,y0:-1,y1:1,dot:[p.Bext,M],
+        series:[{f:b=>{ save.Bext=b; return this.Meq(save); },kind:'theory'}]}]};
+  },
   readouts(s,p){
     const kind={ferro:'ферромагнетик',para:'парамагнетик',dia:'диамагнетик'}[p.kind];
     const u=this.u(p);
@@ -928,6 +1003,9 @@ induction:{
       s.x=p.x; s.v=(p._vdrag||0)*Math.exp(-dt*4);
       p._vdrag=s.v;
     }
+    { const fl=p.B*(s.x+4)*p.L, tr=s.tr, last=tr&&tr.length?tr[tr.length-1]:null;
+      const d=last&&s.t-last[0]>1e-9&&last[3]!=null&&Math.abs(fl-last[3])<p.B*p.L*2?-(fl-last[3])/(s.t-last[0]):NaN;
+      if(!last||s.t-last[0]>=0.02-1e-9) NB.rec(s,[s.t,isFinite(d)?-d:NaN,this.emf(p,s.v),fl],0.02,500); }
   },
   dragPoints(p){ return [{x:p.x,y:0}]; },
   dragMove(p,idx,x,y){
@@ -937,6 +1015,14 @@ induction:{
     p.x=nx;
   },
   anchors(s,p){ return [{x:s.x,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, v=s.v, E=this.emf(p,v), I=this.current(p,v);
+    return {lines:[{t:`ℰ = BLv = ${F(p.B)}·${F(p.L)}·${F(v)} = ${F(E)} В`,c:'theory'},
+      {t:`I = ℰ/R = ${F(I)} А, F = BIL = ${F(this.force(p,v))} Н`,c:'live'},
+      {t:`F·v = ${F(Math.abs(this.force(p,v)*v))} Вт = ℰI = ${F(Math.abs(E*I))} Вт`,c:'ink'}],
+      plots:[{title:'ЭДС ℰ(t): расчёт BLv и −dΦ/dt',xl:'t, с',x0:Math.max(0,s.t-8),x1:Math.max(8,s.t),dot:[s.t,E],
+        series:[{pts:NB.col(s,2),kind:'theory'},{pts:NB.col(s,1),kind:'live'}]}]};
+  },
   readouts(s,p){
     const v=s.v, E=this.emf(p,v), I=this.current(p,v), F=this.force(p,v);
     const area=(s.x+4)*p.L, flux=p.B*area;
@@ -1041,7 +1127,7 @@ lenz:{
       const w=Math.max(0,hi-lo);                       // ширина перекрытия
       return p.B*w*a;
     }
-    // магнит: поток убывает с расстоянием (диполь ~ 1/(d²+d0²)^{3/2})
+    // магнит: поток убывает с расстоянием (диполь ~ 1/(d²+d0²)^1,5)
     const d=Math.abs(x)+0.001, d0=0.7;
     return p.B*p.a*p.a*Math.pow(d0,3)/Math.pow(d*d+d0*d0,1.5);
   },
@@ -1066,6 +1152,7 @@ lenz:{
       s.x=p.x; s.v=(p._vdrag||0)*Math.exp(-dt*4);
       p._vdrag=s.v;
     }
+    NB.rec(s,[s.t,this.emf(p,s.x,s.v)],0.02,500);
   },
   dragPoints(p){ return [{x:p.x,y:0}]; },
   dragMove(p,idx,x,y){
@@ -1077,6 +1164,15 @@ lenz:{
     p.x=nx;
   },
   anchors(s,p){ return [{x:s.x,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, Ph=this.flux(p,s.x), E=this.emf(p,s.x,s.v);
+    return {lines:[{t:`Φ = ${F(Ph)} Вб, ℰ = −dΦ/dt = ${F(E)} В`,c:'live'},
+      {t:`I = ℰ/R = ${F(E/p.R)} А — ток мешает изменению потока`,c:'theory'}],
+      plots:[{title:'поток от положения Φ(x), Вб',xl:'x, м',x0:-6,x1:6,dot:[s.x,Ph],
+        series:[{f:x=>this.flux(p,x),kind:'theory'}]},
+        {title:'ЭДС ℰ(t), В',xl:'t, с',x0:Math.max(0,s.t-8),x1:Math.max(8,s.t),dot:[s.t,E],
+        series:[{pts:NB.col(s,1),kind:'live'}]}]};
+  },
   readouts(s,p){
     const F=this.flux(p,s.x), E=this.emf(p,s.x,s.v), I=E/p.R;
     const z=this.fieldZone();
@@ -1198,7 +1294,7 @@ generator:{
   /* генератор: 𝓔 = N·B·S·ω·sin(ωt) */
   emfGen(p,ang){ return p.Nturn*p.B*p.area*p.omega*Math.sin(ang); },
   emfAmp(p){ return p.Nturn*p.B*p.area*p.omega; },
-  /* RL: I(t) = (U/R)(1 − e^{−t/τ}), τ = L/R ; энергия W = ½LI² */
+  /* RL: I(t) = (U/R)(1 − exp(−t/τ)), τ = L/R ; энергия W = ½LI² */
   tau(p){ return p.Lind/p.Rres; },
   Irl(p,t){ return (p.Usrc/p.Rres)*(1-Math.exp(-t/this.tau(p))); },
   /* трансформатор: U₂/U₁ = N₂/N₁, мощность сохраняется */
@@ -1221,6 +1317,28 @@ generator:{
   },
   dragMove(p,idx,x,y){ p.ang=Math.round(((Math.atan2(y,x)*180/Math.PI)+360)%360); },
   anchors(s,p){ return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt;
+    if(p.mode==='gen'){
+      const A=this.emfAmp(p), E=this.emfGen(p,s.ang), w=p.omega;
+      return {lines:[{t:`ℰ₀ = NBSω = ${F(p.Nturn)}·${F(p.B)}·${F(p.area)}·${F(w)} = ${F(A)} В`,c:'theory'},
+        {t:`ℰ = ℰ₀ sin φ = ${F(E)} В, ℰд = ℰ₀/√2 = ${F(A/Math.SQRT2)} В`,c:'live'}],
+        plots:[{title:'ЭДС от угла рамки, В',xl:'φ, °',x0:0,x1:360,dot:[((s.ang*180/Math.PI)%360+360)%360,E],
+          series:[{f:a=>A*Math.sin(a*Math.PI/180),kind:'theory'}]}]};
+    }
+    if(p.mode==='rl'){
+      const tau=this.tau(p), Im=p.Usrc/p.Rres, I=this.Irl(p,s.t);
+      return {lines:[{t:`τ = L/R = ${F(p.Lind)}/${F(p.Rres)} = ${F(tau)} с`,c:'theory'},
+        {t:`I = (U/R)(1 − exp(−t/τ)) = ${F(Im)}·(1 − exp(−${F(s.t/tau)})) = ${F(I)} А`,c:'live'}],
+        plots:[{title:'ток катушки I(t), А',xl:'t, с',x0:0,x1:Math.max(5*tau,s.t),y0:0,y1:Im*1.1,dot:[s.t,I],
+          series:[{f:t=>Im,kind:'theory'},{f:t=>this.Irl(p,t),kind:'live'}]}]};
+    }
+    const tr=this.trans(p);
+    return {lines:[{t:`U₂ = U₁N₂/N₁ = ${F(p.U1)}·${F(p.N2)}/${F(p.N1)} = ${F(tr.U2)} В`,c:'theory'},
+      {t:`идеальный: U₁I₁ = U₂I₂, I₂ = I₁N₁/N₂`,c:'ink'}],
+      plots:[{title:'выход U₂(N₂), В',xl:'N₂',x0:10,x1:500,y0:0,dot:[p.N2,tr.U2],
+        series:[{f:n=>p.U1*n/p.N1,kind:'theory'}]}]};
+  },
   readouts(s,p){
     if(p.mode==='gen'){
       const E=this.emfGen(p,s.ang), A=this.emfAmp(p);

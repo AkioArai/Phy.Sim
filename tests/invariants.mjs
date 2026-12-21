@@ -471,6 +471,68 @@ const res = await page.evaluate(() => {
     check('pipe: закрытая, n = 2 → f = 3v/4L', o.d.f(o.pr), 3 * 331.3 / 2, 1e-12);
     marginOk('pipe', { kind: 'open', n: 3 }, 0.2);
   }
+  /* ---------- электричество и магнетизм ---------- */
+  { // efield, gauss, charged, capacitor, resistors
+    const e = marginOk('efield', {}, 0.1), cs = e.d.charges(e.pr);
+    let Ex = 0, Ey = 0; for (const c of cs) { const dx = e.pr.tx - c.x, dy = e.pr.ty - c.y, r = Math.hypot(dx, dy); Ex += e.d.k * c.q * dx / r ** 3; Ey += e.d.k * c.q * dy / r ** 3; }
+    check('efield: поле = сумма полей зарядов', e.d.fieldAt(e.pr, e.pr.tx, e.pr.ty).mag, Math.hypot(Ex, Ey), 1e-12);
+    const g = marginOk('gauss', {}, 0.1);
+    check('gauss: ∮E·n dl = 2πk·Q_внутр', g.d.flux(g.pr), g.d.fluxTheory(g.pr), 1e-9);
+    marginOk('charged', {}, 0.1); marginOk('charged', { shape: 'line' }, 0.1);
+    const ch = run('charged', { shape: 'sphere' }, 0.1).pr, D = SIMS.charged;
+    check('charged: поле шара непрерывно на поверхности', D.fieldMag(ch, ch.R * (1 - 1e-9)), D.fieldMag(ch, ch.R * (1 + 1e-9)), 1e-6);
+    const c = marginOk('capacitor', {}, 0.1), k = c.d.calc(c.pr);
+    check('capacitor: C = εε₀S/d', k.C, k.eps * c.d.eps0 * k.S / k.d, 1e-12);
+    check('capacitor: W = CU²/2', k.W, k.C * c.pr.volt ** 2 / 2, 1e-12);
+    for (const pr of SIMS.resistors.presets) { const q = run('resistors', pr.values, 0.05).pr, r = SIMS.resistors.calc(q);
+      if (r.status !== 'ok') continue;
+      truth(`resistors «${pr.name}»: Кирхгоф и баланс мощности`, Math.abs(r.kcl) < 1e-9 && Math.abs(r.Psum - r.Psrc) < 1e-9 * Math.max(1, r.Psrc), `невязка ${r.kcl}, ΔP ${r.Psum - r.Psrc}`); }
+  }
+  { // magnetism: точный поворот скорости — y(t) на круговой траектории
+    const o = marginOk('magnetism', {}, 6), w = o.d.omega(o.pr); let e = 0;
+    for (const r of o.st.tr) e = Math.max(e, Math.abs(r[1] + o.pr.v0 * (1 - Math.cos(w * r[0])) / w));
+    truth('magnetism: записанный y(t) = −v(1 − cos ωt)/ω', o.st.tr.length > 100 && e < 1e-9, `отклонение ${e}`);
+    marginOk('magnetism', { scene: 'wire' }, 0.1); marginOk('magnetism', { scene: 'force' }, 0.1);
+  }
+  { // ampere, biot
+    for (const ar of [1, 4, 6]) { const o = run('ampere', { scene: 'two', ar }, 0.05);
+      check(`ampere: ∮B·dl = μ₀I_охв (r = ${ar})`, o.d.circulation(o.pr), o.d.mu0 * o.d.Ienc(o.pr), 1e-9); }
+    marginOk('ampere', {}, 0.1); marginOk('ampere', { scene: 'solen' }, 0.1);
+    for (const px of [0, 1.5, 4]) { const o = run('biot', { px, py: 0 }, 0.05);
+      check(`biot: сумма вкладов dl на оси = формула (x = ${px})`, o.d.Bat(o.pr, px, 0).mag, Math.abs(o.d.Baxis(o.pr, px)), 1e-9); }
+    marginOk('biot', {}, 0.1);
+  }
+  { // induction, lenz, generator
+    const o = marginOk('induction', { mode: 'run' }, 3); let e = 0;
+    for (const r of o.st.tr) if (isFinite(r[1])) e = Math.max(e, Math.abs(r[1] - r[2]));
+    truth('induction: dΦ/dt по записи = BLv', e < 1e-9, `отклонение ${e}`);
+    check('induction: Fv = ℰI', Math.abs(o.d.force(o.pr, 1.3) * 1.3), Math.abs(o.d.emf(o.pr, 1.3) * o.d.current(o.pr, 1.3)), 1e-12);
+    marginOk('induction', {}, 2);
+    for (const scene of ['loop', 'magnet']) { const L = run('lenz', { scene }, 0.05), v = 1.7, x = scene === 'loop' ? 1.2 : 0.3, h = 1e-5;
+      check(`lenz (${scene}): ℰ = −dΦ/dt`, L.d.emf(L.pr, x, v), -(L.d.flux(L.pr, x + h) - L.d.flux(L.pr, x - h)) / (2 * h) * v, 1e-4);
+      marginOk('lenz', { scene }, 2); }
+    const G = marginOk('generator', {}, 1), a = 0.7, h = 1e-6, p = G.pr;
+    check('generator: ℰ = −N dΦ/dt', G.d.emfGen(p, a), p.Nturn * p.B * p.area * p.omega * (Math.cos(a - h) - Math.cos(a + h)) / (2 * h), 1e-7);
+    marginOk('generator', { mode: 'rl' }, 1); marginOk('generator', { mode: 'trans' }, 0.1);
+  }
+  { // magmat, battery
+    marginOk('magmat', { Bext: 5 }, 1);
+    const b = marginOk('battery', {}, 0.5); let e = 0;
+    for (const r of b.st.hist) e = Math.max(e, Math.abs(r[1] - b.pr.U / b.pr.R1 * Math.exp(-r[0] / (b.pr.R1 * b.pr.C1 / 1000))) / (b.pr.U / b.pr.R1));
+    truth('battery: ток зарядки = (ℰ/R)e^{−t/RC} (неявная схема, 5e-3)', b.st.hist.length > 50 && e < 5e-3, `отклонение ${e}`);
+  }
+  { // beam, displacement, emwave, rlc
+    const o = marginOk('beam', {}, 0.1), t = o.d.trajectory(o.pr), L = o.pr.L / 100, d = o.pr.d / 100, D = o.pr.D / 100;
+    check('beam: Y = UL(L/2 + D)/(2dU₀)', t.Y, o.pr.U * L * (L / 2 + D) / (2 * d * o.pr.U0), 1e-9);
+    const q = marginOk('displacement', {}, 1);
+    check('displacement: B непрерывно на краю пластин', q.d.Bat(q.pr, q.pr.Rp * (1 - 1e-12)), q.d.Bat(q.pr, q.pr.Rp * (1 + 1e-12)), 1e-9);
+    marginOk('displacement', { where: 'wire' }, 0.5);
+    const w = marginOk('emwave', {}, 1);
+    check('emwave: E/B = c', w.d.Eat(w.pr, 1.3, 0.4) / w.d.Bat(w.pr, 1.3, 0.4), w.d.cLight(), 1e-12);
+    const r = marginOk('rlc', {}, 1), k = r.d.calc(r.pr);
+    check('rlc: ½U₀I₀cos φ = ½I₀²R', 0.5 * r.pr.U0 * k.I0 * Math.cos(k.phi), 0.5 * k.I0 ** 2 * r.pr.R, 1e-12);
+    check('rlc: на f₀ ток I₀ = U₀/R', r.d.calc(r.pr, r.d.f0(r.pr)).I0, r.pr.U0 / r.pr.R, 1e-12);
+  }
 
 
 

@@ -198,6 +198,14 @@ emwave:{
   dragPoints(p){ return p.d3?[]:[{x:p.px,y:0}]; },
   dragMove(p,idx,x,y){ p.px=clamp(Math.round(x*10)/10,-9,9); },
   anchors(s,p){ return [{x:p.px,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, c=this.cLight(), E=this.Eat(p,p.px,s.t), B=this.Bat(p,p.px,s.t);
+    return {lines:[{t:`c = 1/√(ε₀μ₀) = ${F(c)} м/с, λ = c/f = ${F(this.lambda(p))} м`,c:'theory'},
+      {t:`B₀ = E₀/c = ${F(p.E0)}/${F(c)} = ${F(this.Bamp(p))} Тл`,c:'theory'},
+      {t:`в точке: E = ${F(E)} В/м, cB = ${F(c*B)} В/м`,c:'live'}],
+      plots:[{title:'профиль E(x) в момент t, В/м',xl:'x',x0:-9,x1:9,y0:-p.E0*1.1,y1:p.E0*1.1,dot:[p.px,E],
+        series:[{f:x=>this.Eat(p,x,s.t),kind:'live'},{f:x=>c*this.Bat(p,x,s.t),kind:'theory'}]}]};
+  },
   readouts(s,p){
     const c=this.cLight(), f=this.freq(p), lam=this.lambda(p);
     const E=this.Eat(p,p.px,s.t), B=this.Bat(p,p.px,s.t);
@@ -332,7 +340,7 @@ displacement:{
     {key:'bfield',label:'Магнитное поле контура',type:'check',default:true}
   ],
   mu0:4*Math.PI*1e-7, eps0:8.854e-12,
-  /* Ток смещения: I_см = ε₀·dΦ_E/dt. Для конденсатора он В ТОЧНОСТИ равен току
+  /* Ток смещения: Iсм = ε₀·dΦ_E/dt. Для конденсатора он В ТОЧНОСТИ равен току
      проводимости I: Φ_E = Q/ε₀ ⇒ ε₀·dΦ_E/dt = dQ/dt = I. */
   Idisp(p){ return p.I*1e-3; },
   /* поле между пластинами: E = σ/ε₀ = Q/(ε₀·S). Скорость его роста: dE/dt = I/(ε₀·S) */
@@ -356,6 +364,13 @@ displacement:{
   dragPoints(p){ return [{x:p.where==='wire'?-3.4:0, y:p.r}]; },
   dragMove(p,idx,x,y){ p.r=clamp(Math.round(Math.abs(y)*10)/10,0.2,3); },
   anchors(s,p){ return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, S=Math.PI*p.Rp*p.Rp, B=this.Bat(p,p.r), Ie=this.Ienc(p,p.r);
+    return {lines:[{t:`Iсм = ε₀S·dE/dt = ${F(this.Idisp(p)*1e3)} мА = I (dE/dt = ${F(this.dEdt(p))} В/(м·с))`,c:'theory'},
+      {t:`B·2πr = ${F(B*2*Math.PI*p.r*1e9)} нТл·м = μ₀Iохв = ${F(this.mu0*Ie*1e9)} нТл·м`,c:'live'}],
+      plots:[{title:'поле на контуре B(r), нТл',xl:'r, м',x0:0.2,x1:3,y0:0,dot:[p.r,B*1e9],
+        series:[{f:r=>this.Bat(p,r)*1e9,kind:'theory'}]}]};
+  },
   readouts(s,p){
     const Id=this.Idisp(p), B=this.Bat(p,p.r), S=Math.PI*p.Rp*p.Rp;
     const E=s.Q/(this.eps0*S);

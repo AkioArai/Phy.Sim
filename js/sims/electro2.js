@@ -53,6 +53,16 @@ beam:{
     if(!s.event&&s.t>=T){ const tr=this.trajectory(p); s.event={type:'screen',t:s.t};
       if(tr.hit_) s.__stop=`Электрон попал в пластину: отклонение больше половины зазора`; }
   },
+  margin(s,p){
+    const F=NB.fmt, tr=this.trajectory(p), L=p.L/100, d=p.d/100, D=p.D/100;
+    const y1=p.U*L*L/(4*d*p.U0), Y=p.U*L*(L/2+D)/(2*d*p.U0);
+    const lines=[{t:`v₀ = √(2eU₀/m), U₀ = ${F(p.U0)} В → ${F(tr.v0/1e6)} Мм/с`,c:'theory'},
+      {t:`y₁ = UL²/(4dU₀) = ${F(y1*1000)} мм`,c:'theory'}];
+    if(tr.hit_) lines.push({t:`|y₁| > d/2 = ${F(d/2*1000)} мм — электрон попадает в пластину`,c:'live'});
+    else lines.push({t:`Y = UL(L/2+D)/(2dU₀) = ${F(Y*1000)} мм, расчёт: ${F(tr.Y*1000)} мм`,c:'live'});
+    return {lines, plots:[{title:'отклонение на экране Y(U), мм',xl:'U, В',x0:-Math.min(400,Math.ceil(2.4*d*d*p.U0/(L*L))),x1:Math.min(400,Math.ceil(2.4*d*d*p.U0/(L*L))),dot:tr.hit_?null:[p.U,tr.Y*1000],
+      series:[{f:u=>{ const yy=u*L*L/(4*d*p.U0); return Math.abs(yy)>=d/2?NaN:u*L*(L/2+D)/(2*d*p.U0)*1000; },kind:'theory'}]}]};
+  },
   readouts(s,p){
     const tr=this.trajectory(p), out=[['t',s.t,'нс'],['скорость после разгона v₀',tr.v0/1e6,'Мм/с'],
       ['время между пластинами',tr.tMelt*1e9,'нс'],['напряжённость между пластинами E',p.U/(p.d/100)/1000,'кВ/м']];
