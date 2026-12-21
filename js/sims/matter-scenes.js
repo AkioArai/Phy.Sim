@@ -24,6 +24,7 @@ Object.assign(SIMS,{
 /* ================== ГЛ.28: ТИПЫ СВЯЗЕЙ В ТВЁРДЫХ ТЕЛАХ ================= */
 crystal:{
   title:'Типы связей в твёрдых телах',
+  pageRects:[[0,0,.49,1],[.49,0,1,1]],   // на телефоне: связь крупно · решётка · поле
   schema:true,
   timeless:true,
   hudAware:true,
@@ -40,7 +41,7 @@ crystal:{
 
     {type:'group',label:'Показывать'},
     {key:'ebonds',label:'Как возникает связь: крупный план',type:'check',default:true},
-    {key:'props', label:'Сравнение всех четырёх типов',type:'check',default:true},
+    {key:'props', label:'Сравнение всех четырёх типов на полях',type:'check',default:true},
     {key:'d3',    label:'Решётка в объёме (протяните, чтобы повернуть)',type:'check',default:true}
   ],
   /* справочные данные: энергия связи (эВ на атом) и температура плавления */
@@ -74,7 +75,17 @@ crystal:{
     {name:'Молекулярная: лёд',values:{kind:'molecular'}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* Поле: энергия связи и плавление выбранного типа; t плавления от энергии связи для всех четырёх. */
+  margin(s,p){
+    const F=NB.fmt, d=this.data[p.kind], ks=['molecular','ionic','metal','covalent'];
+    return {lines:[
+      {t:`${d.name}: ${d.ex}`,c:'live'},
+      {t:`энергия связи ${F(d.E)} эВ на атом ≈ ${F(d.E*96.485)} кДж/моль`,c:'theory'},
+      {t:`плавится при ${F(d.Tm)} °C; ${d.cond}`,c:'ink'}],
+      plots:p.props?[{title:'t плавления от энергии связи: прочнее связь — выше t',xl:'E, эВ',x0:0,x1:8,y0:-300,y1:3800,dot:[d.E,d.Tm],
+        series:[{pts:ks.map(k=>[this.data[k].E,this.data[k].Tm]),kind:'live'}]}]:[]};
+  },
+  fit(p,vp){ return fitWithCaption(vp,13.0,8.8,-3.25,0,[],14); },
   /* атом-облако: полупрозрачный круг и ядро */
   cloudOf(ctx,v,x,y,r,col,alpha){ ctx.fillStyle=col; ctx.globalAlpha=alpha==null?.16:alpha; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
     ctx.globalAlpha=.5; ctx.strokeStyle=col; ctx.lineWidth=v.lw(1); ctx.stroke(); ctx.globalAlpha=1; },
@@ -193,19 +204,6 @@ crystal:{
     if(p.d3) this.lattice3(ctx,s,v,p,col,-0.05,0.3,1.3); else this.lattice(ctx,s,v,p,col,-1.95,1.95);
     v.text(ctx,p.d3?{ionic:'у иона 6 соседей другого знака',covalent:'у атома 4 соседа — тетраэдр',metal:'ионы в вершинах и центрах граней',molecular:'в узлах — целые молекулы'}[p.kind]
       :{ionic:'ионы чередуются: + − + −',covalent:'каждая чёрточка — общая пара',metal:'ионы в «море» электронов',molecular:'целые молекулы, связи слабые'}[p.kind],-0.05,-3.6,col.ink3,9,'center');
-    if(p.props){
-      ART.panel(ctx,v,3.3,-4.3,6.3,8.6,'энергия связи на атом и свойства');
-      const order=['covalent','metal','ionic','molecular'], x0=3.6, W=4.2;
-      order.forEach((k,i)=>{ const dd=this.data[k], y=2.6-i*1.65, on=k===p.kind;
-        if(on){ ctx.fillStyle=col.acc; ctx.globalAlpha=.1; ctx.fillRect(3.45,y-1.15,6.0,1.5); ctx.globalAlpha=1; }
-        v.text(ctx,dd.name,x0,y,on?col.ink:col.ink3,10.5,'left',true);
-        const bw=Math.max(0.04,W*dd.E/8);
-        ctx.fillStyle=on?col.acc:col.ink3; ctx.globalAlpha=on?.9:.4; ctx.fillRect(x0,y-0.55,bw,0.3); ctx.globalAlpha=1;
-        v.text(ctx,`${String(dd.E).replace('.',',')} эВ`,x0+bw+0.12,y-0.4,on?col.ink:col.ink3,9.5,'left',on);
-        v.text(ctx,`плавится при ${dd.Tm} °C · ${k==='metal'?'ток проводит':'ток не проводит'}`,x0,y-0.85,k==='metal'?col.meas:col.ink3,9,'left');
-      });
-      v.text(ctx,'прочнее связь — выше t плавления',6.45,-3.95,col.ink3,9,'center');
-    }
   }
 },
 
@@ -213,7 +211,7 @@ crystal:{
 fermi:{
   title:'Свободные электроны в металле: уровень Ферми',
   schema:true,
-  pageRects:[[0,0,.32,1],[.32,0,.62,1],[.62,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
+  pageRects:[[0,0,.53,1],[.53,0,1,1]],   // на телефоне: металл · «море Ферми» · поле
   timeless:true,
   hudAware:true,
   params:[
@@ -222,7 +220,6 @@ fermi:{
     {key:'T',label:'Температура T',unit:'К',min:1,max:3000,step:10,default:300},
 
     {type:'group',label:'Показывать'},
-    {key:'dist',label:'Лупа: заселённость около уровня Ферми',type:'check',default:true},
     {key:'zero',label:'Ступенька при T = 0 для сравнения',type:'check',default:true},
     {key:'field',label:'Приложить напряжение: электроны дрейфуют',type:'check',default:false}
   ],
@@ -286,7 +283,19 @@ fermi:{
     {name:'Медь под напряжением: дрейф',values:{metal:'cu',T:300,field:true}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* Поле: E_F, v_F, T_F с числами; заселённость f(E) у уровня Ферми. */
+  margin(s,p){
+    const F=NB.fmt, EF=this.EF(p), kT=this.kT(p), W=Math.max(0.3,6*kT);
+    const ser=[{f:x=>this.f(p,EF+x),kind:'live'}];
+    if(p.zero) ser.unshift({pts:[[-W,1],[0,1],[0,0],[W,0]],kind:'theory'});
+    return {lines:[
+      {t:`EF = ħ²(3π²n)^(2/3)/2m = ${F(EF)} эВ при n = ${F(this.n[p.metal])} м⁻³`,c:'theory'},
+      {t:`vF = √(2EF/m) = ${F(this.vF(p))} м/с,  TF = EF/k = ${F(this.TF(p))} К`,c:'theory'},
+      {t:`kT = ${F(kT)} эВ: kT/EF = ${F(100*kT/EF)} %`},
+      {t:'нагрев чувствуют лишь электроны у EF',c:'ink',c:'live'}],
+      plots:[{title:'заселённость f(E); пунктир — ступенька T = 0',xl:'E − EF, эВ',x0:-W,x1:W,y0:0,y1:1.1,dot:[0,0.5],series:ser}]};
+  },
+  fit(p,vp){ return fitWithCaption(vp,12.2,8.8,-3.75,0,[],14); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const EF=this.EF(p), kT=this.kT(p), dx=-3.35, dy=-2.0, d2=x=>x.toFixed(2).replace('.',',');
@@ -312,17 +321,6 @@ fermi:{
       v.text(ctx,'выше — пусто',wx1+0.3,Y(1.17*EF),ink3,9,'left');
       v.text(ctx,'по два на',wx1+0.3,Y(EF*0.5)+0.22,ink3,9,'left'); v.text(ctx,'уровне ↑↓',wx1+0.3,Y(EF*0.5)-0.15,ink3,9,'left');
       v.text(ctx,'(Паули)',wx1+0.3,Y(EF*0.5)-0.52,ink3,9,'left');
-    }
-    // ---- лупа у уровня Ферми
-    if(p.dist){
-      const W=0.6, curve=[]; for(let i=0;i<=300;i++){ const E=EF-W+2*W*i/300; curve.push([E-EF,this.f(p,E)]); }
-      const series=[{pts:curve,color:acc,width:2.4}];
-      if(p.zero) series.unshift({pts:[[-W,1],[0,1],[0,0],[W,0]],color:ink3,dash:true,width:1.4});
-      const M=ART.plot(ctx,v,{x:3.2,y:-3.0,w:6.2,h:6.3,x0:-W,x1:W,y0:0,y1:1.1,nx:4,ny:2,title:'заселённость f(E) у уровня Ферми',yl:'f',xl:'E − EF, эВ',series});
-      const a=M.X(Math.max(-W,-2*kT)), b=M.X(Math.min(W,2*kT)), ym=M.Y(0.5);
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(a,ym); ctx.lineTo(b,ym); ctx.stroke();
-      v.text(ctx,`размытие ~ kT = ${kT.toFixed(3).replace('.',',')} эВ`,M.X(0)+0.2,ym+0.35,meas,10,'left',true);
-      v.text(ctx,`на нагрев откликаются ~${(kT/EF*100).toFixed(2).replace('.',',')} % электронов`,3.2,-4.05,ink,9.5,'left');
     }
   }
 },

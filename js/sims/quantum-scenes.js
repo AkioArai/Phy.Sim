@@ -39,7 +39,7 @@ compton:{
     {type:'group',label:'Показывать'},
     {key:'bars', label:'Баланс энергии: до и после удара',type:'check',default:true},
     {key:'vec',  label:'Треугольник импульсов p⃗ = p⃗′ + p⃗ₑ',type:'check',default:true},
-    {key:'graph',label:'График Δλ(θ)',type:'check',default:true}
+    {key:'graph',label:'График Δλ(θ) на полях',type:'check',default:true}
   ],
   h:6.62607015e-34, me:9.1093837015e-31, c:2.99792458e8, e:1.602176634e-19,
   /* комптоновская длина волны электрона: λC = h/(mc) = 2.426 пм */
@@ -128,19 +128,6 @@ compton:{
       v.label(ctx,`электрон отдачи: ${Ke.toFixed(2)} кэВ`,qx,qy,8,10,meas); }
     else v.label(ctx,'θ = 0: фотон не отклонился — электрону ничего не досталось',ex,ey,-150,-40,ink3);
 
-    // график Δλ(θ)
-    if(p.graph){
-      const gx=-6.25, gy=2.75, gw=3.3, gh=2.2, mx=2*this.lamC();
-      ART.panel(ctx,v,gx,gy,gw,gh,'Δλ = λC(1 − cos θ)');
-      v.text(ctx,`сейчас ${this.dLam(p).toFixed(3)} пм`,gx+0.18,gy+gh-0.66,sec,10,'left');
-      const X=a=>gx+0.3+(gw-0.5)*a/Math.PI, Y=d=>gy+0.35+(gh-1.25)*d/mx;
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(0),Y(0)); ctx.lineTo(X(Math.PI),Y(0)); ctx.stroke();
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=60;i++){ const a=i/60*Math.PI, yy=Y(this.lamC()*(1-Math.cos(a))); i?ctx.lineTo(X(a),yy):ctx.moveTo(X(a),yy); }
-      ctx.stroke();
-      ART.point(ctx,v,X(th),Y(this.dLam(p)),3.5,sec);
-      v.text(ctx,'0°',X(0),gy+0.14,ink3,9); v.text(ctx,'180°',X(Math.PI),gy+0.14,ink3,9);
-    }
     // баланс энергии
     if(p.bars){
       const bx=-6.25, by=-4.95, bw=6.1, bh=3.5, x0=bx+1.45, W=bw-1.7, Ein=this.Ein(p);
@@ -297,11 +284,7 @@ debroglie:{
     // попадания и гистограмма
     for(const [sn,q] of s.hits){ ctx.fillStyle=dang; ctx.globalAlpha=.55; ctx.fillRect(XS+0.08+q*0.35,YS*sn-0.02,0.05,0.04); }
     ctx.globalAlpha=1;
-    const mx=Math.max(4,...s.bins), bh=2*YS/this.BINS;
-    ctx.fillStyle=acc;
-    for(let b=0;b<this.BINS;b++) if(s.bins[b]){ const y=-YS+b*bh; ctx.globalAlpha=.75; ctx.fillRect(XS+0.55,y,1.2*s.bins[b]/mx,bh*0.9); }
-    ctx.globalAlpha=1;
-    v.text(ctx,`попаданий: ${s.N}`,XS+1.0,-YS-0.35,ink3,10);
+    v.text(ctx,`попаданий: ${s.N}`,XS,-YS-0.35,ink3,10);
     // волна и решётка в одном масштабе
     if(p.wave){
       const gx=-6.25, gy=2.55, gw=4.9, gh=1.95;
@@ -321,7 +304,6 @@ debroglie:{
           :['одно пятно: волна шарика несоизмеримо мала,','волновые свойства не видны']);
     v.text(ctx,t1,0,-YS-0.75,ink,11,'center',true);
     v.text(ctx,t2,0,-YS-1.15,ink,11,'center',true);
-    v.text(ctx,`λ = h/p = ${lam<1e-6?numberOnScene(lam,3):lam.toFixed(4)} нм,  p = ${numberOnScene(this.p(p),3)} кг·м/с`,0,-YS-1.6,ink3,10);
   }
 },
 
@@ -343,7 +325,7 @@ uncertainty:{
     {key:'p0',label:'Средний импульс: волновое число k₀ = p/ħ',unit:'нм⁻¹',min:0,max:20,step:0.5,default:8},
 
     {type:'group',label:'Показывать'},
-    {key:'spec', label:'Распределение импульсов',type:'check',default:true},
+    {key:'spec', label:'Распределение импульсов на полях',type:'check',default:true},
     {key:'parts',label:'Пять волн, из которых сложен пакет',type:'check',default:false},
     {key:'auto', label:'Пакет летит и расплывается',type:'check',default:true}
   ],
@@ -395,7 +377,7 @@ uncertainty:{
     {name:'Промежуточный случай',values:{dx:0.5,p0:8}},
     {name:'Стоящий пакет (k₀ = 0) просто расплывается',values:{dx:0.3,p0:0}}
   ],
-  fit(p,vp){ return ART.fitBox(vp,12.8,10,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,5.2,0,2.47); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const t=s.t, SX=0.95, X=x=>x*SX, yb=1.9, c=this.center(p,t), σ=this.sig(p,t);
@@ -434,24 +416,6 @@ uncertainty:{
     v.text(ctx,'— Re ψ',-5.95,4.1,dang,10,'left',true);
     v.text(ctx,'▇ |ψ|²',-5.95,3.75,acc,10,'left',true);
     if(t>0.05) v.text(ctx,'- - было при t = 0',-5.95,3.4,ink3,10,'left');
-    // ---- импульс
-    if(p.spec){
-      const gy=-4.95, gh=3.95, yb2=gy+0.75, dk=1/(2*p.dx), K=k=>(k-p.p0)*0.46;
-      ART.panel(ctx,v,-6.25,gy,12.5,gh,'импульс: какие p = ħk входят в пакет (со временем не меняется)');
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(-5.9,yb2); ctx.lineTo(5.9,yb2); ctx.stroke();
-      for(let j=-12;j<=12;j+=4){ const k=p.p0+j; v.text(ctx,`${k}`,K(k),yb2-0.22,ink3,9); }
-      v.text(ctx,'k, нм⁻¹',5.95,yb2+0.2,ink3,9,'right');
-      ctx.fillStyle=sec; ctx.globalAlpha=.25; ctx.beginPath(); ctx.moveTo(-5.9,yb2);
-      for(let i=0;i<=300;i++){ const x=-5.9+11.8*i/300, k=p.p0+x/0.46; ctx.lineTo(x,yb2+1.75*Math.exp(-(k-p.p0)*(k-p.p0)/(2*dk*dk))); }
-      ctx.lineTo(5.9,yb2); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-      const a=Math.max(-5.9,K(p.p0-dk)), b=Math.min(5.9,K(p.p0+dk)), y=yb2+1.95;
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.6); ctx.beginPath(); ctx.moveTo(a,y); ctx.lineTo(b,y); ctx.stroke();
-      v.arrow(ctx,(a+b)/2,y,a,y,meas); v.arrow(ctx,(a+b)/2,y,b,y,meas);
-      v.text(ctx,`Δp = ħ/2Δx = ${(this.dp(p)*1e24).toFixed(2)}·10⁻²⁴ кг·м/с`,0,y+0.28,meas,10,'center',true);
-      v.text(ctx,p.dx<0.3?'узкий пакет → широкий разброс скоростей → быстро расплывается'
-        :(p.dx>1.2?'широкий пакет → скорости почти одинаковы → почти не расплывается'
-        :'Δx·Δp = ħ/2 при t = 0; дальше Δx растёт, а Δp — нет'),0,gy+0.2,ink,10,'center');
-    }
   }
 },
 
@@ -480,8 +444,8 @@ box:{
     {key:'d3',    label:'Вода в лотке объёмно (протяните, чтобы повернуть)',type:'check',default:true},
     {key:'form',  label:'Как рождается стоячая волна: бегущая + отражённая',type:'check',default:true},
     {key:'mix',   label:'Смесь уровней n и n+1: вода плещется',type:'check',default:false},
-    {key:'psi',   label:'Волновая функция ψ',type:'check',default:true},
-    {key:'prob',  label:'Плотность вероятности |ψ|²',type:'check',default:true},
+    {key:'psi',   label:'Волновая функция ψ на полях',type:'check',default:true},
+    {key:'prob',  label:'Плотность вероятности |ψ|² на полях',type:'check',default:true},
     {key:'levels',label:'Лестница уровней энергии',type:'check',default:true},
     {key:'auto',  label:'Волна колеблется',type:'check',default:true}
   ],
@@ -533,7 +497,7 @@ box:{
     {name:'Узкий ящик — уровни разъезжаются',values:{L:0.3,n:1,part:'e',mix:false}},
     {name:'Протон: та же формула, энергии меньше',values:{L:1,n:1,part:'p',mix:false}}
   ],
-  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,5.4,0,2.4); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const t=s.t, n=p.n, LX=6.0, X0=-5.6, waterTone=ART.tone('вода'), water=ART.cc_(waterTone,1);
@@ -585,36 +549,9 @@ box:{
       v.text(ctx,`лоток длиной L = ${p.L} нм: помещается ${n} ${n===1?'полуволна':(n<5?'полуволны':'полуволн')}`,Xs(0.5),yb-D-0.3,ink,10,'center',true);
       v.label(ctx,'стенки: волна отражается без потерь',Xs(0.5),yb+1.6,-100,-8,ink3);
     }
-    // ---- график: ψ, |ψ|², бегущая + отражённая
-    { const gy=-4.95, gh=3.55, yb=gy+1.6, H=1.1, NX=240;
-      ART.panel(ctx,v,-6.25,gy,X0+LX+2.95+6.25,gh,p.form?'бегущая → и отражённая ← дают стоячую':'ψ и |ψ|² внутри ящика');
-      ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2.6); ctx.beginPath();
-      ctx.moveTo(Xs(0),yb-1.25); ctx.lineTo(Xs(0),yb+1.35); ctx.moveTo(Xs(1),yb-1.25); ctx.lineTo(Xs(1),yb+1.35); ctx.stroke();
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(Xs(0),yb); ctx.lineTo(Xs(1),yb); ctx.stroke();
-      const w=this.ω(n)*t, k=n*Math.PI;
-      if(p.prob){ ctx.fillStyle=acc; ctx.globalAlpha=.2; ctx.beginPath(); ctx.moveTo(Xs(0),yb);
-        for(let i=0;i<=NX;i++){ const u=i/NX; let r=Math.sin(k*u)**2; if(p.mix){ r=(Math.sin(k*u)**2+Math.sin((n+1)*Math.PI*u)**2+2*Math.sin(k*u)*Math.sin((n+1)*Math.PI*u)*Math.cos((this.ω(n+1)-this.ω(n))*t))/2.6; }
-          ctx.lineTo(Xs(u),yb+H*r); }
-        ctx.lineTo(Xs(1),yb); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1; }
-      if(p.form && !p.mix){
-        for(const [sg,col] of [[-1,dang],[1,sec]]){
-          ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.3); ctx.beginPath();
-          for(let i=0;i<=NX;i++){ const u=i/NX, y=yb+0.5*H*Math.sin(k*u+sg*w); i?ctx.lineTo(Xs(u),y):ctx.moveTo(Xs(u),y); }
-          ctx.stroke(); ctx.restore(); }
-        v.text(ctx,'бегущая →',Xs(1)+0.15,yb+0.5,dang,10,'left',true);
-        v.text(ctx,'← отражённая',Xs(1)+0.15,yb+0.1,sec,10,'left',true);
-        v.text(ctx,'сумма — стоит',Xs(1)+0.15,yb-0.3,water,10,'left',true);
-      }
-      if(p.psi){ ctx.strokeStyle=p.form?water:dang; ctx.lineWidth=v.lw(2.2); ctx.beginPath();
-        for(let i=0;i<=NX;i++){ const u=i/NX, y=yb+H*this.profileOf(p,u,t); i?ctx.lineTo(Xs(u),y):ctx.moveTo(Xs(u),y); }
-        ctx.stroke(); }
-      if(!p.mix) for(let m=1;m<n;m++) ART.point(ctx,v,Xs(m/n),yb,3,ink);
-      v.text(ctx,p.mix?'смесь уровней: горб |ψ|² ходит от стенки к стенке':
-        `узлы стоят на месте; |ψ|² от времени не зависит`,(X0+LX+2.95-6.25)/2,gy+0.22,ink3,10,'center');
-    }
     // ---- лестница уровней
     if(p.levels){
-      const top=Math.max(n+(p.mix?2:1),4), gx=4.45, gy=-4.95, gw=1.8, gh=3.55, Em=this.E(p,top), Y=E=>gy+0.5+(gh-1.25)*E/Em;
+      const top=Math.max(n+(p.mix?2:1),4), gx=4.45, gy=0.1, gw=1.8, gh=4.6, Em=this.E(p,top), Y=E=>gy+0.5+(gh-1.25)*E/Em;
       ART.panel(ctx,v,gx,gy,gw,gh,'E');
       for(let k=1;k<=top;k++){ const y=Y(this.E(p,k)), on=(k===n)||(p.mix&&k===n+1);
         ctx.strokeStyle=on?dang:ink3; ctx.globalAlpha=on?1:.55; ctx.lineWidth=v.lw(on?2.6:1.2);
@@ -890,7 +827,7 @@ xray:{
     {name:'Молибденовый анод',values:{U:35,Z:42}},
     {name:'Вольфрам: линии далеко влево',values:{U:60,Z:74}}
   ],
-  fit(p,vp){ return ART.fitBox(vp,12.8,10.2,0,0); },
+  fit(p,vp){ return ART.fitBox(vp,12.8,8,0,1.0); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const X=this.scaleBar(p), LM=this.LMAX(p), lm=this.lamMin(p);
@@ -941,42 +878,19 @@ xray:{
         v.text(ctx,'электрон тормозит у ядра → фотон',cx,0.95+0.25,ink,9,'center',true);
       }
     }
-    // ---- спектр
-    { const gy=-4.95, gh=5.45, yb=gy+0.7, H=gh-1.55, bw=(X(LM)-X(0))/this.BINS;
-      const exists=p.lines&&this.linesVisible(p), peakOf=l=>exists&&(Math.abs(l-this.lamKa(p))<LM/this.BINS||Math.abs(l-this.lamKb(p))<LM/this.BINS);
-      let mx=8; for(let b=0;b<this.BINS;b++) if(!peakOf((b+0.5)*LM/this.BINS)) mx=Math.max(mx,s.bins[b]*1.3);
-      ART.panel(ctx,v,-6.25,gy,12.5,gh,`спектр: собрано ${s.N} фотонов`);
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(X(0),yb); ctx.lineTo(X(LM),yb); ctx.stroke();
-      const step_=LM>250?100:(LM>120?40:20);
-      for(let l=0;l<=LM;l+=step_){ ctx.beginPath(); ctx.moveTo(X(l),yb); ctx.lineTo(X(l),yb-0.08); ctx.stroke(); v.text(ctx,`${l}`,X(l),yb-0.25,ink3,9); }
-      v.text(ctx,'λ, пм',X(LM),yb+0.22,ink3,9,'right');
-      for(let b=0;b<this.BINS;b++) if(s.bins[b]){ const l=(b+0.5)*LM/this.BINS;
-        const xar=peakOf(l);
-        ctx.fillStyle=xar?meas:sec; ctx.globalAlpha=.7; ctx.fillRect(X(0)+b*bw,yb,bw*0.92,H*Math.min(1,s.bins[b]/mx)); }
+    // ---- фотопластинка спектрометра: почернение полоски ∝ числу фотонов этой λ
+    { const y0=-2.6, h=0.7, bw=(X(LM)-X(0))/this.BINS, mx=Math.max(4,...s.bins);
+      ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.2); ctx.strokeRect(X(0),y0,X(LM)-X(0),h);
+      for(let b=0;b<this.BINS;b++) if(s.bins[b]){ ctx.fillStyle=ink; ctx.globalAlpha=0.1+0.85*Math.min(1,s.bins[b]/mx); ctx.fillRect(X(0)+b*bw,y0,bw+0.002,h); }
       ctx.globalAlpha=1;
-      /* фотоны выходят из-под анода в щель между рамками и падают в свой столбик:
-         летят только внутри рамки спектра, а не через всю сцену */
-      for(const f of s.photons){ const b=clamp(Math.floor(f.f.l/LM*this.BINS),0,this.BINS-1), topOf=yb+H*Math.min(1,s.bins[b]/mx)+0.08;
-        const q=f.w*f.w*(3-2*f.w), x=-1.7+(f.tx+1.7)*q, y=gy+gh+0.12+(topOf-gy-gh-0.12)*q;
+      for(const f of s.photons){ const q=f.w*f.w*(3-2*f.w), x=-1.7+(f.tx+1.7)*q, y=0.75+(y0+h-0.75)*q;
         ctx.globalAlpha=Math.min(1,f.w*6); ART.point(ctx,v,x,y,2.6,f.f.viewKind==='торм'?sec:meas); }
       ctx.globalAlpha=1;
-      // теоретическая кривая тормозного спектра под ту же высоту
-      if(p.brems && s.N>30){ let sm=0; for(let b=0;b<this.BINS;b++) if(!peakOf((b+0.5)*LM/this.BINS)) sm+=s.bins[b];
-        let norm=0; for(let b=0;b<this.BINS;b++) norm+=this.brem(p,(b+0.5)*LM/this.BINS);
-        if(norm>0){ ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.6); ctx.beginPath(); let first=true;
-          for(let i=0;i<=240;i++){ const l=lm+(LM-lm)*i/240, y=yb+H*Math.min(1.05,sm*this.brem(p,l)/norm/mx);
-            first?(ctx.moveTo(X(l),y),first=false):ctx.lineTo(X(l),y); }
-          ctx.stroke(); } }
-      // граница λмин
       ctx.save(); ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.5);
-      ctx.beginPath(); ctx.moveTo(X(lm),yb); ctx.lineTo(X(lm),yb+H+0.15); ctx.stroke(); ctx.restore();
-      v.text(ctx,`λмин = hc/eU = ${lm.toFixed(1)} пм`,X(lm)+0.1,yb+H+0.1,dang,10,'left',true);
-      v.text(ctx,'левее — ни одного фотона',X(lm)+0.1,yb+H-0.3,ink3,9,'left');
-      if(p.lines && this.linesVisible(p)){
-        if(this.lamKa(p)<LM) v.text(ctx,`Kα ${this.lamKa(p).toFixed(1)}`,X(this.lamKa(p))+0.12,yb+H*0.9,meas,10,'left',true);
-        if(this.lamKb(p)<LM) v.text(ctx,`Kβ ${this.lamKb(p).toFixed(1)}`,X(this.lamKb(p))-0.12,yb+H*0.62,meas,10,'right',true);
-        v.text(ctx,'пики Kα и Kβ — «подпись» элемента: f ∝ (Z − 1)² (закон Мозли)',0,gy+0.22,meas,10,'center');
-      } else if(p.lines) v.text(ctx,`пиков нет: eU = ${p.U} кэВ мало, чтобы выбить K-электрон`,0,gy+0.22,dang,10,'center');
+      ctx.beginPath(); ctx.moveTo(X(lm),y0-0.25); ctx.lineTo(X(lm),y0+h+0.25); ctx.stroke(); ctx.restore();
+      v.label(ctx,`λмин = ${lm.toFixed(1)} пм`,X(lm),y0,-20,16,dang);
+      v.label(ctx,`${LM.toFixed(0)} пм`,X(LM),y0,-40,16,ink3);
+      v.label(ctx,`фотопластинка: собрано ${s.N} фотонов`,X(0),y0+h,0,-8,ink3);
     }
   }
 },

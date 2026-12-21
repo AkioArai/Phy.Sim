@@ -213,6 +213,7 @@ const res = await page.evaluate(() => {
   const marginOk = (id, over, T) => {
     const o = run(id, over, T, null, true), m = o.d.margin(o.st, o.pr);
     const nums = [].concat(...(m.plots || []).map(P => [].concat(...P.series.map(q => q.pts ? q.pts.flat().filter(v => !Number.isNaN(v))
+      : q.dots ? q.dots.map(d => d.y) : q.bars ? q.bars.slice()
       : [0.1, 0.3, 0.5, 0.7, 0.9].map(k => q.f(P.x0 + (P.x1 - P.x0) * k)).filter(v => !Number.isNaN(v))))));
     const okLines = (m.lines || []).length > 0 && m.lines.every(L => !/NaN|undefined/.test(typeof L === 'string' ? L : L.t));
     truth(`${id}: поле тетради собирается`, okLines && nums.length > 4 && nums.every(isFinite), JSON.stringify((m.lines || []).map(L => L.t || L)).slice(0, 160));
@@ -220,8 +221,51 @@ const res = await page.evaluate(() => {
   };
   /* Правило «живой тетради»: график — только на поле. В сценах с полем
      (def.margin) холст рисует опыт, а не оси с кривыми. */
-  { const off = Object.keys(SIMS).filter(id => SIMS[id].margin && /ART\.plot\(|ART\.axes\(/.test(String(SIMS[id].draw)));
-    truth('графики только на поле: в холстах сцен с полем нет ART.plot', !off.length, off.join(', ')); }
+  { const off = Object.keys(SIMS).filter(id => SIMS[id].margin && /ART\.plot\(|ART\.axes\(|LAB\.graphOf\(/.test(String(SIMS[id].draw)));
+    truth('графики только на поле: в холстах сцен с полем нет ART.plot и LAB.graphOf', !off.length, off.join(', ')); }
+  /* ===== Лабораторные стенды квантового раздела =====
+     Журнал и графики — на полях. Записываем в журнал точные значения модели
+     и проверяем, что прямая МНК на полях даёт заложенную константу. */
+  { const benches = ['slits1', 'photoeffect', 'decay', 'compton', 'xray', 'hspectrum', 'debroglie', 'uncertainty', 'box', 'bohr', 'rutherford', 'antimatter'];
+    for (const id of benches) marginOk(id, {}, 3);
+    marginOk('tunnel', { mode: 'count' }, 3); marginOk('tunnel', { mode: 'stm' }, 3);
+    marginOk('slits1', { det: 'scan' }, 3); marginOk('box', { mode: 'spec' }, 3); marginOk('antimatter', { proc: 'pair' }, 3); marginOk('xray', { plot: 'mo' }, 3);
+    const slopeOf = m => { for (const P of m.plots) for (const q of P.series) if (q.kind === 'live' && q.pts && q.pts.length === 2 && q.pts[1][0] !== q.pts[0][0]) return (q.pts[1][1] - q.pts[0][1]) / (q.pts[1][0] - q.pts[0][0]); return NaN; };
+    { // фотоэффект: U₃(f) — прямая с наклоном h/e
+      const o = run('photoeffect', { plot: 'Uf', metal: 'na' }, 0.1, null, true), D = o.d; LAB._log = {};
+      for (const lam of [250, 300, 350, 400, 450]) { const q = Object.assign({}, o.pr, { lam }); LAB.recordIt(D.logName(q), { x: D.freq(q) / 1e14, y: D.Emax(q), σ: 0.03 }); }
+      check('photoeffect: наклон U₃(f) на полях → h', slopeOf(D.margin(o.st, o.pr)) * D.e / 1e14, D.h, 1e-9); }
+    { // Комптон: Δλ(1 − cos θ) — прямая через ноль с наклоном λC = h/mc
+      const o = run('compton', {}, 0.1, null, true), D = o.d; LAB._log = {};
+      for (const ang of [30, 60, 90, 120, 150]) { const q = Object.assign({}, o.pr, { ang }); LAB.recordIt('compton', { x: 1 - Math.cos(ang * Math.PI / 180), y: D.dLam(q), σ: 0.05 }); }
+      check('compton: наклон Δλ(1 − cos θ) на полях = λC = 2,426 пм', slopeOf(D.margin(o.st, o.pr)), 2.42631, 2e-4); }
+    { // де Бройль: λ(1/√U) — наклон h/√(2me)
+      const o = run('debroglie', { obj: 'e' }, 0.1, null, true), D = o.d; LAB._log = {}; const im = 'debroglie:' + o.pr.obj + ':' + o.pr.d;
+      for (const U of [50, 100, 200, 400]) LAB.recordIt(im, { x: 1 / Math.sqrt(U), y: D.h / Math.sqrt(2 * D.mass(o.pr) * D.e * U) * 1e9, σ: 0.001 });
+      check('debroglie: наклон λ(1/√U) на полях → h', slopeOf(D.margin(o.st, o.pr)) * Math.sqrt(2 * D.mass(o.pr) * D.e) * 1e-9, D.h, 1e-9); }
+    { // туннель: ln T(a) — прямая с наклоном −2κ, κ = √(2m(V − E))/ħ
+      const o = run('tunnel', { mode: 'count' }, 0.1, null, true), D = o.d; LAB._log = {};
+      for (const a of [0.6, 0.8, 1.0, 1.2, 1.4]) { const q = Object.assign({}, o.pr, { a }); LAB.recordIt(D.logName(q), { x: a, y: D.T(q), σ: D.T(q) * 0.05 }); }
+      const L = D.margin(o.st, o.pr).lines.map(l => l.t).join(' '), mt = /V − E = ([\d.]+) эВ/.exec(L);
+      check('tunnel: по наклону ln T(a) на полях V − E', mt ? +mt[1] : NaN, o.pr.V - o.pr.E, 0.02); }
+    LAB._log = {}; }
+  { // орбитали: P(r) нормирована, ⟨r⟩ = (3n² − l(l+1))/2 a₀, радиальных узлов n − l − 1
+    const D = SIMS.orbital; let worst = 0, nodes = true, norm = 0;
+    for (const [n, l] of [[1, 0], [2, 0], [2, 1], [3, 0], [3, 2], [4, 1], [5, 3], [6, 0]]) {
+      const T = D.rad(n, l); worst = Math.max(worst, Math.abs(T.mean - (3 * n * n - l * (l + 1)) / 2) / ((3 * n * n - l * (l + 1)) / 2));
+      nodes = nodes && T.nodesOf.length === n - l - 1; norm = Math.max(norm, Math.abs(T.C[T.N] - 1)); }
+    check('orbital: ⟨r⟩ по таблице P(r) = (3n² − l(l+1))/2 a₀', 1 + worst, 1, 1e-4);
+    truth('orbital: радиальных узлов n − l − 1, ∫P(r)dr = 1', nodes && norm < 1e-12, JSON.stringify({ nodes, norm }));
+    marginOk('orbital', { n: 3, l: 2, m: 0 }, 0.1); marginOk('orbital', { n: 4, l: 1, m: 1, kind: 'complex' }, 0.1); }
+  { // световые часы: ступенька тиков на полях кончается на floor(t/γT₀)
+    const o = marginOk('lightclock', { beta: 0.8, L0: 0.3 }, 20), M = o.d.margin(o.st, o.pr).plots[0], st = M.series[2].pts;
+    check('lightclock: тиков движущихся часов на полях = ⌊t/γT₀⌋', st[st.length - 1][1] + 1, Math.floor(o.st.t / (o.d.g(o.pr) * o.d.T0(o.pr))) + 1, 1e-12); }
+  { // Минковский: сложение скоростей и инвариант интервала
+    const o = marginOk('minkowski', { view: '2d', beta: 0.6, u: 0.6, dx: 2 }, 1), D = o.d, E = D.events(o.pr), dt = E.B[1] - E.A[1], dX = E.B[0] - E.A[0];
+    check('minkowski: 0,6c ⊕ 0,6c = 1,2/1,36 c', D.uLab(o.pr), 1.2 / 1.36, 1e-12);
+    check('minkowski: (cΔt)² − Δx² = −Δx′²', dt * dt - dX * dX, -4, 1e-12);
+    check('minkowski: Δt = γvΔx′/c²', dt, D.g(o.pr) * 0.6 * 2, 1e-12);
+    marginOk('minkowski', { view: '3d' }, 1); }
   { // kin1d: записанные x(t), v(t) лежат на точном решении x₀ + v₀t + at²/2
     const o = marginOk('kin1d', { bodies: '2', law1: 'a', law2: 'a', ground: false, stopMeet: false, tStop: 0, x01: 3, v01: 12, a1: -2.5, x02: 0, v02: 2, a2: 1.5, delay: 1 }, 6);
     let worst = 0;
@@ -574,6 +618,35 @@ const res = await page.evaluate(() => {
     check('rlc: ½U₀I₀cos φ = ½I₀²R', 0.5 * r.pr.U0 * k.I0 * Math.cos(k.phi), 0.5 * k.I0 ** 2 * r.pr.R, 1e-12);
     check('rlc: на f₀ ток I₀ = U₀/R', r.d.calc(r.pr, r.d.f0(r.pr)).I0, r.pr.U0 / r.pr.R, 1e-12);
   }
+  { /* Квантовый раздел: графики на полях, сцены — сам опыт */
+    const bb = marginOk('blackbody', {}, 0.5), p = bb.pr, M = bb.d.margin(bb.st, p).plots[0];
+    check('blackbody: λmax·T = b (закон Вина)', bb.d.λmax(p.T) * 1e-9 * p.T, 2.897771955e-3, 1e-12);
+    let best = 0, lb = 0; for (let l = 1; l < M.x1; l += 0.5) { const y = M.series[0].f(l); if (y > best) { best = y; lb = l; } }
+    check('blackbody: максимум кривой на полях — в λmax', lb, bb.d.λmax(p.T), 2e-3);
+    const fe = marginOk('fermi', { metal: 'cu' }, 0.5);
+    check('fermi: EF меди = 7,0 эВ', fe.d.EF(fe.pr), 7.04, 0.01);
+    check('fermi: f(EF) = 1/2 при любой T', fe.d.f(Object.assign({}, fe.pr, { T: 1234 }), fe.d.EF(fe.pr)), 0.5, 1e-12);
+    const pe = marginOk('periodic', { Z: 18 }, 0.1), ion = pe.d.ion;
+    truth('periodic: пики энергии ионизации — у благородных газов', [2, 10, 18].every(z => ion[z] > ion[z - 1] && ion[z] > ion[z + 1]));
+    const rf = marginOk('relforce', {}, 6), tn = rf.st.t, h = rf.d.hOf(rf.pr), g = rf.d.γ(rf.pr, tn);
+    check('relforce: работа поля F·x = (γ − 1)mc²', rf.d.F(rf.pr) * rf.d.x(rf.pr, tn), (g - 1) * h.m * 299792458 ** 2, 1e-9);
+    truth('relforce: v < c при любом t', [1, 10, 1e3, 1e6].every(t => rf.d.β(rf.pr, t * rf.d.τ(rf.pr) * 1e9) < 1));
+    { // bands: число живых пар флуктуирует около n₀ = 4·10⁶·e^(−Eg/2kT) (закон Литтла: темп × время жизни)
+      let sum = 0, k = 0;
+      const o = run('bands', { mat: 'si', T: 500 }, 600, (st, pr, d, n) => { if (n > 24000 && n % 24 === 0) { sum += st.pairs.length; k++; } });
+      marginOk('bands', { mat: 'si', T: 500 }, 1);
+      check('bands: среднее число пар = n₀', sum / k, o.d.nStar(o.pr), 0.1);
+      truth('bands: у металла пар нет, у алмаза при 300 К — тоже', run('bands', { mat: 'metal' }, 20).st.pairs.length === 0 && run('bands', { mat: 'diamond' }, 20).st.pairs.length === 0);
+    }
+    { // pauli: заполнение живое, но кончается ровно на Z; ни в одной подоболочке больше 2(2l+1)
+      const o = marginOk('pauli', { Z: 26 }, 26 * 0.45 + 0.1);
+      check('pauli: заполнилось ровно Z электронов', o.d.shown(o.st, o.pr), 26, 0);
+      let ok = true; for (let Z = 1; Z <= 36; Z++) { const f = o.d.fill({ Z }); ok = ok && f.reduce((a, q) => a + q.e, 0) === Z && f.every(q => q.e <= 2 * (2 * q.l + 1)); }
+      truth('pauli: сумма по подоболочкам = Z, ёмкость 2(2l + 1) не превышена (Z = 1…36)', ok);
+    }
+    marginOk('crystal', { kind: 'covalent' }, 0.5);
+  }
+
 
 
 
@@ -598,10 +671,10 @@ const res = await page.evaluate(() => {
     const a = A(), bar = document.getElementById('pagebar');
     const n = a.pages ? a.pages.rects.length : 0, s0 = a.view.scale, x0 = a.view.x;
     if (bar) bar.querySelector('button[data-d="1"]').click();
-    return { n, shown: !!bar && !bar.hidden, moved: a.pages && a.pages.k === 1 && (a.view.x !== x0 || a.view.y !== 0), k: a.pages && a.pages.k,
-      bigger: s0 > a.pages.base.scale * 1.3 };
+    // стенд целиком на первой части, вторая — поле тетради с журналом
+    return { n, shown: !!bar && !bar.hidden, k: a.pages && a.pages.k, card: NB.cardPage(a) };
   });
-  res.push({ name: 'телефон: схема по частям (неопределённость)', ok: r.n >= 2 && r.shown && r.moved && r.bigger, msg: JSON.stringify(r) });
+  res.push({ name: 'телефон: стенд по частям — установка, затем поле (неопределённость)', ok: r.n >= 2 && r.shown && r.k === 1 && r.card, msg: JSON.stringify(r) });
   /* Сцены, где панели стоят вплотную: части заданы самой сценой (pageRects).
      В каждой части текст текущей панели не мельче порога. */
   const MINPX = 9;

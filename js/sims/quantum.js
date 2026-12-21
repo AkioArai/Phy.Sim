@@ -25,7 +25,7 @@ photoeffect:{
     {key:'U',label:'Напряжение на аноде U (минус — тормозит)',unit:'В',min:-5,max:5,step:0.05,default:1},
 
     {type:'group',label:'Показывать'},
-    {key:'graph',label:'Вольт-амперная характеристика I(U)',type:'check',default:true},
+    {key:'graph',label:'Вольт-амперная характеристика I(U) на полях',type:'check',default:true},
     {key:'ladder',label:'Лестница энергий hf = W₀ + Eмакс',type:'check',default:true}
   ],
   h:6.62607015e-34, e:1.602176634e-19, c:2.99792458e8,
@@ -99,19 +99,15 @@ photoeffect:{
     {name:'Ярче — больше ток, запирание то же',values:{metal:'na',lam:400,inten:100,U:-0.5}},
     {name:'Цинк: нужен ультрафиолет',values:{metal:'zn',lam:250,inten:60,U:0}}
   ],
-  /* на телефоне стоя график I(U) уходит под трубку на всю ширину: рядом
-     с лестницей энергий ему не хватало места, и подписи наползали друг на друга */
-  narrowly(W,H){ return (W||460)<1.05*(H||320); },
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    if(this.narrowly(W,H)&&p.graph) return {x:-0.1,y:-2.1,scale:clamp(Math.min((W-16)/(10.6*PX_PER_M),(H-16)/(13.6*PX_PER_M)),0.002,30)};
     const scale=clamp(Math.min((W-16)/(10.6*PX_PER_M),(H-16)/(10.2*PX_PER_M)),0.002,30);
     return {x:-0.1,y:-0.1,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line'), ok=v.c('--ok');
     const W0=this.W0(p), E=this.Ephot(p), Em=this.Emax(p), works=Em>0, light=this.color_(p.lam,v);
-    const nd=typeof CW!=='undefined'&&this.narrowly(CW,CH);
+    const nd=false;
     const K=this.K, A=this.A, D=A-K, TY=1.4;             // трубка поднята: под ней цепь и графики
     ctx.save(); ctx.translate(0,TY);
     /* подписи рисуются в экранных координатах мимо ctx.translate — им сдвиг добавляем сами */
@@ -190,30 +186,6 @@ photoeffect:{
       if(works){ ctx.fillStyle=meas; ctx.fillRect(x0+W0*k,y0-0.6,Em*k,0.38); }
       v.label(ctx,`W₀ = ${W0}`,x0,y0-0.6,2,24,ink3);
       v.label(ctx,works?`Eмакс = ${Em.toFixed(2)} эВ`:'фотону не хватает энергии',x0+W0*k,y0-0.6,works?4:-40,24,works?meas:dang);
-    }
-
-    /* ---- вольт-амперная характеристика ---- */
-    if(p.graph){
-      const gx=nd?-4.8:0.6, gy=nd?-8.0:-4.7, gw=nd?9.6:4.3, gh=2.7, Umin=-5, Umax=5;
-      const X=U=>gx+gw*(U-Umin)/(Umax-Umin), Y=I=>gy+gh*I;
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.moveTo(X(0),gy); ctx.lineTo(X(0),gy+gh*1.08); ctx.stroke();
-      // кривая при 100 % — бледно, при текущей яркости — ярко
-      for(const [brightness,alpha,wd] of [[1,0.3,1.2],[p.inten/100,1,2]]){
-        ctx.strokeStyle=acc; ctx.globalAlpha=alpha; ctx.lineWidth=v.lw(wd); ctx.beginPath();
-        for(let i=0;i<=200;i++){ const U=Umin+(Umax-Umin)*i/200, Ii=(works?brightness:0)*this.frac(p,U);
-          i?ctx.lineTo(X(U),Y(Ii)):ctx.moveTo(X(U),Y(Ii)); }
-        ctx.stroke();
-      }
-      ctx.globalAlpha=1;
-      if(works && -Em>=Umin){
-        ctx.strokeStyle=dang; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath(); ctx.moveTo(X(-Em),gy); ctx.lineTo(X(-Em),gy+gh*0.6); ctx.stroke(); ctx.setLineDash(EMPTY_DASH);
-        v.label(ctx,`−U₃ = −${Em.toFixed(2)} В`,X(-Em),gy,-40,14,dang);
-      }
-      ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(X(p.U),Y(I),v.lw(4.5),0,7); ctx.fill();
-      v.label(ctx,'I',X(0),gy+gh*1.08,-12,4,ink3);
-      v.label(ctx,'U, В',gx+gw,gy,-30,14,ink3);
-      v.label(ctx,'насыщение — растёт с яркостью',X(0.4),Y(1),0,-10,ink3);
     }
   }
 },
@@ -494,8 +466,8 @@ bohr:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-30)/(12.4*PX_PER_M),(H-30)/(8.4*PX_PER_M)),0.002,30);
-    return {x:0.9,y:-0.1,scale};
+    const scale=clamp(Math.min((W-30)/(12.4*PX_PER_M),(H-30)/(7.6*PX_PER_M)),0.002,30);
+    return {x:0.9,y:0.3,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
@@ -562,9 +534,6 @@ bohr:{
       }
       v.label(ctx,'уровни сгущаются к нулю',gx,gy,0,20,ink3);
     }
-    const in_=String(n).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]);
-    v.label(ctx,`E${in_} = ${this.E(n).toFixed(3)} эВ,  r${in_} = ${this.r(n).toFixed(4)} нм`,CX,-3.4,-84,0,ink3);
-    v.label(ctx,'орбита устойчива, если на ней укладывается целое число волн де Бройля',CX,-3.4,-160,16,ink3);
   }
 },
 
@@ -602,11 +571,10 @@ orbital:{
               {v:'complex',t:'С определённым m: |ψ|² симметрична вокруг z'}]},
 
     {type:'group',label:'Показывать'},
-    {key:'pts',label:'Точек в облаке',min:1000,max:30000,step:1000,default:9000},
+    {key:'pts',label:'Точек в облаке',min:1000,max:30000,step:1000,default:6000},
     {key:'phase',label:'Знак ψ цветом (+ и −)',type:'check',default:true},
     {key:'slice',label:'Разрез: только тонкий слой',type:'check',default:false},
     {key:'axes',label:'Оси x, y, z',type:'check',default:true},
-    {key:'radial',label:'Радиальное распределение P(r)',type:'check',default:true},
     {key:'spin',label:'Медленно вращать',type:'check',default:true}
   ],
   a0:0.052917721,                                     // нм
@@ -724,9 +692,26 @@ orbital:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320, {n,l}=this.q(p), R=this.rad(n,l).r99;
-    const w=p.radial?3.6*R:2.3*R, h=2.35*R;
+    const w=2.3*R, h=2.35*R;
     const scale=clamp(Math.min((W-20)/(w*PX_PER_M),(H-20)/(h*PX_PER_M)),0.0005,40);
-    return {x:p.radial?0.65*R:0,y:0,scale};
+    return {x:0,y:0,scale};
+  },
+  pageRects:[[0,0,1,1]],
+  /* Поле: P(r) = r²R²(r) с радиальными узлами и ⟨r⟩; формулы с числами */
+  margin(s,p){
+    const {n,l,m}=this.q(p), T=this.rad(n,l), R=T.r99, k=Math.max(1,Math.round(T.N/160)), pts=[];
+    for(let i=0;i<=T.N;i+=k){ if(T.r[i]>R) break; pts.push([T.r[i],T.P[i]]); }
+    let Pm=0; for(let i=0;i<=T.N;i++) if(T.P[i]>Pm) Pm=T.P[i];
+    const ser=[{pts,kind:'live'}];
+    for(const r0 of T.nodesOf) if(r0<=R) ser.push({pts:[[r0,0],[r0,Pm*0.6]],kind:'theory'});
+    ser.push({pts:[[T.mean,0],[T.mean,Pm]],kind:'live',color:'--ink-3'});
+    const rm=(3*n*n-l*(l+1))/2;
+    return {lines:[
+      {t:`${this.name_(p)}: n = ${n}, l = ${l}, m = ${m}`,c:'ink'},
+      {t:`E = −13,6/n² = −13,6/${n*n} = ${NB.fmt(-13.605693/(n*n))} эВ`,c:'theory'},
+      {t:`⟨r⟩ = (3n² − l(l+1))/2 = ${NB.fmt(rm)} a₀; по P(r): ${NB.fmt(T.mean)} a₀`,c:'live'},
+      {t:`радиальных узлов n − l − 1 = ${n-l-1}, угловых l = ${l}`,c:'ink'}],
+      plots:[{title:'P(r) = r²R², узлы — пунктир, ⟨r⟩ — штрих',xl:'r, a₀',x0:0,x1:R,y0:0,y1:Pm*1.05,series:ser}]};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), dang=v.c('--danger'), meas=v.c('--measure'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
@@ -744,19 +729,30 @@ orbital:{
     // облако: дальние точки бледнее и мельче — объём читается без освещения
     const cp=p.phase && p.kind==='real' ? [acc,dang] : [acc,acc];
     const w=v.lw(1.9), thickness=R*0.09;
-    const c2=[[],[]];
+    /* Облако: проекция один раз в переиспользуемый буфер, затем точки
+       группами по знаку и глубине (6 слоёв) — один fill на группу вместо
+       смены прозрачности на каждую точку. */
+    const rot=v.rot3d, ya=rot.yaw+(p.spin?s.t*0.25:0), ca=Math.cos(ya), sa=Math.sin(ya), cb=Math.cos(rot.pitch), sb=Math.sin(rot.pitch);
+    let B=this._buf; if(!B||B.length<C.N*3) B=this._buf=new Float32Array(Math.max(C.N,9000)*3);
     for(let k=0;k<C.N;k++){
-      const q=pr(C.xs[k],C.ys[k],C.zs[k]);
-      if(p.slice && Math.abs(q[2])>thickness) continue;
-      c2[C.sg[k]>0?0:1].push(q);
+      const x=C.xs[k], y=C.ys[k], z=C.zs[k], y1=x*sa+y*ca;
+      B[3*k]=x*ca-y*sa; B[3*k+1]=z*cb+y1*sb; B[3*k+2]=(z*sb-y1*cb)/R;   // X, Y, глубина −1…1
     }
+    const NL=6, thin=thickness/R;
     for(let c=0;c<2;c++){
-      ctx.fillStyle=cp[c];
-      for(const q of c2[c]){
-        const d=q[2]/R;                                  // −1 … 1, к зрителю — больше
-        ctx.globalAlpha=p.slice?0.7:clamp(0.32+0.28*d,0.1,0.65);
-        const r=w*(p.slice?1:(0.9+0.35*d));
-        ctx.fillRect(q[0]-r/2,q[1]-r/2,r,r);
+      ctx.fillStyle=cp[c]; const sgn=c===0?1:-1;
+      for(let j=0;j<NL;j++){
+        const d0=-1+2*j/NL, d1=d0+2/NL, dm=(d0+d1)/2;
+        ctx.globalAlpha=p.slice?0.7:clamp(0.32+0.28*dm,0.1,0.65);
+        const r=w*(p.slice?1:(0.9+0.35*dm)), h=r/2;
+        ctx.beginPath(); let any=false;
+        for(let k=0;k<C.N;k++){
+          if((C.sg[k]>0?1:-1)!==sgn) continue;
+          const d=B[3*k+2]; if(j===0?d>=d1:j===NL-1?d<d0:(d<d0||d>=d1)) continue;
+          if(p.slice && Math.abs(d)>thin) continue;
+          ctx.rect(B[3*k]-h,B[3*k+1]-h,r,r); any=true;
+        }
+        if(any) ctx.fill();
       }
     }
     ctx.globalAlpha=1;
@@ -767,27 +763,6 @@ orbital:{
     else if(p.kind==='complex' && m!==0) v.label(ctx,'|ψ|² не зависит от угла φ: облако — тело вращения вокруг z',-R,R,0,22,ink3);
     v.label(ctx,'протяните по сцене, чтобы повернуть',-R,-R,0,-2,ink3);
 
-    // радиальное распределение P(r) со всеми узлами
-    if(p.radial){
-      const gx=R*1.25, gy=-R*0.55, gw=R*1.05, gh=R*1.0;
-      let Pm=0; for(let i=0;i<=T.N;i++) if(T.P[i]>Pm) Pm=T.P[i];
-      const X=r=>gx+gw*Math.min(1,r/R), Y=P=>gy+gh*P/Pm;
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(gx,gy+gh*1.05); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke();
-      ctx.fillStyle=acc; ctx.globalAlpha=.14; ctx.beginPath(); ctx.moveTo(gx,gy);
-      for(let i=0;i<=T.N;i+=4){ if(T.r[i]>R) break; ctx.lineTo(X(T.r[i]),Y(T.P[i])); }
-      ctx.lineTo(X(R),gy); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=T.N;i+=4){ if(T.r[i]>R) break; i?ctx.lineTo(X(T.r[i]),Y(T.P[i])):ctx.moveTo(X(T.r[i]),Y(T.P[i])); }
-      ctx.stroke();
-      for(const r0 of T.nodesOf){ if(r0>R) continue;
-        ctx.strokeStyle=dang; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath(); ctx.moveTo(X(r0),gy); ctx.lineTo(X(r0),gy+gh*0.6); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); }
-      ctx.strokeStyle=meas; ctx.beginPath(); ctx.moveTo(X(T.mean),gy); ctx.lineTo(X(T.mean),gy+gh*0.95); ctx.stroke();
-      v.label(ctx,'P(r) = r²R²',gx,gy+gh,4,-10,ink3);
-      v.label(ctx,`r, a₀ → ${R.toFixed(0)}`,gx+gw,gy,-50,12,ink3);
-      v.label(ctx,`⟨r⟩ = ${T.mean.toFixed(1)} a₀`,X(T.mean),gy+gh*0.95,4,-6,meas);
-      if(T.nodesOf.length) v.label(ctx,`узлов: ${T.nodesOf.length} (пунктир)`,gx,gy,0,26,dang);
-    }
   }
 }
 ,
@@ -851,8 +826,23 @@ pauli:{
     return sh[nmax];
   },
   isNoble(p){ return [2,10,18,36].includes(p.Z); },
+  /* Живое заполнение: электроны добавляются по одному каждые DT_E секунд
+     в первую свободную клетку по Клечковскому и Хунду, пока не наберётся Z. */
+  DT_E:0.45,
+  shown(s,p){ return Math.min(p.Z,Math.floor((s.t||0)/this.DT_E)); },
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt; },
+  margin(s,p){
+    const F=NB.fmt, k=this.shown(s,p), pp=Object.assign({},p,{Z:Math.max(1,k)}), pts=[];
+    for(let z=1;z<=36;z++) pts.push([z,this.valence({Z:z})]);
+    const last=this.fill(pp).slice(-1)[0];
+    return {lines:[
+      {t:k<p.Z?`заполняем: ${k} из ${p.Z} — ${k?last.n+this.lName[last.l]:'пусто'}`:`${this.names[p.Z]}: ${this.config(p)}`,c:'live'},
+      {t:`подоболочка: 2(2l + 1) = 2, 6, 10, 14; оболочка: 2n² = ${[1,2,3,4].map(n=>2*n*n).join(', ')}`,c:'theory'},
+      {t:'в клетке (n, l, m) — не больше двух, со спинами ↑↓',c:'ink'}],
+      plots:[{title:'валентных электронов от Z: период повторяется',xl:'Z',x0:0,x1:36,y0:0,y1:8.5,dot:[p.Z,this.valence(p)],
+        series:[{pts,kind:'live'}]}]};
+  },
   anchors(s,p){ return [{x:0,y:0}]; },
   readouts(s,p){
     const f=this.fill(p), sh=this.byShell(p);
@@ -882,9 +872,9 @@ pauli:{
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const f=this.fill(p);
+    const k=this.shown(s,p), P0=p; p=Object.assign({},p,{Z:Math.max(1,k)}); const f=k?this.fill(p):[];
     // заголовок
-    v.label(ctx,`${this.names[p.Z]} (Z = ${p.Z}) — ${this.ruName[p.Z]}`,-5.2,3.3,0,0,acc);
+    v.label(ctx,`${this.names[P0.Z]} (Z = ${P0.Z}) — ${this.ruName[P0.Z]}`+(k<P0.Z?`: заполняем ${k} из ${P0.Z}`:''),-5.2,3.3,0,0,acc);
     v.label(ctx,`конфигурация: ${this.config(p)}`,-5.2,3.3,0,18,ink3);
 
     // клетки состояний
@@ -922,7 +912,7 @@ pauli:{
     }
 
     // оболочки
-    if(p.shells){
+    if(p.shells&&k){
       const sh=this.byShell(p);
       const CX=3.2;
       ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(CX,0.4,Math.max(0.2,v.lw(10)),0,7); ctx.fill();
@@ -968,7 +958,7 @@ periodic:{
   /* Сцена — таблица, а не пространство. Поэтому ни осей с числами, ни
      надписи «сетка N м». */
   schema:true,
-  pageRects:[[0,0,.5,.45],[0,.45,.5,1],[.5,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
+  pageRects:[[0,0,1,.45],[0,.45,1,1]],   // на телефоне: таблица · атом · поле
   /* Время здесь ни на что не влияет: показания и графики от него не
      зависят. Движение на сцене — иллюстрация процесса, а не его ход во
      времени, поэтому часы, шкала времени и графики по времени скрыты. */
@@ -977,7 +967,7 @@ periodic:{
     {key:'Z',label:'Элемент Z',min:1,max:36,step:1,default:11},
 
     {type:'group',label:'Показывать'},
-    {key:'graph',label:'График энергии ионизации',type:'check',default:true},
+    {key:'graph',label:'График энергии ионизации на полях',type:'check',default:true},
     {key:'table',label:'Таблица элементов',type:'check',default:true}
   ],
   names:['','H','He','Li','Be','B','C','N','O','F','Ne','Na','Mg','Al','Si','P','S','Cl','Ar',
@@ -1019,7 +1009,18 @@ periodic:{
     {name:'Хлор: галоген',values:{Z:17}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* Поле: энергия ионизации выбранного элемента и её ход по Z. */
+  margin(s,p){
+    const F=NB.fmt, Z=p.Z, sh=this.shells(Z), Ry=13.606;
+    const lines=[{t:`${this.names[Z]}: Z = ${Z}, период ${this.period(p)}, оболочки ${sh.join(' · ')}`,c:'live'},
+      {t:`ионизация: измерено ${F(this.E(p))} эВ`,c:'live'},
+      {t:`водородоподобная оценка 13,6·Z²эфф/n² = ${F(this.E(p))} эВ ⇒ Zэфф = ${F(this.period(p)*Math.sqrt(this.E(p)/Ry))}`,c:'theory'},
+      {t:this.kind(p),c:'ink'}];
+    const pts=[]; for(let z=1;z<=36;z++) pts.push([z,this.ion[z]]);
+    return {lines,plots:p.graph?[{title:'первая энергия ионизации, эВ: пики — He, Ne, Ar, Kr',xl:'Z',x0:0,x1:36,y0:0,y1:26,dot:[Z,this.E(p)],
+      series:[{pts,kind:'live'}]}]:[]};
+  },
+  fit(p,vp){ return fitWithCaption(vp,10.6,8.8,-4.0,0,[],14); },
   /* число электронов по оболочкам (упрощённо, порядок заполнения до Kr) */
   shells(Z){ const caps=[2,8,8,18], out=[]; let left=Z;
     if(Z>18){ const k=Math.min(2,Z-18), d=Math.max(0,Z-20), pp=Math.max(0,Z-30); return [2,8,8+Math.min(10,d),k+pp]; }
@@ -1056,16 +1057,6 @@ periodic:{
     const kd=String(this.kind(p)).split(': ');
     kd.forEach((t,i)=>v.text(ctx,i<kd.length-1?t+':':t,-3.4,-1.7-0.5*i,acc,10,'left',true));
     v.text(ctx,`ионизация: ${d2(this.E(p))} эВ`,-3.4,-2.25-0.5*(kd.length-1),meas,10,'left');
-    // ---- справа: первая энергия ионизации от Z
-    if(p.graph){
-      const pts=[]; for(let Z=1;Z<=36;Z++) pts.push([Z,this.ion[Z]]);
-      const M=ART.plot(ctx,v,{x:1.6,y:-3.55,w:7.6,h:7.0,x0:0,x1:36,y0:0,y1:26,nx:4,ny:3,title:'первая энергия ионизации',yl:'E, эВ',xl:'Z',
-        series:[{pts,color:acc,width:1.8}],dots:[{x:p.Z,y:this.E(p),color:meas}]});
-      for(let Z=1;Z<=36;Z++){ const noble=this.nobles.includes(Z), alk=this.alkali.includes(Z); if(!noble&&!alk) continue;
-        ART.point(ctx,v,M.X(Z),M.Y(this.ion[Z]),3,noble?dang:sec);
-        v.text(ctx,this.names[Z],M.X(Z),M.Y(this.ion[Z])+(noble?0.35:-0.38),noble?dang:sec,9.5,'center',true); }
-      v.text(ctx,'пики — благородные газы, провалы — щелочные металлы',M.X(36),M.Y(1.6),ink3,9,'right');
-    }
   }
 },
 

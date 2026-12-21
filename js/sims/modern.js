@@ -65,10 +65,21 @@ relforce:{
   explanations(p,s){ const β=this.β(p,s?s.t:0);
     return [[`импульс p = Ft растёт без предела, а скорость — нет: v = ${numberOnScene(β,4)}c`,css('--ink-2'),true]]; },
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* Поле: импульс, γ, энергия с числами; v(t) по СТО и по классике. */
+  margin(s,p){
+    const F=NB.fmt, h=this.hOf(p), u=this.u(p,s.t), β=this.β(p,s.t), γ=this.γ(p,s.t), tt=s.t/(this.τ(p)*1e9), T=Math.max(4,Math.ceil(tt)+1);
+    return {lines:[
+      {t:`p = Ft = ${F(u*h.mc2)} МэВ/c,  v = pc/√(p²c² + m²c⁴) = ${F(β)} c`,c:'live'},
+      {t:`γ = √(1 + (Ft/mc)²) = ${F(γ)},  K = (γ − 1)mc² = ${F((γ-1)*h.mc2)} МэВ`,c:'theory'},
+      {t:`работа поля F·x = ${F(this.F(p)*this.x(p,s.t)/MOD7.e/1e6)} МэВ = K`,c:'ink'},
+      {t:`${h.name_}: mc² = ${F(h.mc2)} МэВ, E = ${F(p.E)} МВ/м`,c:'ink'}],
+      plots:[{title:'v/c от t (в единицах mc/F): СТО — линия, классика — пунктир',xl:'t·F/mc',x0:0,x1:T,y0:0,y1:1.5,dot:[tt,β],
+        series:[{f:t=>t/Math.sqrt(1+t*t),kind:'live'}].concat(p.cls?[{f:t=>t<=1.5?t:NaN,kind:'theory'}]:[]).concat([{pts:[[0,1],[T,1]],kind:'theory',color:'--ink-3'}])}]};
+  },
+  fit(p,vp){ return fitWithCaption(vp,19.6,4.8,0,2.15,[],14); },
   /* Три дорожки сверху: свет, частица и «классическая» частица с v = Ft/m.
      Путь — в единицах L₀ = mc²/F: частица отстаёт от света навсегда ровно на L₀,
-     классика обгоняет свет, чего не бывает. Внизу — v(t) и энергетический баланс. */
+     классика обгоняет свет, чего не бывает. v(t) и энергия — на полях. */
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger'), line=v.c('--line');
     const h=this.hOf(p), u=this.u(p,s.t), β=this.β(p,s.t), γ=this.γ(p,s.t), τn=this.τ(p)*1e9, tt=s.t/τn;
@@ -88,17 +99,6 @@ relforce:{
     const xl=u, xp=this.x(p,s.t)/this.L0(p), xc=u*u/2;
     runner(3.9,xl,meas,false); runner(2.9,xp,acc,false); if(p.cls) runner(1.9,xc,xc>xl?dang:ink2,true);
     if(xl<=Lm&&xp<=Lm&&xl-xp>0.25){ const ya=3.4; ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); v.arrow(ctx,X0+xp*k,ya,X0+xl*k,ya,ink3); v.text(ctx,'отстаёт от света на mc²/F',X0+(xp+xl)/2*k,ya-0.24,ink3,9,'center'); }
-    // низ слева: скорость от времени
-    const T=Math.max(4,Math.ceil(tt)+1);
-    ART.plot(ctx,v,{x:-8.2,y:-3.7,w:8.6,h:2.9,x0:0,x1:T,y0:0,y1:1.5,nx:4,ny:3,title:'скорость: СТО и классика',yl:'v/c',xl:'t, в единицах mc/F',
-      series:[{f:t=>t/Math.sqrt(1+t*t),color:acc}].concat(p.cls?[{f:t=>t<=1.5?t:NaN,color:ink2,dash:true}]:[]),
-      marks:[],dots:[{x:tt,y:β,color:acc}].concat(p.cls&&u<=1.5?[{x:tt,y:u,color:ink2}]:[])});
-    { const Y=-3.7+2.9/1.5; ART.dashed(ctx,v,-8.2,Y,0.4,Y,meas,.8); v.text(ctx,'c',0.55,Y,meas,11,'left',true); }
-    // низ справа: числа
-    const bx=2.6, rows=[[`v = ${d3(β)}c`,acc,true],[`p = Ft = ${d3(u*h.mc2)} МэВ/c`,ink2,false],[`γ = ${d3(γ)}`,ink2,false],
-      [`K = (γ − 1)mc² = ${d3((γ-1)*h.mc2)} МэВ`,ink2,false],[`работа поля F·x = ${d3(this.F(p)*this.x(p,s.t)/MOD7.e/1e6)} МэВ`,ink3,false]];
-    v.text(ctx,`${h.name_} · mc² = ${d3(h.mc2)} МэВ · E = ${String(p.E).replace('.',',')} МВ/м`,bx,-0.35,ink3,10,'left');
-    rows.forEach(([t,col,b],i)=>v.text(ctx,t,bx,-1.05-0.62*i,col,b?13:11,'left',b));
   }
 },
 

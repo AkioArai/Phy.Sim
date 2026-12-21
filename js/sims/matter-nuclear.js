@@ -9,7 +9,7 @@ bands:{
   /* Сцена — зонная диаграмма: по вертикали энергия. Поэтому ни осей с
      числами, ни надписи «сетка N м». */
   schema:true,
-  pageRects:[[0,0,.54,1],[.54,0,1,.5],[.54,.5,1,1]],   // на телефоне — по частям, панели стоят вплотную
+  pageRects:[[0,0,1,1]],   // на телефоне: зонная схема целиком, затем поле
   /* Время здесь ни на что не влияет: показания и графики от него не
      зависят. Движение на сцене — иллюстрация процесса, а не его ход во
      времени, поэтому часы, шкала времени и графики по времени скрыты. */
@@ -25,7 +25,7 @@ bands:{
 
     {type:'group',label:'Показывать'},
     {key:'carriers',label:'Носители заряда',type:'check',default:true},
-    {key:'curve',   label:'Зависимость проводимости от T',type:'check',default:true}
+    {key:'curve',   label:'Зависимость проводимости от T на полях',type:'check',default:true}
   ],
   kB:1.380649e-23, e:1.602176634e-19,
   gap:{metal:0, ge:0.67, si:1.12, gaas:1.42, diamond:5.5},
@@ -49,8 +49,21 @@ bands:{
     if(this.Eg(p)>3) return 'диэлектрик: щель слишком широка, носителей нет';
     return 'полупроводник: щель узкая, тепло забрасывает электроны наверх';
   },
-  init(p){ return {t:0,ph:0,event:null,__stop:null}; },
-  step(s,dt,p){ s.t+=dt; s.ph+=dt; },
+  /* Тепловая генерация пар: среднее число пар на картинке n₀ = 4·10⁶·exp(−Eg/2kT)
+     (не больше 12), время жизни пары — случайное, в среднем TAU. Генерация —
+     с темпом n₀/TAU, поэтому число пар флуктуирует около n₀. */
+  TAU:2.5,
+  nStar(p){ return p.mat==='metal'?0:Math.min(12,4e6*this.ni(p)); },
+  init(p){ return {t:0,ph:0,seed:1907,pairs:[],gen:0,born:0,event:null,__stop:null}; },
+  step(s,dt,p){ s.t+=dt; s.ph+=dt;
+    if(!s.pairs){ s.pairs=[]; s.gen=0; s.born=0; }
+    for(const q of s.pairs) q.age+=dt;
+    s.pairs=s.pairs.filter(q=>q.age<q.life);
+    s.gen+=dt*this.nStar(p)/this.TAU;
+    while(s.gen>=1&&s.pairs.length<16){ s.gen-=1; s.born++;
+      s.pairs.push({u:ART.rnd(s),a:ART.rnd(s),b:ART.rnd(s),age:0,life:-this.TAU*Math.log(Math.max(1e-9,ART.rnd(s)))}); }
+    if(s.gen>1) s.gen=1;
+  },
   anchors(s,p){ return [{x:0,y:0}]; },
   readouts(s,p){
     const out=[['материал',0,this.ruName[p.mat]],
@@ -80,7 +93,19 @@ bands:{
     {name:'Металл: зоны перекрыты',values:{mat:'metal',dope:'none',T:300}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* Поле: Eg/kT и концентрация с числами; σ(T) и число пар (счёт против n*). */
+  margin(s,p){
+    const F=NB.fmt, Eg=this.Eg(p), kT=this.kT(p), metal=p.mat==='metal';
+    const vals=[]; for(let i=0;i<=150;i++){ const T=50+i*5; vals.push([T,this.sigma(Object.assign({},p,{T}))]); }
+    const mx=Math.max(...vals.map(q=>q[1]))||1;
+    const lines=metal?[{t:'металл: зоны перекрываются, щели нет',c:'theory'},{t:`σ ∝ 1/T: при ${F(p.T)} К — ${F(300/p.T)} от комнатной`,c:'live'}]
+      :[{t:`kT = ${F(kT*1000)} мэВ, Eg/kT = ${F(Eg)}/${F(kT)} = ${F(Eg/kT)}`,c:'live'},
+        {t:`n/n₀ ∝ e^(−Eg/2kT) = ${F(this.ni(p))}`,c:'theory'},
+        {t:`пар на картинке: ${(s.pairs||[]).length}, в среднем ожидается ${F(this.nStar(p))}`,c:'ink'}];
+    return {lines,plots:p.curve?[{title:metal?'проводимость металла падает с нагревом':'проводимость растёт с нагревом (отн.)',xl:'T, К',x0:50,x1:800,y0:0,y1:1.1,
+      dot:[p.T,this.sigma(p)/mx],series:[{pts:vals.map(q=>[q[0],q[1]/mx]),kind:'theory'}]}]:[]};
+  },
+  fit(p,vp){ return fitWithCaption(vp,10.6,8.8,-4.1,0,[],14); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const Eg=this.Eg(p), metal=(p.mat==='metal'), d2=x=>String(+x.toFixed(2)).replace('.',',');
@@ -107,31 +132,21 @@ bands:{
       v.text(ctx,p.dope==='n'?'донорные уровни':'акцепторные уровни',bx+bw+0.2,y,sec,9.5,'left');
     }
     if(p.carriers){
-      const nrel=metal?1:this.ni(p);
-      const nEl=metal?12:clamp(Math.round(nrel*4e6),0,10)+(p.dope==='n'?5:0);
-      const nHole=metal?0:clamp(Math.round(nrel*4e6),0,10)+(p.dope==='p'?5:0);
+      /* легированные носители — всегда на месте; собственные пары рождаются
+         и гибнут в step: электрон прыгает через щель, внизу остаётся дырка */
+      const xs=u=>bx+0.3+u*(bw-0.6), dop=metal?12:(p.dope!=='none'?5:0);
       ctx.fillStyle=meas;
-      for(let i=0;i<nEl;i++){ const x=bx+0.3+((i*0.53+s.ph*0.3)%(bw-0.6)), y=cBot+0.35+((i*0.37)%(BH-0.7)); ctx.beginPath(); ctx.arc(x,y,v.lw(3.2),0,7); ctx.fill(); }
+      if(metal||p.dope==='n') for(let i=0;i<dop;i++){ const x=bx+0.3+((i*0.53+s.ph*0.3)%(bw-0.6)), y=cBot+0.35+((i*0.37)%(BH-0.7)); ctx.beginPath(); ctx.arc(x,y,v.lw(3.2),0,7); ctx.fill(); }
       ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.6);
-      for(let i=0;i<nHole;i++){ const x=bx+0.3+((i*0.53+s.ph*0.2)%(bw-0.6)), y=vTop-0.35-((i*0.33)%(BH-0.7)); ctx.beginPath(); ctx.arc(x,y,v.lw(3.2),0,7); ctx.stroke(); }
-      v.text(ctx,`● электронов в зоне проводимости: ${nEl}   ○ дырок: ${nHole}`,bx,-4.15,ink,9.5,'left');
+      if(p.dope==='p'&&!metal) for(let i=0;i<dop;i++){ const x=bx+0.3+((i*0.53+s.ph*0.2)%(bw-0.6)), y=vTop-0.35-((i*0.33)%(BH-0.7)); ctx.beginPath(); ctx.arc(x,y,v.lw(3.2),0,7); ctx.stroke(); }
+      if(!metal) for(const q of s.pairs||[]){
+        const x=xs(q.u), yv=vTop-0.25-q.a*(BH-0.5), yc=cBot+0.25+q.b*(BH-0.5), k=clamp(q.age/0.35,0,1), ye=yv+(yc-yv)*k*k*(3-2*k);
+        ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.6); ctx.beginPath(); ctx.arc(x,yv,v.lw(3.2),0,7); ctx.stroke();
+        if(k<1){ ctx.strokeStyle=meas; ctx.globalAlpha=.5; ctx.setLineDash([v.lw(2),v.lw(3)]); ctx.beginPath(); ctx.moveTo(x,yv); ctx.lineTo(x,ye); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1; }
+        ctx.fillStyle=meas; ctx.beginPath(); ctx.arc(x+(k>=1?0.15*Math.sin(s.ph*2+q.u*9):0),ye,v.lw(3.2),0,7); ctx.fill(); }
+      const nP=metal?0:(s.pairs||[]).length;
+      v.text(ctx,`● электронов наверху: ${nP+(metal||p.dope==='n'?dop:0)}   ○ дырок: ${nP+(p.dope==='p'?dop:0)}`,bx,-4.15,ink,9.5,'left');
     }
-    // ---- справа сверху: проводимость от температуры
-    if(p.curve){
-      const vals=[]; for(let i=0;i<=150;i++){ const T=50+i*5; vals.push([T,this.sigma(Object.assign({},p,{T}))]); }
-      const mx=Math.max(...vals.map(q=>q[1]))||1;
-      ART.plot(ctx,v,{x:1.4,y:0.75,w:7.8,h:2.75,x0:50,x1:800,y0:0,y1:1.1,nx:4,ny:2,title:metal?'проводимость металла падает с нагревом':'проводимость растёт с нагревом',
-        yl:'σ, отн.',xl:'T, К',series:[{pts:vals.map(q=>[q[0],q[1]/mx]),color:acc}],dots:[{x:p.T,y:this.sigma(p)/mx,color:meas}]});
-    }
-    // ---- справа снизу: ширина щели у разных веществ и тепловая энергия kT
-    const mats=['ge','si','gaas','diamond'], X0=1.4, W=7.8, Y0=-3.6, Hh=2.6, kT=this.kT(p), Emax=6;
-    v.text(ctx,`ширина щели Eg и тепловая энергия kT = ${d2(kT*1000)} мэВ`,X0,Y0+Hh+0.55,ink,11,'left',true);
-    mats.forEach((m,i)=>{ const y=Y0+Hh-0.35-i*0.62, w=W*0.78*this.gap[m]/Emax, on=m===p.mat;
-      v.text(ctx,this.ruName[m],X0+1.6,y,on?ink:ink3,9.5,'right',on);
-      ctx.fillStyle=on?dang:ink3; ctx.globalAlpha=on?0.85:0.4; ctx.fillRect(X0+1.75,y-0.17,w,0.34); ctx.globalAlpha=1;
-      v.text(ctx,`${d2(this.gap[m])} эВ`,X0+1.85+w,y,on?dang:ink3,9.5,'left'); });
-    { const xk=X0+1.75+W*0.78*kT/Emax; ctx.strokeStyle=meas; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(xk,Y0-0.15); ctx.lineTo(xk,Y0+Hh-0.05); ctx.stroke();
-      v.text(ctx,metal?'у металла щели нет':`Eg/kT = ${Math.round(Eg/kT)}: чем больше, тем меньше носителей`,X0+1.75,Y0-0.45,ink3,9.5,'left'); }
   }
 }
 ,

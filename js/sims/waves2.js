@@ -582,40 +582,49 @@ blackbody:{
     {name:'Ультрафиолетовая катастрофа',values:{T:5800,eps:1,cmp:false,rj:true}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  lMax(p){ const Tmin=Math.min(p.T,p.cmp?p.T2:p.T); return clamp(this.λmax(Tmin)*4,1200,40000); },
+  /* Поле: законы Вина и Стефана — Больцмана с числами, спектр Планка M_λ(λ). */
+  margin(s,p){
+    const F=NB.fmt, lMax=this.lMax(p), f=(T,l)=>p.eps*this.Mλ(T,l)*1e-9;
+    const ymax=Math.max(f(p.T,this.λmax(p.T)),p.cmp?f(p.T2,this.λmax(p.T2)):0)*1.1;
+    const lines=[{t:`λmax = b/T = 2,898·10⁻³/${F(p.T)} = ${F(this.λmax(p.T))} нм`,c:'live'},
+      {t:`M = εσT⁴ = ${F(p.eps)}·5,67·10⁻⁸·${F(p.T)}⁴ = ${F(this.M(p))} Вт/м²`,c:'theory'},
+      {t:`P = M S = ${F(this.M(p)*p.S*1e-4)} Вт, видимого ${F(100*this.visiblePart(p.T))} %`,c:'ink'}];
+    if(p.cmp) lines.push({t:`M₁/M₂ = (T₁/T₂)⁴ = (${F(p.T)}/${F(p.T2)})⁴ = ${F(Math.pow(p.T/p.T2,4))}`,c:'theory'});
+    const ser=[{f:l=>f(p.T,l),kind:'live'}];
+    if(p.cmp) ser.push({f:l=>f(p.T2,l),kind:'live',color:'--ink-3'});
+    if(p.rj) ser.push({f:l=>{ const m=p.eps*this.Rj(p.T,l)*1e-9; return m<=ymax*1.5?m:NaN; },kind:'theory'});
+    return {lines,plots:[{title:'спектр Планка M_λ, Вт/(м²·нм)'+(p.rj?'; пунктир — Рэлей — Джинс':''),xl:'λ, нм',x0:1,x1:lMax,y0:0,y1:ymax,
+      dot:[this.λmax(p.T),f(p.T,this.λmax(p.T))],series:ser}]};
+  },
+  fit(p,vp){ return fitWithCaption(vp,13.4,8.6,0,-0.2,[],14); },
+  /* Сцена — само тело (цвет, каким его видит глаз; летящие фотоны) и
+     полоса спектрометра: яркость полоски на длине λ ∝ M_λ. График — на полях. */
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger'), line=v.c('--line');
-    const sci=x=>numberOnScene(x,3);
-    // слева: само тело — цвет, каким его видит глаз, и главные числа
-    const bx=-7.0, by=1.6, c2=this.color_(p.T), bright=clamp(Math.log10(this.M(p)/1e3+1)/4.6,0.07,1);
+    const ink=v.c('--ink'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), line=v.c('--line');
+    const bx=0, by=1.4, c2=this.color_(p.T), bright=clamp(Math.log10(this.M(p)/1e3+1)/4.6,0.07,1);
     const cT=`rgb(${Math.round(c2[0]*bright)},${Math.round(c2[1]*bright)},${Math.round(c2[2]*bright)})`;
-    // излучаемые фотоны: видимые — своим цветом, инфракрасные и ультрафиолетовые — бледными точками
     for(const q of s.phot||[]){ const r=1.7*Math.hypot(q.x,q.y)/1.05, k=1-q.ascending/1.6; if(r>3.0) continue;
       const x=bx+q.ux*r, y=by+q.uy*r, vis=q.λ>=380&&q.λ<=780;
       ctx.fillStyle=vis?WAVES7.waveColor(q.λ):ink3; ctx.globalAlpha=Math.max(0,k)*(vis?0.9:0.35); ctx.beginPath(); ctx.arc(x,y,v.lw(vis?2.2:1.5),0,7); ctx.fill(); }
     ctx.globalAlpha=1;
     ctx.fillStyle=cT; ctx.beginPath(); ctx.arc(bx,by,1.7,0,7); ctx.fill(); ctx.strokeStyle=line; ctx.lineWidth=v.lw(1.2); ctx.stroke();
-    v.text(ctx,`T = ${p.T} К`,bx,by-2.35,ink,13,'center',true);
-    const rows=[[`λ_max = b/T = ${sci(this.λmax(p.T))} нм`,meas],[`M = εσT⁴ = ${sci(this.M(p))} Вт/м²`,ink2],
-      [`видимого света ${Math.round(100*this.visiblePart(p.T))} %`,ink2]];
-    if(p.cmp) rows.push([`M₁/M₂ = (T₁/T₂)⁴ = ${sci(Math.pow(p.T/p.T2,4))}`,ink2]);
-    rows.forEach(([t,col],i)=>v.text(ctx,t,-9.3,-1.55-0.58*i,col,10.5,'left',i===0));
-    // справа: спектр Планка в настоящих единицах
-    const Tmin=Math.min(p.T,p.cmp?p.T2:p.T), lMax=clamp(this.λmax(Tmin)*4,1200,40000);
-    const f=(T,l)=>p.eps*this.Mλ(T,l)*1e-9;                       // Вт/(м²·нм)
-    const ymax=Math.max(f(p.T,this.λmax(p.T)),p.cmp?f(p.T2,this.λmax(p.T2)):0)*1.12;
-    const G={x:-2.3,y:-3.55,w:11.3,h:7.0,x0:0,x1:lMax,y0:0,y1:ymax,nx:5,ny:3,title:'спектр излучения (закон Планка)',yl:'M_λ, Вт/(м²·нм)',xl:'λ, нм'};
-    const M=ART.plot(ctx,v,Object.assign({},G,{series:[]}));
-    // видимая часть — своими цветами под кривой
-    for(let l=380;l<780&&l<lMax;l+=4){ ctx.fillStyle=WAVES7.waveColor(l+2); ctx.globalAlpha=.85; const x=M.X(l); ctx.fillRect(x,G.y,M.X(l+4)-x+0.003,Math.min(G.h,M.Y(f(p.T,l+2))-G.y)); }
+    v.text(ctx,`T = ${p.T} К`,bx,by+2.3,ink,13,'center',true);
+    // полоса спектрометра: 0 … lMax; видимое — своим цветом, вне его — штрих графитом
+    const lMax=this.lMax(p), x0=-6.2, x1=6.2, y0=-3.2, h=0.9, X=l=>x0+(x1-x0)*l/lMax, n=160;
+    const m0=this.Mλ(p.T,this.λmax(p.T));
+    ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(1.2); ctx.strokeRect(x0,y0,x1-x0,h);
+    for(let i=0;i<n;i++){ const l=(i+0.5)*lMax/n, a=clamp(this.Mλ(p.T,l)/m0,0,1); if(a<0.01) continue;
+      const vis=l>=380&&l<=780; ctx.fillStyle=vis?WAVES7.waveColor(l):ink2; ctx.globalAlpha=vis?0.25+0.75*a:0.8*a;
+      if(vis) ctx.fillRect(X(l-lMax/n/2),y0,(x1-x0)/n+0.002,h);
+      else { const xm=X(l); ctx.fillRect(xm-v.lw(0.6),y0,v.lw(1.2),h); } }
     ctx.globalAlpha=1;
-    const series=[{f:l=>f(p.T,l),color:acc,width:2.4}];
-    if(p.cmp) series.push({f:l=>f(p.T2,l),color:ink2,dash:true,width:1.6});
-    if(p.rj) series.push({f:l=>{ const m=p.eps*this.Rj(p.T,l)*1e-9; return m<=ymax?m:NaN; },color:dang,dash:true,width:1.6});
-    ART.plot(ctx,v,Object.assign({},G,{series,title:'',yl:'',xl:'',marks:this.λmax(p.T)<lMax?[{x:this.λmax(p.T),color:meas,label:'λ_max'}]:[]}));
-    if(p.cmp){ const lm=this.λmax(p.T2); if(lm<lMax) v.text(ctx,`${p.T2} К`,M.X(lm),M.Y(f(p.T2,lm))+0.3,ink2,10,'center',true); }
-    if(p.rj) v.text(ctx,'Рэлей — Джинс (классика): уходит в бесконечность',M.X(lMax*0.3),G.y+G.h*0.72,dang,10,'left',true);
-    v.text(ctx,'видимый свет',M.X(580),G.y-0.75,ink3,9,'center');
+    const lm=this.λmax(p.T);
+    ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.4); ctx.beginPath(); ctx.moveTo(X(lm),y0+h); ctx.lineTo(X(lm),y0+h+0.35); ctx.stroke();
+    v.label(ctx,`λmax = ${numberOnScene(lm,3)} нм`,X(lm),y0+h+0.35,-30,-6,meas);
+    v.label(ctx,'0',x0,y0,-3,14,ink3); v.label(ctx,`${numberOnScene(lMax,3)} нм`,x1,y0,-50,14,ink3);
+    if(780<lMax) v.label(ctx,'ИК →',X(780),y0,6,14,ink3);
+    v.label(ctx,'спектрометр: яркость полоски ∝ M_λ',x0,y0,0,30,ink3);
   }
 },
 
