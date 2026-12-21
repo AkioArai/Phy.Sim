@@ -517,6 +517,18 @@ tir:{
   anchors(s,p){ return [{x:p.mode==='fiber'?0:-5.1,y:0}]; },
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt; },
+  margin(s,p){
+    const F=NB.fmt, n1=this.n1(p), n2=this.n2(p), c=this.critical(p), q=Object.assign({},p);
+    const lines=[{t:c===null?`n₁ = ${F(n1)} ≤ n₂ = ${F(n2)} — предельного угла нет`:`sin θпр = n₂/n₁ = ${F(n2)}/${F(n1)} → θпр = ${F(c)}°`,c:'theory'}];
+    if(p.mode==='flat'){ const r=this.refr(p);
+      lines.push({t:r===null?`θ₁ = ${F(p.ang)}° ≥ θпр — света наружу нет, R = 100 %`:`θ₂ = ${F(r)}°, отражается ${F(this.reflectPct(p))} %`,c:'live'});
+      return {lines,plots:[]};   // θ₂(θ₁) и R(θ₁) сцена рисует сама
+    }
+    lines.push({t:`NA = √(n₁² − n₂²) = ${F(this.NA(p))}, вход до ${F(this.acceptance(p))}°`,c:'theory'},
+      {t:`на стенку ${F(this.wallAngle(p))}° ${this.guided(p)?'≥':'<'} θпр — ${this.guided(p)?'свет ведётся':'свет уходит'}`,c:'live'});
+    return {lines,plots:[{title:'угол на стенку от угла входа, °',xl:'вход, °',x0:0,x1:60,y0:0,y1:90,dot:[p.angIn,this.wallAngle(p)],
+      series:[{f:a=>{ q.angIn=a; const w=this.wallAngle(q); return w===null?NaN:w; },kind:'live'},{f:a=>c===null?NaN:c,kind:'theory'}]}]};
+  },
   readouts(s,p){
     const c=this.critical(p), out=[['n₁ (плотная)',this.n1(p),''],['n₂ (менее плотная)',this.n2(p),'']];
     out.push(['предельный угол θпр', c===null?NaN:c,
@@ -968,6 +980,21 @@ bench:{
       p.x0=clamp(+x.toFixed(1),-14,6); p.h=clamp(+Math.abs(y).toFixed(1),0.2,3); return; }
     p['x'+idx]=clamp(+x.toFixed(1),-12,12);
   },
+  margin(s,p){
+    const F=NB.fmt, c=this.chain(p), lines=[];
+    c.steps.slice(0,3).forEach((q,i)=>lines.push({t:isFinite(q.a)?`линза ${i+1}: 1/b = 1/${F(q.L.f)} − 1/${F(q.a)} → b = ${F(q.b)} см, m = ${F(q.m)}`:`линза ${i+1}: предмет далеко → b = F = ${F(q.b)} см`,c:'theory'}));
+    if(p.far) lines.push({t:`угловое увеличение ${F(c.angOf)}× (трассировка луча)`,c:'live'});
+    else lines.push({t:c.steps.length>1?`полное увеличение m = ${c.steps.map(q=>q.m<0?'('+F(q.m)+')':F(q.m)).join('·')} = ${F(c.mtot)}`:`увеличение m = ${F(c.mtot)}`,c:'live'});
+    if(p.far||!c.Ls.length) return {lines,plots:[]};
+    const q=Object.assign({},p);
+    return {lines,plots:[{title:'полное увеличение от положения предмета',xl:'x₀, см',x0:-14,x1:Math.min(6,c.Ls[0].x-0.2),y0:-20,y1:20,dot:[p.x0,c.mtot],
+      series:[{pts:this._mx(p),kind:'theory'}]}]};
+  },
+  _mx(p){ const x1=Math.min(6,this.chain(p).Ls[0].x-0.2), k=[p.n,p.x1,p.f1,p.x2,p.f2,p.x3,p.f3,p.h].join('|');
+    if(this._mk&&this._mk.k===k) return this._mk.v; const q=Object.assign({},p), v=[];
+    for(let i=0;i<=300;i++){ q.x0=-14+(x1+14)*i/300; const m=this.chain(q).mtot; v.push([q.x0,Math.abs(m)>25?NaN:m]); }
+    this._mk={k,v}; return v;
+  },
   readouts(s,p){
     const c=this.chain(p);
     const out=[['t',s.t,'с'],['линз в схеме',c.Ls.length,'']];
@@ -1184,6 +1211,14 @@ lens:{
     const o=this.objXY(p), im=this.imgXY(p);
     return im? [o,im] : [o];
   },
+  margin(s,p){
+    const F=NB.fmt, Fo=this.F(p), dp=this.dPrime(p), g=this.gamma(p), q=Object.assign({},p);
+    return {lines:[{t:`1/F = 1/d + 1/d′: 1/${F(Fo)} = 1/${F(p.d)} + 1/d′`,c:'theory'},
+      {t:isFinite(dp)?`d′ = dF/(d − F) = ${F(dp)} м, Γ = −d′/d = ${F(g)}`:'предмет в фокусе — лучи идут параллельно',c:'live'},
+      {t:`D = 1/F = ${F(this.D(p))} дптр`,c:'ink'}],
+      plots:[{title:'где изображение: d′(d), м',xl:'d, м',x0:0.2,x1:9,y0:-12,y1:12,dot:[p.d,dp],
+        series:[{f:d=>{ q.d=d; const v=this.dPrime(q); return Math.abs(v)>14?NaN:v; },kind:'theory'}]}]};
+  },
   readouts(s,p){
     const F=this.F(p), dp=this.dPrime(p), g=this.gamma(p), H=this.H(p), k=this.kindOf(p);
     const out=[['фокусное расстояние F',F,'м'],
@@ -1394,6 +1429,14 @@ radpressure:{
   dragPoints(p){ return [{x:p.r,y:0}]; },
   dragMove(p,idx,x,y){ p.r=clamp(Math.round(Math.abs(x)*10)/10,0.5,12); },
   anchors(s,p){ return [{x:0,y:0},{x:p.r,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, I=this.I(p), k=p.surf==='mirror'?2:1;
+    return {lines:[{t:`I = P/(4πr²) = ${F(p.P)}/(4π·${F(p.r*p.r)}) = ${F(I)} Вт/м²`,c:'theory'},
+      {t:`p = ${k===2?'2':''}I/c = ${F(this.pressure(p)*1e9)} нПа, F = pS = ${F(this.force(p)*1e9)} нН`,c:'live'},
+      {t:`за t = ${F(s.t)} с передан импульс ${F(this.momentumAt(p,s.t)*1e9)} нН·с = F·t`,c:'ink'}],
+      plots:[{title:'сила от расстояния F(r), нН',xl:'r, м',x0:0.5,x1:12,y0:0,dot:[p.r,this.force(p)*1e9],
+        series:[{f:r=>k*p.P/(4*Math.PI*r*r)/this.c*p.A*1e9,kind:'theory'}]}]};
+  },
   readouts(s,p){
     const I=this.I(p), pr=this.pressure(p), F=this.force(p);
     const out=[['мощность источника',p.P,'Вт'],
@@ -1575,6 +1618,13 @@ refraction:{
     p.ang=clamp(Math.round(a*2)/2, 0, 89);      // шаг 0.5° — плавнее слайдера
   },
   anchors(s,p){ return [{x:-5.1,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, n1=this.n1(p), n2=this.n2(p), t2=this.theta2(p), cr=this.critical(p), q=Object.assign({},p);
+    const lines=[{t:`n₁ sin θ₁ = ${F(n1)}·sin ${F(p.ang)}° = ${F(n1*Math.sin(p.ang*Math.PI/180))}`,c:'theory'},
+      t2===null?{t:`sin θ₂ > 1 — полное внутреннее отражение (θкр = ${F(cr)}°)`,c:'live'}:{t:`θ₂ = arcsin(${F(n1*Math.sin(p.ang*Math.PI/180))}/${F(n2)}) = ${F(t2)}°`,c:'live'},
+      {t:`отражается R = ${F(this.R(p)*100)} % (Френель), λ = ${F(p.lam)} нм`,c:'ink'}];
+    return {lines,plots:[]};   // θ₂(θ₁) и R(θ₁) сцена рисует сама
+  },
   readouts(s,p){
     const n1=this.n1(p), n2=this.n2(p), t2=this.theta2(p), cr=this.critical(p), R=this.R(p);
     const out=[['показатель среды 1: n₁',n1,''],
@@ -1801,6 +1851,13 @@ interf2:{
   dragPoints(p){ return [{x:4.2, y:p.ymm*0.28}]; },
   dragMove(p,idx,x,y){ p.ymm=clamp(Math.round(y/0.28*10)/10,-20,20); },
   anchors(s,p){ return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, y=p.ymm*1e-3, D=this.delta(p,y), m=this.order(p,y);
+    return {lines:[{t:`Δy = λL/d = ${F(p.lam)}·10⁻⁹·${F(p.Ls)}/${F(p.d)}·10⁻³ = ${F(this.spacing(p)*1e3)} мм`,c:'theory'},
+      {t:`в точке y = ${F(p.ymm)} мм: Δ = d sin θ = ${F(D*1e9)} нм = ${F(m)} λ`,c:'live'},
+      {t:p.coh?`I = 4I₀cos²(πΔ/λ) = ${F(this.I(p,y))} I₀`:'некогерентные: I = 2I₀ везде, полос нет',c:'ink'}],
+      plots:[]};   // I(y) нарисован у самого экрана
+  },
   readouts(s,p){
     const y=p.ymm*1e-3, d=this.delta(p,y), m=this.order(p,y), I=this.I(p,y);
     const near=Math.round(m), isMax=Math.abs(m-near)<0.08, isMin=Math.abs(Math.abs(m-near)-0.5)<0.08;
@@ -1946,6 +2003,14 @@ grating:{
   init(p){ return {t:0,ph:0,event:null,__stop:null}; },
   step(s,dt,p){ s.t+=dt; s.ph=(s.ph||0)+dt; },
   anchors(s,p){ return [{x:0,y:0}]; },
+  margin(s,p){
+    const F=NB.fmt, lam=p.lam*1e-9;
+    const lines=p.mode==='grating'?[{t:`d sin θ = mλ: sin θ₁ = ${F(p.lam)}·10⁻⁹/${F(p.d)}·10⁻⁶ = ${F(lam/(p.d*1e-6))}`,c:'theory'},
+        {t:`порядков видно: ${this.maxAngles(p).length}, ширина пика ∝ 1/N, N = ${p.N}`,c:'live'}]
+      :[{t:`a sin θ = mλ (минимумы): sin θ₁ = ${F(lam/(p.a*1e-6))}`,c:'theory'},
+        {t:`центральный максимум шириной 2λ/a = ${F(2*lam/(p.a*1e-6))} рад`,c:'live'}];
+    return {lines,plots:[]};   // I(θ) нарисован у самого экрана
+  },
   readouts(s,p){
     if(p.mode==='grating'){
       const ms=this.maxAngles(p);
@@ -2000,9 +2065,18 @@ grating:{
     // волновое поле за преградой (схема: λ увеличена) и плоская волна перед ней
     if(p.scheme){
       const λs=0.5*p.lam/550, k=2*Math.PI/λs, w=s.ph*4.4, n=src.length;
+      /* Σ e^{i(kr−ωt)} = e^{−iωt}·Σ e^{ikr}: сумму по источникам считаем один раз
+         на параметры, а в кадре только поворачиваем на фазу — 2 умножения на клетку
+         вместо 2N синусов (было ~10 мс на кадр при 12 источниках). */
+      const key=src.join(',')+'|'+λs;
+      if(!this._fc||this._fc.key!==key) this._fc={key,re:new Float32Array(140*130),im:new Float32Array(140*130),n:0,full:false};
+      const fc=this._fc, cw=Math.cos(w), sw=Math.sin(w); let idx=0;
       ART.fieldOf(ctx,XS,-HH,XSCR-XS,2*HH,140,130,(x,y)=>{
-        let re=0, im=0; for(const ys of src){ const r=Math.hypot(x-XS,y-ys), f=k*r-w; re+=Math.cos(f); im+=Math.sin(f); }
-        const e=re/n; return [RGB[0],RGB[1],RGB[2],0.8*e*e]; });
+        const j=idx++;
+        if(!fc.full){ let re=0, im=0; for(const ys of src){ const r=Math.hypot(x-XS,y-ys); re+=Math.cos(k*r); im+=Math.sin(k*r); }
+          fc.re[j]=re; fc.im[j]=im; }
+        const e=(fc.re[j]*cw+fc.im[j]*sw)/n; return [RGB[0],RGB[1],RGB[2],0.8*e*e]; });
+      fc.full=idx===140*130;
       ART.fieldOf(ctx,X0,-HH,XS-X0,2*HH,40,8,(x,y)=>{ const e=Math.cos(2*Math.PI/λs*(x-XS)-w); return [RGB[0],RGB[1],RGB[2],0.7*e*e]; });
       v.arrow(ctx,X0+0.2,HH+0.25,X0+1.2,HH+0.25,dang);
       v.text(ctx,'плоская волна',X0+1.35,HH+0.25,dang,10,'left');

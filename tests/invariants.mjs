@@ -218,6 +218,12 @@ const res = await page.evaluate(() => {
     truth(`${id}: поле тетради собирается`, okLines && nums.length > 4 && nums.every(isFinite), JSON.stringify((m.lines || []).map(L => L.t || L)).slice(0, 160));
     return o;
   };
+  /* поле только из строк: там, где тот же график уже нарисован в самой сцене */
+  const linesOk = (id, over, T) => {
+    const o = run(id, over, T, null, true), m = o.d.margin(o.st, o.pr);
+    truth(`${id}: строки поля тетради без NaN`, m && m.lines.length > 1 && m.lines.every(L => !/NaN|undefined/.test(L.t)), JSON.stringify(m && m.lines.map(L => L.t)).slice(0, 160));
+    return o;
+  };
   { // kin1d: записанные x(t), v(t) лежат на точном решении x₀ + v₀t + at²/2
     const o = marginOk('kin1d', { bodies: '2', law1: 'a', law2: 'a', ground: false, stopMeet: false, tStop: 0, x01: 3, v01: 12, a1: -2.5, x02: 0, v02: 2, a2: 1.5, delay: 1 }, 6);
     let worst = 0;
@@ -520,6 +526,43 @@ const res = await page.evaluate(() => {
     const b = marginOk('battery', {}, 0.5); let e = 0;
     for (const r of b.st.hist) e = Math.max(e, Math.abs(r[1] - b.pr.U / b.pr.R1 * Math.exp(-r[0] / (b.pr.R1 * b.pr.C1 / 1000))) / (b.pr.U / b.pr.R1));
     truth('battery: ток зарядки = (ℰ/R)e^{−t/RC} (неявная схема, 5e-3)', b.st.hist.length > 50 && e < 5e-3, `отклонение ${e}`);
+  }
+  /* ---------- оптика ---------- */
+  { // refraction, tir, polar, radpressure
+    const r = linesOk('refraction', {}, 0.1), R = r.d, p = r.pr;
+    check('refraction: n₁ sin θ₁ = n₂ sin θ₂', R.n1(p) * Math.sin(p.ang * Math.PI / 180), R.n2(p) * Math.sin(R.theta2(p) * Math.PI / 180), 1e-12);
+    const p0 = Object.assign({}, p, { ang: 0 }), n1 = R.n1(p0), n2 = R.n2(p0);
+    check('refraction: при нормальном падении R = ((n₁ − n₂)/(n₁ + n₂))²', R.R(p0), ((n1 - n2) / (n1 + n2)) ** 2, 1e-12);
+    linesOk('refraction', { mat1: 'glass', mat2: 'air', ang: 60 }, 0.1);
+    const t = linesOk('tir', {}, 0.1), pc = Object.assign({}, t.pr, { ang: t.d.critical(t.pr) - 1e-7 });
+    check('tir: у предельного угла θ₂ → 90°', t.d.refr(pc), 90, 1e-3);
+    marginOk('tir', { mode: 'fiber' }, 0.1);
+    const q = linesOk('polar', { mid: true }, 0.1), c = q.d.circuit(q.pr);
+    check('polar: три поляроида — ½cos²45°·cos²15°', c[2].I, 0.5 * Math.cos(Math.PI / 4) ** 2 * Math.cos(Math.PI / 12) ** 2, 1e-12);
+    const b = marginOk('polar', { mode: 'brewster' }, 0.1);
+    truth('polar: на угле Брюстера Rp = 0', b.d.fresnel_(b.pr, b.d.thetaB(b.pr)).Rp < 1e-28, `Rp = ${b.d.fresnel_(b.pr, b.d.thetaB(b.pr)).Rp}`);
+    const rp = marginOk('radpressure', { surf: 'mirror' }, 1);
+    check('radpressure: зеркало — p = 2P/(4πr²c)', rp.d.pressure(rp.pr), 2 * rp.pr.P / (4 * Math.PI * rp.pr.r ** 2 * rp.d.c), 1e-12);
+  }
+  { // interf2, grating: максимумы там, где разность хода — целое число волн
+    const o = linesOk('interf2', {}, 0.1), p = o.pr, lam = p.lam * 1e-9;
+    for (const m of [1, 3]) check(`interf2: в максимуме m = ${m} I = 4I₀`, o.d.I(p, p.Ls * Math.tan(Math.asin(m * lam / (p.d * 1e-3)))), 4, 1e-9);
+    const g = linesOk('grating', { N: 7 }, 0.1); let e = 0;
+    for (const M of g.d.maxAngles(g.pr)) e = Math.max(e, Math.abs(g.d.Igrating(g.pr, M.th) / 49 - 1));
+    truth('grating: главные максимумы sin θ = mλ/d дают N²', e < 1e-6, `отклонение ${e}`);
+    const sl = linesOk('grating', { mode: 'slit' }, 0.1); let z = 0;
+    for (const M of sl.d.minAngles(sl.pr)) z = Math.max(z, sl.d.Islit(sl.pr, M.th));
+    truth('grating: минимумы щели a sin θ = mλ — нули', z < 1e-20, `наибольшее ${z}`);
+  }
+  { // lens, mirror, bench: формулы и трассировка лучей
+    for (const kind of ['conv', 'div']) { const o = marginOk('lens', { kind }, 0.1), p = o.pr;
+      check(`lens (${kind}): 1/d + 1/d′ = 1/F`, 1 / p.d + 1 / o.d.dPrime(p), 1 / o.d.F(p), 1e-12); }
+    for (const kind of ['concave', 'convex']) { const o = marginOk('mirror', { kind }, 0.1), p = o.pr;
+      check(`mirror (${kind}): 1/d + 1/f = 1/F`, 1 / p.d + 1 / o.d.f(p), 1 / o.d.Fs(p), 1e-12); }
+    const o = marginOk('bench', {}, 0.1), c = o.d.chain(o.pr);
+    let e = 0; for (const u of [-0.3, 0.1, 0.5]) { const pts = o.d.trace(o.pr, o.pr.h, u, c.x), last = pts[pts.length - 1], prev = pts[pts.length - 2];
+      e = Math.max(e, Math.abs(last[1] - c.h), Math.abs(prev[1] + (last[1] - prev[1]) * (c.x - prev[0]) / (last[0] - prev[0]) - c.h)); }
+    truth('bench: лучи из вершины предмета сходятся в изображении по формуле линзы', isFinite(c.x) && e < 1e-9, `отклонение ${e}`);
   }
   { // beam, displacement, emwave, rlc
     const o = marginOk('beam', {}, 0.1), t = o.d.trajectory(o.pr), L = o.pr.L / 100, d = o.pr.d / 100, D = o.pr.D / 100;

@@ -325,6 +325,20 @@ polar:{
   thetaB(p){ return Math.atan(p.n)*180/Math.PI; },
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt){ s.t+=dt; },
+  margin(s,p){
+    const F=NB.fmt;
+    if(p.mode==='brewster'){ const f=this.fresnel_(p), tb=this.thetaB(p);
+      return {lines:[{t:`θБ = arctg n = arctg ${F(p.n)} = ${F(tb)}°`,c:'theory'},
+        {t:`при θ = ${F(p.th)}°: Rs = ${F(f.Rs*100)} %, Rp = ${F(f.Rp*100)} %`,c:'live'}],
+        plots:[{title:'отражение Rs и Rp от угла, %',xl:'θ, °',x0:0,x1:89,y0:0,y1:100,dot:[p.th,f.Rp*100],
+          series:[{f:t=>this.fresnel_(p,t).Rs*100,kind:'theory'},{f:t=>this.fresnel_(p,t).Rp*100,kind:'live'}]}]};
+    }
+    const c=this.circuit(p), I=c[c.length-1].I, prev=c.length>1?c[c.length-2]:null, q=Object.assign({},p);
+    const lines=[{t:p.nat?'естественный свет: после первого поляроида I₀/2':'свет поляризован: закон Малюса сразу',c:'ink'}];
+    if(prev) lines.push({t:`I = I₁cos²(${F(p.a2)}° − ${F(prev.a)}°) = ${F(prev.I)}·${F(Math.cos((p.a2-prev.a)*Math.PI/180)**2)} = ${F(I)} I₀`,c:'theory'});
+    lines.push({t:`на выходе ${F(I*100)} % света`,c:'live'});
+    return {lines,plots:[]};   // закон Малюса сцена рисует сама
+  },
   readouts(s,p){
     if(p.mode==='brewster'){ const f=this.fresnel_(p);
       return [['угол Брюстера θ_Б = arctg n',this.thetaB(p),'°'],['отражается s-волны (поперёк плоскости) R_s',100*f.Rs,'%'],
@@ -462,6 +476,13 @@ mirror:{
   Γ(p){ const f=this.f(p); return isFinite(f)?-f/p.d:Infinity; },
   init(p){ return {t:0,event:null,__stop:null}; },
   step(s,dt){ s.t+=dt; },
+  margin(s,p){
+    const F=NB.fmt, Fs=this.Fs(p), f=this.f(p), q=Object.assign({},p);
+    return {lines:[{t:`1/d + 1/f = 1/F: 1/${F(p.d)} + 1/f = 1/${F(Fs)}`,c:'theory'},
+      {t:isFinite(f)?`f = ${F(f)} см, Γ = −f/d = ${F(this.Γ(p))}, H = ${F(Math.abs(this.Γ(p))*p.h)} см`:'предмет в фокусе — изображения нет',c:'live'}],
+      plots:[{title:'расстояние до изображения f(d), см',xl:'d, см',x0:2,x1:90,y0:-80,y1:80,dot:[p.d,f],
+        series:[{f:d=>{ q.d=d; const v=this.f(q); return Math.abs(v)>90?NaN:v; },kind:'theory'}]}]};
+  },
   readouts(s,p){
     const f=this.f(p), Γ=this.Γ(p);
     const viewKind=!isFinite(f)?'изображения нет: лучи идут параллельно':`${f>0?'действительное':'мнимое'}, ${Γ<0?'перевёрнутое':'прямое'}, ${Math.abs(Γ)>1?'увеличенное':'уменьшенное'}`;
