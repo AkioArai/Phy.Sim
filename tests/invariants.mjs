@@ -249,6 +249,23 @@ const res = await page.evaluate(() => {
       const L = D.margin(o.st, o.pr).lines.map(l => l.t).join(' '), mt = /V − E = ([\d.]+) эВ/.exec(L);
       check('tunnel: по наклону ln T(a) на полях V − E', mt ? +mt[1] : NaN, o.pr.V - o.pr.E, 0.02); }
     LAB._log = {}; }
+  { // орбитали: P(r) нормирована, ⟨r⟩ = (3n² − l(l+1))/2 a₀, радиальных узлов n − l − 1
+    const D = SIMS.orbital; let worst = 0, nodes = true, norm = 0;
+    for (const [n, l] of [[1, 0], [2, 0], [2, 1], [3, 0], [3, 2], [4, 1], [5, 3], [6, 0]]) {
+      const T = D.rad(n, l); worst = Math.max(worst, Math.abs(T.mean - (3 * n * n - l * (l + 1)) / 2) / ((3 * n * n - l * (l + 1)) / 2));
+      nodes = nodes && T.nodesOf.length === n - l - 1; norm = Math.max(norm, Math.abs(T.C[T.N] - 1)); }
+    check('orbital: ⟨r⟩ по таблице P(r) = (3n² − l(l+1))/2 a₀', 1 + worst, 1, 1e-4);
+    truth('orbital: радиальных узлов n − l − 1, ∫P(r)dr = 1', nodes && norm < 1e-12, JSON.stringify({ nodes, norm }));
+    marginOk('orbital', { n: 3, l: 2, m: 0 }, 0.1); marginOk('orbital', { n: 4, l: 1, m: 1, kind: 'complex' }, 0.1); }
+  { // световые часы: ступенька тиков на полях кончается на floor(t/γT₀)
+    const o = marginOk('lightclock', { beta: 0.8, L0: 0.3 }, 20), M = o.d.margin(o.st, o.pr).plots[0], st = M.series[2].pts;
+    check('lightclock: тиков движущихся часов на полях = ⌊t/γT₀⌋', st[st.length - 1][1] + 1, Math.floor(o.st.t / (o.d.g(o.pr) * o.d.T0(o.pr))) + 1, 1e-12); }
+  { // Минковский: сложение скоростей и инвариант интервала
+    const o = marginOk('minkowski', { view: '2d', beta: 0.6, u: 0.6, dx: 2 }, 1), D = o.d, E = D.events(o.pr), dt = E.B[1] - E.A[1], dX = E.B[0] - E.A[0];
+    check('minkowski: 0,6c ⊕ 0,6c = 1,2/1,36 c', D.uLab(o.pr), 1.2 / 1.36, 1e-12);
+    check('minkowski: (cΔt)² − Δx² = −Δx′²', dt * dt - dX * dX, -4, 1e-12);
+    check('minkowski: Δt = γvΔx′/c²', dt, D.g(o.pr) * 0.6 * 2, 1e-12);
+    marginOk('minkowski', { view: '3d' }, 1); }
   { // kin1d: записанные x(t), v(t) лежат на точном решении x₀ + v₀t + at²/2
     const o = marginOk('kin1d', { bodies: '2', law1: 'a', law2: 'a', ground: false, stopMeet: false, tStop: 0, x01: 3, v01: 12, a1: -2.5, x02: 0, v02: 2, a2: 1.5, delay: 1 }, 6);
     let worst = 0;

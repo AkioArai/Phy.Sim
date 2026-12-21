@@ -93,6 +93,19 @@ lightclock:{
   ],
   textRef:34,
   fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  /* Поле: γ и τ = t/γ с числами кадра; тики обоих часов — ступеньки,
+     красным пунктиром ожидаемый ход t/(γT₀) */
+  margin(s,p){
+    const g=this.g(p), T0=this.T0(p), Tm=g*T0, t=s.t, b=String(p.beta).replace('.',',');
+    const tx=Math.max(t,4*Tm), stair=T=>{ const pts=[[0,0]]; for(let k=1;k*T<=t;k++) pts.push([k*T,k-1],[k*T,k]); pts.push([t,Math.floor(t/T)]); return pts; };
+    const lines=[
+      {t:`γ = 1/√(1 − ${b}²) = ${NB.fmt(g)}`,c:'ink'},
+      {t:`τ = t/γ = ${NB.fmt(t)}/${NB.fmt(g)} = ${NB.fmt(t/g)} нс`,c:'live'},
+      {t:`тик: T₀ = 2L₀/c = ${NB.fmt(T0)} нс, в движении γT₀ = ${NB.fmt(Tm)} нс`,c:'theory'}];
+    if(p.rod) lines.push({t:`ℓ = ℓ₀/γ = ${NB.fmt(p.l0)}/${NB.fmt(g)} = ${NB.fmt(p.l0/g)} м`,c:'live'});
+    return {lines,plots:[{title:'число тиков: в покое — серым, в движении — синим',xl:'t, нс',x0:0,x1:tx,y0:0,y1:Math.max(2,tx/T0),
+      series:[{pts:stair(T0),kind:'live',color:'--ink-3'},{f:x=>x/Tm,kind:'theory'},{pts:stair(Tm),kind:'live'}]}]};
+  },
   /* одни часы: два зеркала, пунктир «трубки», вспышка */
   clock(ctx,v,x,y0,L,py,col,ph){
     const w=0.45;
@@ -233,6 +246,21 @@ minkowski:{
     {name:'Встречный снаряд',values:{beta:0.6,u:-0.8,dx:2}},
     {name:'Ракета стоит: одновременность общая',values:{beta:0,u:0.5,dx:2}}
   ],
+  /* Поле: сложение скоростей с числами кадра, u(u′) против Галилея,
+     сдвиг одновременности и инвариант интервала */
+  margin(s,p){
+    const g=this.g(p), u=this.uLab(p), E=this.events(p), dt=E.B[1]-E.A[1], dX=E.B[0]-E.A[0], f=x=>NB.fmt(x);
+    const b=p.beta;
+    return {lines:[
+      {t:'u = (v + u′)/(1 + vu′/c²)',c:'ink'},
+      {t:`  = (${f(b)} + ${f(p.u)})/(1 + ${f(b*p.u)}) = ${f(u)}c`,c:'live'},
+      {t:`по Галилею v + u′ = ${f(b+p.u)}c${Math.abs(b+p.u)>=1?' — быстрее света':''}`,c:'theory'},
+      {t:`Δt = γvΔx′/c² = ${f(g)}·${f(b)}·${f(p.dx)} = ${f(dt)} года`,c:'live'},
+      {t:`(cΔt)² − Δx² = ${f(dt*dt-dX*dX)} = −Δx′² = ${f(-p.dx*p.dx)}`,c:'ink'}],
+      plots:[{title:`скорость снаряда на Земле при v = ${f(b)}c`,xl:'u′/c',x0:-0.95,x1:0.95,y0:-2,y1:2,
+        series:[{f:x=>b+x,kind:'theory'},{pts:[[-0.95,1],[0.95,1]],kind:'live',color:'--ink-3'},{pts:[[-0.95,-1],[0.95,-1]],kind:'live',color:'--ink-3'},
+          {f:x=>REL.add(b,x),kind:'live'}],dot:[p.u,u]}]};
+  },
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
     if(p.view!=='2d'){ const scale=clamp(Math.min((W-24)/(10.8*PX_PER_M),(H-24)/(10.4*PX_PER_M)),0.002,30); return {x:0,y:0.2,scale}; }

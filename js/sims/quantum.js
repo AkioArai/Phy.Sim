@@ -571,11 +571,10 @@ orbital:{
               {v:'complex',t:'С определённым m: |ψ|² симметрична вокруг z'}]},
 
     {type:'group',label:'Показывать'},
-    {key:'pts',label:'Точек в облаке',min:1000,max:30000,step:1000,default:9000},
+    {key:'pts',label:'Точек в облаке',min:1000,max:30000,step:1000,default:6000},
     {key:'phase',label:'Знак ψ цветом (+ и −)',type:'check',default:true},
     {key:'slice',label:'Разрез: только тонкий слой',type:'check',default:false},
     {key:'axes',label:'Оси x, y, z',type:'check',default:true},
-    {key:'radial',label:'Радиальное распределение P(r)',type:'check',default:true},
     {key:'spin',label:'Медленно вращать',type:'check',default:true}
   ],
   a0:0.052917721,                                     // нм
@@ -693,9 +692,26 @@ orbital:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320, {n,l}=this.q(p), R=this.rad(n,l).r99;
-    const w=p.radial?3.6*R:2.3*R, h=2.35*R;
+    const w=2.3*R, h=2.35*R;
     const scale=clamp(Math.min((W-20)/(w*PX_PER_M),(H-20)/(h*PX_PER_M)),0.0005,40);
-    return {x:p.radial?0.65*R:0,y:0,scale};
+    return {x:0,y:0,scale};
+  },
+  pageRects:[[0,0,1,1]],
+  /* Поле: P(r) = r²R²(r) с радиальными узлами и ⟨r⟩; формулы с числами */
+  margin(s,p){
+    const {n,l,m}=this.q(p), T=this.rad(n,l), R=T.r99, k=Math.max(1,Math.round(T.N/160)), pts=[];
+    for(let i=0;i<=T.N;i+=k){ if(T.r[i]>R) break; pts.push([T.r[i],T.P[i]]); }
+    let Pm=0; for(let i=0;i<=T.N;i++) if(T.P[i]>Pm) Pm=T.P[i];
+    const ser=[{pts,kind:'live'}];
+    for(const r0 of T.nodesOf) if(r0<=R) ser.push({pts:[[r0,0],[r0,Pm*0.6]],kind:'theory'});
+    ser.push({pts:[[T.mean,0],[T.mean,Pm]],kind:'live',color:'--ink-3'});
+    const rm=(3*n*n-l*(l+1))/2;
+    return {lines:[
+      {t:`${this.name_(p)}: n = ${n}, l = ${l}, m = ${m}`,c:'ink'},
+      {t:`E = −13,6/n² = −13,6/${n*n} = ${NB.fmt(-13.605693/(n*n))} эВ`,c:'theory'},
+      {t:`⟨r⟩ = (3n² − l(l+1))/2 = ${NB.fmt(rm)} a₀; по P(r): ${NB.fmt(T.mean)} a₀`,c:'live'},
+      {t:`радиальных узлов n − l − 1 = ${n-l-1}, угловых l = ${l}`,c:'ink'}],
+      plots:[{title:'P(r) = r²R², узлы — пунктир, ⟨r⟩ — штрих',xl:'r, a₀',x0:0,x1:R,y0:0,y1:Pm*1.05,series:ser}]};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), dang=v.c('--danger'), meas=v.c('--measure'), ink=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
@@ -713,19 +729,30 @@ orbital:{
     // облако: дальние точки бледнее и мельче — объём читается без освещения
     const cp=p.phase && p.kind==='real' ? [acc,dang] : [acc,acc];
     const w=v.lw(1.9), thickness=R*0.09;
-    const c2=[[],[]];
+    /* Облако: проекция один раз в переиспользуемый буфер, затем точки
+       группами по знаку и глубине (6 слоёв) — один fill на группу вместо
+       смены прозрачности на каждую точку. */
+    const rot=v.rot3d, ya=rot.yaw+(p.spin?s.t*0.25:0), ca=Math.cos(ya), sa=Math.sin(ya), cb=Math.cos(rot.pitch), sb=Math.sin(rot.pitch);
+    let B=this._buf; if(!B||B.length<C.N*3) B=this._buf=new Float32Array(Math.max(C.N,9000)*3);
     for(let k=0;k<C.N;k++){
-      const q=pr(C.xs[k],C.ys[k],C.zs[k]);
-      if(p.slice && Math.abs(q[2])>thickness) continue;
-      c2[C.sg[k]>0?0:1].push(q);
+      const x=C.xs[k], y=C.ys[k], z=C.zs[k], y1=x*sa+y*ca;
+      B[3*k]=x*ca-y*sa; B[3*k+1]=z*cb+y1*sb; B[3*k+2]=(z*sb-y1*cb)/R;   // X, Y, глубина −1…1
     }
+    const NL=6, thin=thickness/R;
     for(let c=0;c<2;c++){
-      ctx.fillStyle=cp[c];
-      for(const q of c2[c]){
-        const d=q[2]/R;                                  // −1 … 1, к зрителю — больше
-        ctx.globalAlpha=p.slice?0.7:clamp(0.32+0.28*d,0.1,0.65);
-        const r=w*(p.slice?1:(0.9+0.35*d));
-        ctx.fillRect(q[0]-r/2,q[1]-r/2,r,r);
+      ctx.fillStyle=cp[c]; const sgn=c===0?1:-1;
+      for(let j=0;j<NL;j++){
+        const d0=-1+2*j/NL, d1=d0+2/NL, dm=(d0+d1)/2;
+        ctx.globalAlpha=p.slice?0.7:clamp(0.32+0.28*dm,0.1,0.65);
+        const r=w*(p.slice?1:(0.9+0.35*dm)), h=r/2;
+        ctx.beginPath(); let any=false;
+        for(let k=0;k<C.N;k++){
+          if((C.sg[k]>0?1:-1)!==sgn) continue;
+          const d=B[3*k+2]; if(j===0?d>=d1:j===NL-1?d<d0:(d<d0||d>=d1)) continue;
+          if(p.slice && Math.abs(d)>thin) continue;
+          ctx.rect(B[3*k]-h,B[3*k+1]-h,r,r); any=true;
+        }
+        if(any) ctx.fill();
       }
     }
     ctx.globalAlpha=1;
@@ -736,27 +763,6 @@ orbital:{
     else if(p.kind==='complex' && m!==0) v.label(ctx,'|ψ|² не зависит от угла φ: облако — тело вращения вокруг z',-R,R,0,22,ink3);
     v.label(ctx,'протяните по сцене, чтобы повернуть',-R,-R,0,-2,ink3);
 
-    // радиальное распределение P(r) со всеми узлами
-    if(p.radial){
-      const gx=R*1.25, gy=-R*0.55, gw=R*1.05, gh=R*1.0;
-      let Pm=0; for(let i=0;i<=T.N;i++) if(T.P[i]>Pm) Pm=T.P[i];
-      const X=r=>gx+gw*Math.min(1,r/R), Y=P=>gy+gh*P/Pm;
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(gx,gy+gh*1.05); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke();
-      ctx.fillStyle=acc; ctx.globalAlpha=.14; ctx.beginPath(); ctx.moveTo(gx,gy);
-      for(let i=0;i<=T.N;i+=4){ if(T.r[i]>R) break; ctx.lineTo(X(T.r[i]),Y(T.P[i])); }
-      ctx.lineTo(X(R),gy); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=T.N;i+=4){ if(T.r[i]>R) break; i?ctx.lineTo(X(T.r[i]),Y(T.P[i])):ctx.moveTo(X(T.r[i]),Y(T.P[i])); }
-      ctx.stroke();
-      for(const r0 of T.nodesOf){ if(r0>R) continue;
-        ctx.strokeStyle=dang; ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath(); ctx.moveTo(X(r0),gy); ctx.lineTo(X(r0),gy+gh*0.6); ctx.stroke(); ctx.setLineDash(EMPTY_DASH); }
-      ctx.strokeStyle=meas; ctx.beginPath(); ctx.moveTo(X(T.mean),gy); ctx.lineTo(X(T.mean),gy+gh*0.95); ctx.stroke();
-      v.label(ctx,'P(r) = r²R²',gx,gy+gh,4,-10,ink3);
-      v.label(ctx,`r, a₀ → ${R.toFixed(0)}`,gx+gw,gy,-50,12,ink3);
-      v.label(ctx,`⟨r⟩ = ${T.mean.toFixed(1)} a₀`,X(T.mean),gy+gh*0.95,4,-6,meas);
-      if(T.nodesOf.length) v.label(ctx,`узлов: ${T.nodesOf.length} (пунктир)`,gx,gy,0,26,dang);
-    }
   }
 }
 ,
