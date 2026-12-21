@@ -15,7 +15,7 @@ rlc:{
   title:'Переменный ток: RLC-контур и резонанс',
   timeUnit:'мс',
   schema:true,
-  pageRects:[[0,0,.37,.5],[0,.5,.37,1],[.33,0,.68,1],[.68,0,1,1]],   // на телефоне — по частям, панели стоят вплотную
+  pageRects:[[0,0,.55,1],[.5,0,1,1]],   // на телефоне: схема · векторная диаграмма (графики — на полях)
   SLOW:10,                                            // мс физического времени на секунду сцены
   params:[
     {key:'U0',label:'Амплитуда напряжения U₀',unit:'В',min:1,max:50,step:1,default:10},
@@ -26,7 +26,6 @@ rlc:{
 
     {type:'group',label:'Показывать'},
     {key:'phasor',label:'Векторная диаграмма',type:'check',default:true},
-    {key:'curve', label:'Резонансная кривая I₀(f)',type:'check',default:true},
     {key:'flow',  label:'Движение тока в схеме',type:'check',default:true},
 
     {type:'group',label:'Остановка таймера'},
@@ -66,7 +65,9 @@ rlc:{
       {t:`I₀ = U₀/Z = ${F(k.I0)} А, φ = ${F(k.phi*180/Math.PI)}°`},
       {t:`f₀ = 1/(2π√LC) = ${F(f0)} Гц`,c:'theory'},
       {t:`P = ½U₀I₀cos φ = ${F(0.5*p.U0*k.I0*Math.cos(k.phi))} Вт = ½I₀²R`,c:'live'}],
-      plots:[{title:'резонансная кривая I₀(f), А',xl:'f, Гц',x0:5,x1:200,y0:0,y1:p.U0/p.R*1.1,dot:[p.f,k.I0],
+      plots:[{title:'u и i за два периода, доли амплитуды',xl:'t, мс',x0:0,x1:2000/p.f,y0:-1.1,y1:1.1,dot:[s.t%(2000/p.f),Math.sin(k.w*(s.t%(2000/p.f))*1e-3-k.phi)],
+        series:[{f:t=>Math.sin(k.w*t*1e-3),kind:'theory'},{f:t=>Math.sin(k.w*t*1e-3-k.phi),kind:'live'}]},
+        {title:'резонансная кривая I₀(f), А',xl:'f, Гц',x0:5,x1:200,y0:0,y1:p.U0/p.R*1.1,dot:[p.f,k.I0],
         series:[{f:f=>this.calc(p,f).I0,kind:'theory'}]}]};
   },
   readouts(s,p){
@@ -102,13 +103,13 @@ rlc:{
     {name:'Большое R — пологая кривая',values:{U0:10,f:50,R:150,L:100,C:100}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  fit(p,vp){ return fitWithCaption(vp,12.4,8.8,-3.6,0,[],14); },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'), ok=v.c('--ok'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const m=this.inst(p,s.t*1e-3), k=m.k, f0=this.f0(p), fmt=(x,d)=>numberOnScene(x,d==null?3:d).replace('.',',');
     const UR=p.R*k.I0, UL=k.XL*k.I0, UC=k.XC*k.I0;
     /* ---- схема ---- */
-    const X0=-9.4, X1=-3.2, Yb=0.9, Yt=3.5;
+    const X0=-9.4, X1=-3.2, Yb=-1.1, Yt=1.5;
     if(p.flow){ // переменный ток качает заряды туда-обратно
       const Tscene=1/(p.f*this.SLOW*1e-3), qa=Math.max(1e-12,k.I0*Tscene/Math.PI), per=2*((X1-X0)+(Yt-Yb));
       ctx.globalAlpha=.4+0.6*Math.min(1,Math.abs(m.i)/Math.max(1e-9,k.I0));
@@ -126,11 +127,6 @@ rlc:{
     v.text(ctx,`U_C = ${fmt(UC,2)} В`,xa+2.5*sg,Yt-0.62,ok,9.5,'center');
     v.text(ctx,`R = ${p.R} Ом   L = ${p.L} мГн   C = ${p.C} мкФ`,(X0+X1)/2,Yb-0.45,ink3,9.5,'center');
     v.text(ctx,`генератор: U₀ = ${p.U0} В, f = ${p.f} Гц`,(X0+X1)/2,Yb-0.9,ink3,9.5,'center');
-    /* ---- u(t) и i(t): два периода, ток сдвинут на φ ---- */
-    const T=1000/p.f, tt=s.t%(2*T), Im=Math.max(k.I0,1e-9);
-    ART.plot(ctx,v,{x:-9.0,y:-3.9,w:5.6,h:2.5,x0:0,x1:2*T,y0:-1.15,y1:1.15,nx:2,ny:2,xl:'t, мс',title:'напряжение и ток во времени',
-      series:[{f:t=>Math.sin(k.w*t*1e-3),color:acc,label:'u'},{f:t=>Math.sin(k.w*t*1e-3-k.phi),color:dang,label:'i'}],
-      marks:[{x:tt,color:ink3}],dots:[{x:tt,y:Math.sin(k.w*tt*1e-3),color:acc},{x:tt,y:Math.sin(k.w*tt*1e-3-k.phi),color:dang}]});
     /* ---- векторная диаграмма: ток — по горизонтали ---- */
     if(p.phasor){
       const cx=-1.6, cy=0.0, sc=2.9/Math.max(p.U0,UL,UC,UR,1e-9);
@@ -145,12 +141,7 @@ rlc:{
       v.arrow(ctx,cx,cy,ex,eU,acc); { const up=(UL-UC)>=0; tipTxt(`U₀ = ${p.U0} В`,cx,cy,-0.25,up?0.35:-0.35,acc,'right'); }
       v.text(ctx,`φ = ${fmt(k.phi*180/Math.PI,2)}° — ${Math.abs(k.phi)<0.01?'ток в фазе с U':(k.phi>0?'ток отстаёт':'ток опережает')}`,cx-0.4,-3.95,ink,10,'left',true);
     }
-    /* ---- резонансная кривая ---- */
-    if(p.curve){
-      const fmax=200, Imax=p.U0/p.R;
-      ART.plot(ctx,v,{x:3.9,y:-3.3,w:5.4,h:6.1,x0:0,x1:fmax,y0:0,y1:Imax*1.1,nx:4,ny:2,xl:'f, Гц',yl:'I₀, А',title:'резонанс: ток наибольший при X_L = X_C',
-        series:[{f:f=>this.calc(p,Math.max(f,0.5)).I0,color:acc}],marks:f0<=fmax?[{x:f0,label:`f₀ = ${fmt(f0)} Гц`,color:dang}]:[],dots:[{x:p.f,y:k.I0,color:meas}]});
-    }
+
   }
 }
 });

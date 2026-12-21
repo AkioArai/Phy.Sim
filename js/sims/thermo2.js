@@ -88,8 +88,27 @@ vdw:{
         {t:`∫π dφ − πΔφ на ${F(m.phiL)}…${F(m.phiP)} = ${F(Math.abs(d)<1e-9?0:d)}`,c:'theory'},
         {t:`жидкости x = (φп − φ)/(φп − φж) = ${F(100*this.liquidShare(p.tau,φ))} %`,c:'ink'});
     } else lines.push({t:'τ ≥ 1: петли нет, газ не сжижается',c:'theory'});
-    return {lines, plots:[{title:'давление при сжатии p(t), МПа',xl:'t, с',x0:0,x1:p.dur,y0:0,dot:[s.t,MPa(this.piR(p.tau,φ))],
+    return {lines, plots:[this.pvPlot(s,p),{title:'давление при сжатии p(t), МПа',xl:'t, с',x0:0,x1:p.dur,y0:0,dot:[s.t,MPa(this.piR(p.tau,φ))],
       series:[{pts:NB.col(s,1).map(q=>[q[0],MPa(q[1])]),kind:'live'},{f:t=>MPa(this.piR(p.tau,this.φ(p,t))),kind:'theory'}]}]};
+  },
+  /* p–V-диаграмма для поля: изотермы, купол, горизонталь Максвелла. Кэш по параметрам. */
+  pvPlot(s,p){
+    const τ=p.tau, key=[τ,p.dome,p.family,p.loop].join();
+    if(!this._vk||this._vk.key!==key){
+      const iso=t=>{ const r=[]; for(let i=0;i<=120;i++){ const φ=0.37*Math.pow(5.6/0.37,i/120); r.push([φ,this.piR(t,φ)]); } return r; };
+      const ser=[];
+      if(p.family) for(const t of [0.8,0.9,1,1.1,1.2]) if(Math.abs(t-τ)>0.004) ser.push({pts:iso(t),kind:'live',color:'--ink-3'});
+      if(p.dome){ const L=[],R=[];
+        for(let k=0;k<=30;k++){ const t=0.62+k*(0.999-0.62)/30, m=this.maxwellOn(t); if(m){ L.push([m.phiL,m.piN]); R.push([m.phiP,m.piN]); } }
+        if(L.length) ser.push({pts:L.concat([[1,1]],R.reverse()),kind:'theory',color:'--second'}); }
+      const m=this.maxwellOn(τ);
+      if(m&&p.loop) ser.push({pts:[[m.phiL,m.piN],[m.phiP,m.piN]],kind:'theory'});
+      ser.push({pts:iso(τ).map(q=>[q[0],m&&q[0]>m.phiL&&q[0]<m.phiP?m.piN:q[1]]),kind:'live'});
+      this._vk={key,ser};
+    }
+    const φ=this.φ(p,s.t);
+    return {title:'изотермы p/p_кр от V/V_кр: полка — сжижение',xl:'V/Vкр',x0:0.3,x1:Math.max(4,p.phi0),y0:0,y1:2,
+      dot:[φ,this.piR(τ,φ)],series:this._vk.ser};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -120,76 +139,32 @@ vdw:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-20)/(9.4*PX_PER_M),(H-20)/(5.4*PX_PER_M)),0.002,30);
-    return {x:4.5,y:2.45,scale};
+    const scale=clamp(Math.min((W-30)/(5*PX_PER_M),(H-30)/(6*PX_PER_M)),0.002,30);
+    return {x:0,y:2.2,scale};
   },
-  anchors(s,p){ return [{x:0.4,y:0.3},{x:8.6,y:4.4}]; },
-  X(φ){ return 0.4+5.6*Math.log(φ/0.36)/Math.log(5.6/0.36); },
-  Y(π){ return 0.3+clamp(π,-0.5,3)/2*4; },
+  anchors(s,p){ return [{x:-1.4,y:0},{x:1.4,y:4.6}]; },
+  /* Сцена — цилиндр под поршнем: слой жидкости и молекулы пара.
+     Изотермы и p(t) — на полях. */
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'), dang=v.c('--danger'),
-          ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), line=v.c('--line');
-    const X=φ=>this.X(φ), Y=π=>this.Y(π), τ=p.tau, v2=this.vOf(p);
-    // оси
-    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(0.4,4.5); ctx.lineTo(0.4,0.3); ctx.lineTo(6.1,0.3); ctx.stroke();
-    v.label(ctx,'p / p_кр',0.4,4.5,6,0,ink3); v.label(ctx,'V / V_кр',6.1,0.3,-50,14,ink3);
-    for(const φ of [0.5,1,2,4]){ ctx.strokeStyle=line; ctx.beginPath(); ctx.moveTo(X(φ),0.3); ctx.lineTo(X(φ),0.38); ctx.stroke(); v.label(ctx,String(φ).replace('.',','),X(φ),0.3,-6,12,ink3); }
-    for(const π of [0.5,1,1.5,2]){ ctx.strokeStyle=line; ctx.beginPath(); ctx.moveTo(0.4,Y(π)); ctx.lineTo(0.48,Y(π)); ctx.stroke(); v.label(ctx,String(π).replace('.',','),0.4,Y(π),-26,0,ink3); }
-    const curveOf=(f,a,b,n=160)=>{ ctx.beginPath(); for(let i=0;i<=n;i++){ const φ=a*Math.pow(b/a,i/n), π=f(φ); if(!isFinite(π)) continue; i?ctx.lineTo(X(φ),Y(π)):ctx.moveTo(X(φ),Y(π)); } ctx.stroke(); };
-    ctx.save(); ctx.beginPath(); ctx.rect(0.4,0.3,5.75,4.25); ctx.clip();
-    // купол двух фаз
-    if(p.dome){
-      const leftOf=[],rightOf=[];
-      for(let k=0;k<=40;k++){ const t=0.62+k*(0.999-0.62)/40, m=this.maxwellOn(t); if(m){ leftOf.push([m.phiL,m.piN]); rightOf.push([m.phiP,m.piN]); } }
-      if(leftOf.length){
-        ctx.fillStyle=sec; ctx.globalAlpha=.08; ctx.beginPath();
-        leftOf.forEach(([φ,π],i)=>i?ctx.lineTo(X(φ),Y(π)):ctx.moveTo(X(φ),Y(π))); ctx.lineTo(X(1),Y(1));
-        for(let i=rightOf.length-1;i>=0;i--) ctx.lineTo(X(rightOf[i][0]),Y(rightOf[i][1]));
-        ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-        ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.2); ctx.setLineDash([v.lw(4),v.lw(3)]); ctx.beginPath();
-        leftOf.forEach(([φ,π],i)=>i?ctx.lineTo(X(φ),Y(π)):ctx.moveTo(X(φ),Y(π))); ctx.lineTo(X(1),Y(1));
-        for(let i=rightOf.length-1;i>=0;i--) ctx.lineTo(X(rightOf[i][0]),Y(rightOf[i][1])); ctx.stroke(); ctx.setLineDash([]);
-        v.label(ctx,'жидкость + пар',X(1.4),Y(0.25),-40,0,sec);
-      }
-    }
-    if(p.family){ ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(0.9); ctx.globalAlpha=.45;
-      for(const t of [0.8,0.85,0.9,0.95,1,1.1,1.2,1.3]) if(Math.abs(t-τ)>0.004) curveOf(φ=>this.piR(t,φ),0.37,5.6);
-      ctx.globalAlpha=1; }
-    // петля и равные площади
-    const m=this.maxwellOn(τ);
-    if(m&&p.loop){
-      ctx.fillStyle=meas; ctx.globalAlpha=.16;
-      const k2=this.roots(τ,m.piN), phiS=k2[1];
-      for(const [a,b] of [[m.phiL,phiS],[phiS,m.phiP]]){ ctx.beginPath(); ctx.moveTo(X(a),Y(m.piN));
-        for(let i=0;i<=60;i++){ const φ=a+(b-a)*i/60; ctx.lineTo(X(φ),Y(this.pv(τ,φ))); } ctx.lineTo(X(b),Y(m.piN)); ctx.closePath(); ctx.fill(); }
-      ctx.globalAlpha=1;
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.3); ctx.setLineDash([v.lw(3),v.lw(3)]); curveOf(φ=>this.pv(τ,φ),m.phiL,m.phiP,80); ctx.setLineDash([]);
-      v.label(ctx,'площади равны',X(phiS),Y(m.piN),-36,-14,meas);
-    }
-    // текущая изотерма
-    ctx.strokeStyle=acc; ctx.lineWidth=v.lw(2.4); curveOf(φ=>this.piR(τ,φ),0.37,5.6,240);
-    v.label(ctx,`T = ${(τ*v2.Tc).toFixed(τ*v2.Tc<20?1:0)} К`,X(5.4),Y(this.piR(τ,5.4)),-60,-12,acc);
-    ctx.restore();
-    // критическая точка
-    ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(X(1),Y(1),v.lw(3.5),0,7); ctx.fill();
-    v.label(ctx,'К',X(1),Y(1),6,-10,dang);
-    // состояние
-    const φ=this.φ(p,s.t), π=this.piR(τ,φ);
-    ctx.fillStyle=ink2; ctx.beginPath(); ctx.arc(X(φ),Y(π),v.lw(5),0,7); ctx.fill();
-    // цилиндр с поршнем
-    const cx0=6.7, cx1=8.5, bottomPart=0.3, h=0.35+3.6*φ/Math.max(p.phi0,1), x=this.liquidShare(τ,φ);
-    const volumeShare=m&&x>0?x*m.phiL/φ:0, hl=h*volumeShare;
-    ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(cx0,4.4); ctx.lineTo(cx0,bottomPart); ctx.lineTo(cx1,bottomPart); ctx.lineTo(cx1,4.4); ctx.stroke();
-    if(hl>0){ ctx.fillStyle=sec; ctx.globalAlpha=.45; ctx.fillRect(cx0,bottomPart,cx1-cx0,hl); ctx.globalAlpha=1; }
-    // молекулы пара: плотность ~ 1/φ_п (или 1/φ выше критической)
-    const dens=m&&x>0&&x<1?1/m.phiP:1/φ, n=Math.round(clamp(60*dens,6,90));
-    ctx.fillStyle=ink3; let seedOf=7;
-    const rnd=()=>{ seedOf=(seedOf*16807)%2147483647; return seedOf/2147483647; };
-    for(let i=0;i<n;i++){ const xx=cx0+0.08+rnd()*(cx1-cx0-0.16), yy=bottomPart+hl+0.08+rnd()*Math.max(0,h-hl-0.16);
-      if(h-hl>0.16){ ctx.beginPath(); ctx.arc(xx+0.04*Math.sin(s.t*3+i),yy,v.lw(1.8),0,7); ctx.fill(); } }
-    ctx.fillStyle=ink3; ctx.globalAlpha=.6; ctx.fillRect(cx0,bottomPart+h,cx1-cx0,0.14); ctx.globalAlpha=1;
-    ctx.strokeStyle=ink2; ctx.beginPath(); ctx.moveTo((cx0+cx1)/2,bottomPart+h+0.14); ctx.lineTo((cx0+cx1)/2,4.6); ctx.stroke();
-    v.label(ctx,τ>=1?'газ (флюид)':x>=1?'жидкость':x>0?'жидкость и насыщенный пар':'пар',cx0,bottomPart,0,14,ink2);
+    const acc=v.c('--accent'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3');
+    const τ=p.tau, v2=this.vOf(p), m=this.maxwellOn(τ);
+    const φ=this.φ(p,s.t), π=this.piR(τ,φ), x=this.liquidShare(τ,φ);
+    const cx0=-1.3, cx1=1.3, y0=0, top=4.6, h=0.35+3.8*φ/Math.max(p.phi0,1);
+    const hl=m&&x>0?h*x*m.phiL/φ:0;
+    ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2.2); ctx.beginPath(); ctx.moveTo(cx0,top); ctx.lineTo(cx0,y0); ctx.lineTo(cx1,y0); ctx.lineTo(cx1,top); ctx.stroke();
+    NB.hatchRect(ctx,v,cx0-0.3,y0-0.3,cx1+0.3,y0,{gap:5,cross:true,alpha:0.6});
+    if(hl>0){ NB.hatchRect(ctx,v,cx0,y0,cx1,y0+hl,{gap:4,alpha:0.7,color:acc});
+      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.4); ctx.beginPath(); ctx.moveTo(cx0,y0+hl); ctx.lineTo(cx1,y0+hl); ctx.stroke(); }
+    // молекулы пара: плотность ~ 1/φ_п (или 1/φ без расслоения)
+    const dens=m&&x>0&&x<1?1/m.phiP:1/φ, n=Math.round(clamp(80*dens,8,120));
+    ctx.fillStyle=ink2; let seed=7;
+    const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+    if(h-hl>0.16) for(let i=0;i<n;i++){ const xx=cx0+0.08+rnd()*(cx1-cx0-0.16), yy=y0+hl+0.08+rnd()*(h-hl-0.16);
+      ctx.beginPath(); ctx.arc(xx+0.04*Math.sin(s.t*3+i),yy,v.lw(1.8),0,7); ctx.fill(); }
+    ctx.fillStyle=ink3; ctx.fillRect(cx0+0.03,y0+h,cx1-cx0-0.06,0.18);
+    ctx.strokeStyle=ink2; ctx.lineWidth=v.lw(2); ctx.beginPath(); ctx.moveTo(0,y0+h+0.18); ctx.lineTo(0,top+0.4); ctx.stroke();
+    v.label(ctx,τ>=1?'газ (флюид)':x>=1?'жидкость':x>0?'жидкость и насыщенный пар':'пар',cx0-0.3,top+0.4,0,-12,acc);
+    v.label(ctx,`T = ${(τ*v2.Tc).toFixed(τ*v2.Tc<20?1:0)} К,  p = ${NB.fmt(π*v2.pc/1e6)} МПа`,cx0-0.3,y0-0.3,0,16,ink2);
   }
 },
 

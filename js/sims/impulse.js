@@ -26,7 +26,7 @@ impact:{
     {key:'k2',label:'Жёсткость мата k₂',unit:'кН/м',min:0.2,max:20,step:0.1,default:2},
     {type:'group',label:'Показывать'},
     {key:'forces',label:'Силу удара',type:'check',default:true},
-    {key:'area',  label:'График F(t) с площадью над стенками',type:'check',default:true}
+
   ],
   /* Удар о стенку жёсткости k (кН/м): всё в СИ, время в секундах. */
   hit_(p,k){
@@ -96,8 +96,8 @@ impact:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-30)/(2.3*PX_PER_M),(H-30)/(3.1*PX_PER_M)),0.002,30);
-    return {x:-0.62,y:0.62,scale};
+    const scale=clamp(Math.min((W-30)/(2.3*PX_PER_M),(H-30)/(2.3*PX_PER_M)),0.002,30);
+    return {x:-0.62,y:0.15,scale};   // F(t) — на полях
   },
   anchors(s,p){ return [{x:0,y:0.75},{x:0,y:-0.35}]; },
   draw(ctx,s,v,p){
@@ -141,24 +141,6 @@ impact:{
         v.arrow(ctx,face_,y,face_-L,y,cf);
         v.label(ctx,`F = ${s2.F>=1000?(s2.F/1000).toFixed(2)+' кН':s2.F.toFixed(0)+' Н'}`,face_-L,y,-8,-14,cf);
       }
-    }
-    /* F(t) над дорожками: два импульса, площади равны */
-    if(p.area){
-      const x0=-1.6, x1=0.4, y0=1.3, h=0.85, t0=-this.startAt(p), tEnd=u2.tau+this.startAt(p)*1.4;
-      const X=τ=>x0+(τ-t0)/(tEnd-t0)*(x1-x0), Y=F=>y0+h*F/Fup;
-      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y0); ctx.moveTo(X(0),y0); ctx.lineTo(X(0),y0+h+0.05); ctx.stroke();
-      v.label(ctx,'F(t)',X(0),y0+h+0.05,6,0,ink3);
-      for(const d of road){
-        const to=Math.min(t,d.uu_.tau);
-        ctx.fillStyle=d.colOf; ctx.globalAlpha=.18; ctx.beginPath(); ctx.moveTo(X(0),y0);
-        if(to>0) for(let i=0;i<=80;i++){ const τ=to*i/80; ctx.lineTo(X(τ),Y(this.trackOf(p,d.k,τ).F)); }
-        ctx.lineTo(X(Math.max(0,to)),y0); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1;
-        ctx.strokeStyle=d.colOf; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-        for(let i=0;i<=120;i++){ const τ=d.uu_.tau*i/120; i?ctx.lineTo(X(τ),Y(this.trackOf(p,d.k,τ).F)):ctx.moveTo(X(τ),Y(0)); }
-        ctx.globalAlpha=.35; ctx.stroke(); ctx.globalAlpha=1;
-      }
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1); ctx.setLineDash([v.lw(3),v.lw(3)]); ctx.beginPath(); ctx.moveTo(X(t),y0); ctx.lineTo(X(t),y0+h); ctx.stroke(); ctx.setLineDash([]);
-      v.label(ctx,`площади равны: ∫F dt = (1 + e)·m·v₀ = ${((1+p.e)*p.m*p.v0).toFixed(2)} Н·с`,x0,y0,0,14,ink2);
     }
   }
 }

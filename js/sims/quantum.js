@@ -312,6 +312,18 @@ tunnel:{
   },
   measured(s,p){ const c=this.wave(s,p), w=c.w; return {T:WAVEPACKET.prob(w,p.a,1e9)+w.lostR, R:WAVEPACKET.prob(w,-1e9,0)+w.lostL, N:WAVEPACKET.norm(w)+w.lostL+w.lostR}; },
 
+  /* Поле: прозрачность с числами и живая доля P(t), прошедшая за барьер. */
+  margin(s,p){
+    const F=NB.fmt, c=this.wave(s,p), κ=this.kappa(p), Tp=this.Tpacket(p), m=this.measured(s,p), tmax=c.pass*WAVEPACKET.TU;
+    const lines=[];
+    if(p.E<p.V) lines.push({t:`κ = √(2m(V − E))/ħ = √(2m·${F(p.V-p.E)} эВ)/ħ = ${F(κ*1e-9)} нм⁻¹`,c:'theory'},
+      {t:`e^(−2κa) = e^(−2·${F(κ*1e-9)}·${F(p.a)}) = ${F(Math.exp(-2*κ*p.a*1e-9))}`,c:'theory'});
+    lines.push({t:`T(E) плоской волны = ${F(100*this.T(p))} %, пакета = ${F(100*Tp)} %`,c:'theory'},
+      {t:`счёт: прошло ${F(100*m.T)} %, отразилось ${F(100*m.R)} %`,c:'live'});
+    return {lines,plots:[{title:'прошло за барьер P(t)',xl:'t, фс',x0:0,x1:tmax,y0:0,y1:Math.min(1,Math.max(Tp*1.6,0.02)),
+      dot:c.ps.length?c.ps[c.ps.length-1]:null,
+      series:[{pts:[[0,Tp],[tmax,Tp]],kind:'theory'},{pts:c.ps,kind:'live'}]}]};
+  },
   init(p){ return {t:0,n:0,run:1,acc:0,lastT:null,event:null,__stop:null}; },
   step(s,dt,p){
     if(!p.auto) return;
@@ -410,14 +422,8 @@ tunnel:{
       v.text(ctx,'ближний срез — сейчас, дальние — раньше',-5.2,-1.5,ink3,9,'left');
     }
 
-    /* ===== живой график: прошедшая доля P(t) ===== */
-    const tmax=c.pass*W.TU, y1=Math.min(1,Math.max(Tp*1.6,0.02));
-    ART.plot(ctx,v,{x:1.25,y:-4.95,w:3.7,h:1.15,x0:0,x1:tmax,y0:0,y1,ny:2,nx:3,xl:'t, фс',yl:'P',title:'прошло за барьер',
-      series:[{pts:[[0,Tp],[tmax,Tp]],color:red,dash:true,width:1.2},{pts:c.ps.map(q=>[q[0],q[1]]),color:blue,width:2}],
-      dots:c.ps.length?[{x:c.ps[c.ps.length-1][0],y:c.ps[c.ps.length-1][1],color:blue}]:[]});
-
     /* ===== лупа на барьер: ψ под барьером затухает ===== */
-    { const bx={x:1.25,y:-2.55,w:3.7,h:1.3}, xa=-1.0, xb=p.a+1.0, Lx=t=>bx.x+bx.w*(t-xa)/(xb-xa), My=bx.y+bx.h/2, Ay=bx.h*0.42/Math.sqrt(peak0)/1.6;
+    { const bx={x:1.25,y:-4.6,w:3.7,h:2.6}, xa=-1.0, xb=p.a+1.0, Lx=t=>bx.x+bx.w*(t-xa)/(xb-xa), My=bx.y+bx.h/2, Ay=bx.h*0.42/Math.sqrt(peak0)/1.6;
       NB.loupe(ctx,v,bx,[bx0,-0.02],null);
       NB.hatchRect(ctx,v,Lx(0),bx.y,Lx(p.a),bx.y+bx.h,{gap:9-0.55*p.V,cross:p.V>p.E,color:ink,alpha:.35});
       const xs=[], re=[], up=[], dn=[];

@@ -433,7 +433,6 @@ rocket:{
   schema:true,
   /* «Живая тетрадь», пилот: паспорт — docs/scenes/rocket.md. Физика — в
      step (точный шаг Циолковского), рисунок только читает состояние. */
-  pageRects:[[0,0,.58,1],[.55,0,1,1]],   // на телефоне: ракета · графики на полях
   params:[
     {key:'where',label:'Где летим',type:'select',default:'space',
      options:[{v:'space',t:'В космосе — чистая формула Циолковского'},
@@ -505,6 +504,17 @@ rocket:{
     const tb=this.tBurn(p), dv=this.dvIdeal(p)-this.gLoss(p);
     return Math.max(1, Math.abs(dv)*tb/2/8);
   },
+  margin(s,p){
+    const F=NB.fmt, tb=this.tBurn(p), m0=this.m0(p), g=p.where==='earth'?p.g:0, tr=s.tr||[];
+    const lift=p.where!=='earth'||p.q*p.u>m0*g, tmax=Math.max(tb*1.25,s.t*1.05,1);
+    const vth=t=>{ if(!lift) return NaN; const tt=Math.min(t,tb), m=m0-p.q*tt; return p.u*Math.log(m0/m)-g*tt-g*Math.max(0,t-tb); };
+    const vf=p.u*Math.log(m0/Math.max(s.m,1e-9))-g*Math.min(s.t,tb)-g*Math.max(0,s.t-tb);
+    return {lines:[{t:'v = u·ln(m₀/m) − g·t',c:'ink',b:true},
+      {t:`= ${F(p.u)}·ln(${F(m0)}/${F(s.m)})${g?` − ${F(g)}·${F(Math.min(s.t,tb))}`:''} = ${F(vf)} м/с`,c:'theory'},
+      {t:lift?`расчёт по шагам: v = ${F(s.v)} м/с`:'тяга меньше веса — формула с t = 0 не работает',c:'live'}],
+      plots:[{title:'скорость v(t), м/с',xl:'t, с',x0:0,x1:tmax,dot:[s.t,s.v],series:[{f:vth,kind:'theory'},{pts:tr.map(q=>[q[0],q[2]]),kind:'live'}]},
+        {title:'масса m(t), кг',xl:'t, с',x0:0,x1:tmax,y0:0,y1:m0*1.05,dot:[s.t,s.m],series:[{f:t=>Math.max(p.mp,m0-p.q*t),kind:'theory'},{pts:tr.map(q=>[q[0],q[3]]),kind:'live'}]}]};
+  },
   readouts(s,p){
     const tb=this.tBurn(p), burning=s.burned<p.mf-1e-9;
     const F=burning?p.q*p.u:0;
@@ -543,8 +553,8 @@ rocket:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-30)/(12.4*PX_PER_M),(H-30)/(13.6*PX_PER_M)),0.002,30);
-    return {x:1.2,y:4.2,scale};
+    const scale=clamp(Math.min((W-30)/(8.4*PX_PER_M),(H-30)/(13.6*PX_PER_M)),0.002,30);
+    return {x:-0.4,y:4.2,scale};
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), dang=v.c('--danger'), meas=v.c('--measure'),
@@ -642,25 +652,6 @@ rocket:{
        подписью, и раньше строки накладывались друг на друга. */
     const x0=0.75, ys=Y+1.55;
     v.label(ctx,`v = ${s.v.toFixed(0)} м/с`,x0,ys,0,0,meas);     // m(t) и a — на полях и в показаниях
-
-    /* ---- поля страницы: живые графики v(t) и m(t) поверх теории ---- */
-    { const tmax=Math.max(tb*1.25,s.t*1.05,1), m0=this.m0(p), g=p.where==='earth'?p.g:0;
-      const lift=p.where!=='earth'||p.q*p.u>m0*g;                // со стола уходит сразу — формула верна с t = 0
-      const vth=t=>{ if(!lift) return NaN; const tt=Math.min(t,tb), m=m0-p.q*tt; return p.u*Math.log(m0/m)-g*tt-g*Math.max(0,t-tb); };
-      const vEnd=this.dvIdeal(p)-this.gLoss(p), vmin=Math.min(0,...(s.tr||[]).map(q=>q[2]),lift?vth(tmax):0), vmax=Math.max(vEnd*1.08,s.vmax*1.05,1);
-      const tr=s.tr||[];
-      ART.plot(ctx,v,{x:3.0,y:5.7,w:3.3,h:2.5,x0:0,x1:tmax,y0:vmin,y1:vmax,ny:3,nx:3,xl:'t, с',yl:'v, м/с',title:'скорость v(t)',
-        series:[{f:vth,color:dang,dash:true,width:1.2},{pts:tr.map(q=>[q[0],q[2]]),color:acc,width:2}],
-        marks:[{x:tb,label:'топливо кончилось',color:ink3}],dots:[{x:s.t,y:s.v,color:acc}]});
-      ART.plot(ctx,v,{x:3.0,y:1.0,w:3.3,h:2.2,x0:0,x1:tmax,y0:0,y1:m0*1.05,ny:2,nx:3,xl:'t, с',yl:'m, кг',title:'масса m(t)',
-        series:[{f:t=>Math.max(p.mp,m0-p.q*t),color:dang,dash:true,width:1.2},{pts:tr.map(q=>[q[0],q[3]]),color:acc,width:2}],
-        dots:[{x:s.t,y:s.m,color:acc}]});
-      // формула на полях — с числами текущего мгновения
-      const vf=p.u*Math.log(m0/Math.max(s.m,1e-9))-g*Math.min(s.t,tb)-g*Math.max(0,s.t-tb);
-      v.text(ctx,'v = u·ln(m₀/m) − g·t',3.0,10.6,ink,12,'left',true);
-      v.text(ctx,`= ${p.u}·ln(${m0.toFixed(0)}/${s.m.toFixed(0)})${g?` − ${g}·${Math.min(s.t,tb).toFixed(1)}`:''} = ${vf.toFixed(0)} м/с`,3.0,10.15,dang,10,'left');
-      v.text(ctx,lift?'пунктир — формула, сплошная — расчёт по шагам':'тяга меньше веса: формула с t = 0 здесь не работает',3.0,9.75,ink3,9,'left');
-    }
 
     // ---- итог главы внизу
     const dv=this.dvIdeal(p), loss=this.gLoss(p);

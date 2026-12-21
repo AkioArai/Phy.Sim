@@ -76,8 +76,7 @@ sound:{
     {key:'two',label:'Второй тон',type:'check',default:false},
     {key:'f2',label:'Частота второго тона f₂',unit:'Гц',min:20,max:20000,step:1,default:444,showIf:p=>p.two},
     {type:'group',label:'Показывать'},
-    {key:'pres',label:'Кривая давления',type:'check',default:true},
-    {key:'osc',label:'Осциллограмма в точке',type:'check',default:false}
+    {key:'pres',label:'Кривая давления вдоль луча',type:'check',default:true}
   ],
   MED:{air:{v:343,ρ:1.204,name_:'воздух'},water:{v:1482,ρ:998,name_:'вода'},steel:{v:5960,ρ:7850,name_:'сталь'},he:{v:1007,ρ:0.166,name_:'гелий'}},
   I0:1e-12,
@@ -108,8 +107,12 @@ sound:{
     if(p.two) lines.push({t:`биения |f₁ − f₂| = ${F(Math.abs(p.f-p.f2))} Гц`,c:'live'});
     return {lines,plots:[{title:beat?'биения: огибающая давления, Па':'давление в точке p(t), Па',xl:'t, мс',x0:0,x1:tw*1000,y0:-pa*1.1,y1:pa*1.1,
       series:beat?[{f:t=>pa*Math.abs(Math.cos(Math.PI*(p.f-p.f2)*t/1000)),kind:'theory'},{f:t=>-pa*Math.abs(Math.cos(Math.PI*(p.f-p.f2)*t/1000)),kind:'theory'}]
-        :[{pts:wave,kind:'live'}]}]};
+        :[{pts:wave,kind:'live'}]}].concat(p.pres?[this.pxPlot(s,p)]:[])};
   },
+  /* Избыточное давление вдоль луча в показе (в долях p₀): сгущение — горб */
+  pxPlot(s,p){ const k=2*Math.PI/this.VIEWMODE(p).λ, d=0.02, r=[];
+    for(let i=0;i<=120;i++){ const x=i*this.X/120; r.push([x,clamp(-(this.ξ(p,x+d,s.t)-this.ξ(p,x-d,s.t))/(2*d)/k,-1.3,1.3)]); }
+    return {title:'давление вдоль луча p(x)/p₀ сейчас',xl:'x (показ)',x0:0,x1:this.X,y0:-1.2,y1:1.2,series:[{pts:r,kind:'live'}]}; },
   step(s,dt){ s.t+=dt; },
   readouts(s,p){
     const m=this.m(p), out=[['длина волны λ = v/f',m.v/p.f,'м'],['период T = 1/f',1000/p.f,'мс'],['скорость звука v',m.v,'м/с'],
@@ -141,7 +144,7 @@ sound:{
       return [[this.beats(p)?`биения: громкость пульсирует ${numberOnScene(Δ,3)} раз в секунду`:`два тона: ${i.name_}, f₂/f₁ = ${numberOnScene(p.f2/p.f,3)}`,css('--ink-2'),true]]; }
     return [[`${m.name_}: λ = v/f = ${numberOnScene(m.v/p.f,3)} м · ${p.f<20?'инфразвук':p.f>20000?'ультразвук':this.loudness(p.L)}`,css('--ink-2'),true]]; },
   H:1.35, X:10,
-  bottomPart(p){ return (p.pres?1.5:0)+(p.osc?1.9:0); },
+  bottomPart(p){ return 0; },
   fit(p,vp){ const n=this.bottomPart(p), topOf=this.H+0.9, bottomPart=-this.H-n-0.2;
     return fitWithCaption(vp,12.4,topOf-bottomPart,4.7,(topOf+bottomPart)/2,this.explanations(p),32); },
   draw(ctx,s,v,p){
@@ -172,19 +175,6 @@ sound:{
     if(!p.two){ const ya=H+0.42, x1=1, x2=1+B_.λ; ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.2);
       ctx.beginPath(); ctx.moveTo(x1,ya); ctx.lineTo(x2,ya); ctx.moveTo(x1,ya-0.1); ctx.lineTo(x1,ya+0.1); ctx.moveTo(x2,ya-0.1); ctx.lineTo(x2,ya+0.1); ctx.stroke();
       v.text(ctx,'λ',(x1+x2)/2,ya+0.25,meas,12,'center'); }
-    // давление вдоль луча
-    let yy=-H-0.25;
-    if(p.pres){ const yb=yy-0.7, h=0.5;
-      ctx.strokeStyle=ink3; ctx.globalAlpha=.35; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(0,yb); ctx.lineTo(X,yb); ctx.stroke(); ctx.globalAlpha=1;
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-      for(let i=0;i<=300;i++){ const x=i*X/300, sz=-(this.ξ(p,x+d,t)-this.ξ(p,x-d,t))/(2*d)/k; const y=yb+h*clamp(sz,-1.3,1.3); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
-      ctx.stroke(); v.text(ctx,'p',-0.3,yb,acc,11,'center'); yy=yb-h; }
-    // осциллограмма давления у перепонки — в реальном времени
-    if(p.osc){ const yo=yy-0.95, h=0.6, Tw=this.beats(p)?Math.min(0.6,2.2/Math.max(1e-9,Math.abs(p.f-p.f2))):p.two?6/Math.min(p.f,p.f2):5/p.f;
-      ctx.strokeStyle=v.c('--second'); ctx.lineWidth=v.lw(1.3); ctx.beginPath();
-      for(let i=0;i<=900;i++){ const τ=i/900*Tw, u=p.two?0.5*(Math.cos(2*Math.PI*p.f*τ)+Math.cos(2*Math.PI*p.f2*τ)):Math.cos(2*Math.PI*p.f*τ);
-        const x=i/900*X; i?ctx.lineTo(x,yo+h*u):ctx.moveTo(x,yo+h*u); }
-      ctx.stroke(); v.text(ctx,`${numberOnScene(Tw*1000,3)} мс`,X,yo-h-0.22,ink3,9.5,'right'); }
     v.explanation(ctx,linesOf);
   }
 },
@@ -337,7 +327,9 @@ polar:{
     const lines=[{t:p.nat?'естественный свет: после первого поляроида I₀/2':'свет поляризован: закон Малюса сразу',c:'ink'}];
     if(prev) lines.push({t:`I = I₁cos²(${F(p.a2)}° − ${F(prev.a)}°) = ${F(prev.I)}·${F(Math.cos((p.a2-prev.a)*Math.PI/180)**2)} = ${F(I)} I₀`,c:'theory'});
     lines.push({t:`на выходе ${F(I*100)} % света`,c:'live'});
-    return {lines,plots:[]};   // закон Малюса сцена рисует сама
+    lines.push({t:'по ступеням: '+['I₀ = 1'].concat(c.map((r,i)=>`I${'₁₂₃'[i]} = ${F(r.I)}`)).join(' → '),c:'ink'});
+    return {lines,plots:[{title:'закон Малюса: выход от оси анализатора, доли I₀',xl:'угол, °',x0:0,x1:180,y0:0,y1:p.nat?0.55:1.05,dot:[p.a2,I],
+      series:[{f:a=>{ q.a2=a; const r=this.circuit(q); return r[r.length-1].I; },kind:'theory'}]}]};
   },
   readouts(s,p){
     if(p.mode==='brewster'){ const f=this.fresnel_(p);
@@ -358,7 +350,7 @@ polar:{
     {name:'Вода: блики на воде',values:{mode:'brewster',n:1.33,th:53.1}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  fit(p,vp){ return p.mode==='brewster'?fitWithCaption(vp,10.4,8.8,-5.1,0,[],14):fitWithCaption(vp,17.6,5.6,-0.6,1.75,[],14); },   // графики — на полях
   /* косоугольная проекция: x — вдоль луча, y — вверх, z — «к нам»; луч идёт на высоте Y0 */
   Y0:1.75,
   P_(x,y,z){ return [x+0.42*z, this.Y0+y+0.24*z]; },
@@ -401,20 +393,6 @@ polar:{
     poly(); ctx.fillStyle=ink3; ctx.globalAlpha=.15; ctx.fill(); ctx.fillStyle=meas; ctx.globalAlpha=clamp(I*1.7,0,0.95); ctx.fill(); ctx.globalAlpha=1;
     ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.stroke();
     v.text(ctx,'экран',X1+0.9,Y0+1.95,ink3,10,'center');
-    // низ слева: закон Малюса — I(угол анализатора)
-    const prevAx=N===3?p.a3:p.a1, Ibefore=N===3?c2[1].I:c2[0].I;
-    ART.plot(ctx,v,{x:-8.4,y:-3.55,w:7.6,h:2.1,x0:0,x1:180,y0:0,y1:Math.max(0.5,Ibefore)*1.05,nx:4,ny:2,
-      title:'закон Малюса: I = I′·cos²(α − α′)',yl:'I/I₀',xl:'ось анализатора, °',
-      series:[{f:a=>Ibefore*Math.pow(Math.cos((a-prevAx)*Math.PI/180),2),color:acc}],
-      marks:[{x:((prevAx%180)+180)%180,color:ink3,label:'∥'},{x:((prevAx+90)%180),color:ink3,label:'⊥'}],
-      dots:[{x:p.a2,y:I,color:meas}]});
-    // низ справа: ступени интенсивности
-    const bars=[['I₀',1]].concat(c2.map((q,i)=>[N===3?['I₁','I₂','I₃'][i]:['I₁','I₂'][i],q.I])), bx=1.6, bw=7.8, by=-3.55, bh=2.1, gap=bw/bars.length;
-    v.text(ctx,'интенсивность после каждого элемента',bx,by+bh+0.85,ink2,11,'left',true);
-    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(bx+bw,by); ctx.stroke();
-    bars.forEach(([lab,val],i)=>{ const x=bx+gap*i+gap*0.22, w=gap*0.56, h=bh*val;
-      ctx.fillStyle=i===bars.length-1?meas:acc; ctx.globalAlpha=i===0?0.45:0.85; ctx.fillRect(x,by,w,Math.max(h,0.02)); ctx.globalAlpha=1;
-      v.text(ctx,d1(val),x+w/2,by+h+0.25,ink2,10,'center',true); v.text(ctx,lab,x+w/2,by-0.3,ink3,10,'center'); });
   },
   drawBrewster(ctx,s,v,p){
     const acc=v.c('--accent'), ink2=v.c('--ink-2'), ink3=v.c('--ink-3'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second');
@@ -446,11 +424,6 @@ polar:{
     v.text(ctx,'p — в плоскости рисунка',cx-R+1.05,-R+1.0,ink3,9.5,'left');
     ctx.fillStyle=meas; for(let i=0;i<3;i++){ ctx.beginPath(); ctx.arc(cx-R+0.36+i*0.2,-R+1.45,v.lw(2.4),0,7); ctx.fill(); }
     v.text(ctx,'s — поперёк',cx-R+1.05,-R+1.45,ink3,9.5,'left');
-    // справа: R_s и R_p от угла падения
-    const F=th=>this.fresnel_(p,th);
-    ART.plot(ctx,v,{x:2.0,y:-3.5,w:6.8,h:6.9,x0:0,x1:90,y0:0,y1:100,nx:3,ny:4,title:'доля отражённого света',yl:'R, %',xl:'θ, °',
-      series:[{f:th=>100*F(th).Rs,color:meas,label:'s'},{f:th=>100*F(th).Rp,color:acc,label:'p'}],
-      marks:[{x:θB,color:dang,label:'θ_Б'}],dots:[{x:p.th,y:100*f.Rs,color:meas},{x:p.th,y:100*f.Rp,color:acc}]});
   }
 },
 

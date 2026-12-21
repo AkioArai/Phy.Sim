@@ -261,7 +261,7 @@ micro:{
     {key:'left', label:'Начать со всех молекул слева',type:'check',default:true},
 
     {type:'group',label:'Показывать'},
-    {key:'bars', label:'Веса макросостояний W(n)',type:'check',default:true},
+    
     {key:'obs',  label:'Наблюдённую частоту (поверх W)',type:'check',default:true},
     {key:'nums', label:'Номера молекул (при N ≤ 20)',type:'check',default:true},
 
@@ -336,7 +336,10 @@ micro:{
       plots:[{title:'молекул слева n(t), среднее — пунктир',xl:'t, с',x0,x1:x0+T,y0:0,y1:N,dot:[s.t,s.n],
         series:[{pts:NB.col(s,1),kind:'live'},{f:t=>this.nMean(p,n0,t),kind:'theory'}]},
         {title:'энтропия S/k = ln W',xl:'t, с',x0,x1:x0+T,y0:0,y1:this.lnW(N,Math.round(N/2))*1.1||1,dot:[s.t,this.lnW(N,s.n)],
-        series:[{pts:NB.col(s,2),kind:'live'},{f:()=>this.lnW(N,Math.round(N/2)),kind:'theory'}]}]};
+        series:[{pts:NB.col(s,2),kind:'live'},{f:()=>this.lnW(N,Math.round(N/2)),kind:'theory'}]},
+        {title:'макросостояния: W(n)/Wmax и как часто наблюдалось',xl:'n',x0:0,x1:N,y0:0,y1:1.05,dot:[s.n,Math.exp(this.lnW(N,s.n)-this.lnW(N,Math.round(N/2)))],
+        series:[{f:k=>Math.exp(this.lnW(N,Math.round(k))-this.lnW(N,Math.round(N/2))),kind:'theory'},
+          {pts:p.obs&&s.samples>20?s.cnt.map((c,k)=>[k,c/Math.max(1,...s.cnt)]):[],kind:'live'}]}]};
   },
   /* среднее время возврата в состояние «все слева»: обратная вероятность,
      делённая на частоту переходов. Для N = 200 это 10⁵² лет. */
@@ -376,8 +379,8 @@ micro:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-60)/(this.Lx*1.15*PX_PER_M),(H-160)/(12.8*PX_PER_M)),0.002,30);
-    return {x:this.Lx/2,y:1.2,scale};
+    const scale=clamp(Math.min((W-60)/(this.Lx*1.15*PX_PER_M),(H-120)/(10.4*PX_PER_M)),0.002,30);
+    return {x:this.Lx/2,y:2.6,scale};   // W(n) — на полях
   },
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), sec=v.c('--second'), meas=v.c('--measure'),
@@ -415,46 +418,10 @@ micro:{
     v.text(ctx,`микросостояний у него W = C(${N},${n}) = ${numberOnScene(this.W(N,n),4)}`,Lx/2,Ly+st*0.8,ink3,10,'center');
     if(n===N) v.text(ctx,'✔ все слева — исходное состояние вернулось!',Lx/2,Ly+st*3,ok,11,'center',true);
 
-    // ---- гистограмма весов W(n): «гора» с острым пиком у макросистемы
-    if(p.bars){
-      const gh=2.6, gx=0, gy=-st*4.2-gh, gw=Lx;
-      const lnMax=this.lnW(N,Math.round(N/2));
-      ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); ctx.globalAlpha=1;
-      const bw=gw/(N+1);
-      for(let k=0;k<=N;k++){
-        const h=gh*Math.exp(this.lnW(N,k)-lnMax);     // W(k)/W_max — от 0 до 1
-        if(h<gh*0.004 && k!==n) continue;
-        ctx.fillStyle = (k===n)?meas:acc; ctx.globalAlpha=(k===n)?1:.45;
-        ctx.fillRect(gx+k*bw, gy, Math.max(bw*0.85, v.lw(1)/PX_PER_M), Math.max(h,k===n?gh*0.02:0));
-        ctx.globalAlpha=1;
-      }
-      /* наблюдённая частота: сколько времени система реально провела в каждом
-         макросостоянии. Она ложится на кривую W(n) — это и есть смысл
-         «равновероятны микросостояния, а не макросостояния». */
-      if(p.obs&&s.samples>20){
-        const mx=Math.max(...s.cnt);
-        if(mx>0){
-          ctx.strokeStyle=sec; ctx.lineWidth=v.lw(1.8); ctx.beginPath();
-          for(let k=0;k<=N;k++){
-            const x=gx+(k+0.42)*bw, y=gy+gh*s.cnt[k]/mx;
-            k?ctx.lineTo(x,y):ctx.moveTo(x,y);
-          }
-          ctx.stroke();
-          v.text(ctx,'— как часто наблюдалось',gx,gy+gh+st*1.9,sec,10,'left',true);
-        }
-      }
-      /* Одна строка вместо трёх: подпись оси и пояснение к столбикам. Три
-         отдельные подписи толкались друг с другом под ящиком. */
-      v.text(ctx,'▇ W(n): микросостояний',gx,gy+gh+st*0.8,acc,10,'left',true);
-      v.text(ctx,'n = 0',gx,gy-st*0.8,ink3,9.5,'left'); v.text(ctx,`n = ${N}`,gx+gw,gy-st*0.8,ink3,9.5,'right');
-      v.text(ctx,'слева молекул n →',gx+gw/2,gy-st*0.8,ink3,9.5,'center');
-    }
-
     // ---- вывод главы: одна строка, ради которой всё и затевалось
     const tr=this.tReturn(p), yr=tr/3.156e7;
     const when = yr>1e6 ? `${numberOnScene(yr)} лет` : (tr>90? `${(tr/60).toFixed(1)} мин` : `${tr.toFixed(1)} с`);
-    const y=ART.paragraph(ctx,v,`вероятность «все слева» = 2^−${N}; среднее время возврата ≈ ${when}`,-0.4,(p.bars?-st*5.8-2.6:-st*2.5),Lx+0.8,ink3,10,'center');
+    const y=ART.paragraph(ctx,v,`вероятность «все слева» = 2^−${N}; среднее время возврата ≈ ${when}`,-0.4,-st*2.5,Lx+0.8,ink3,10,'center');
     ART.paragraph(ctx,v, N<=12 ? 'микросистема: возвраты случаются — необратимости нет'
                        : 'макросистема: возврат не запрещён, но не наступит никогда — это и есть II начало',-0.4,y,Lx+0.8,N<=12?ok:meas,10,'center',true);
   }
@@ -842,9 +809,8 @@ carnot:{
        Q = λ·m (плавление),  Q = r·m (парообразование).
    Отсюда ступенчатый график T(t): наклонные участки чередуются с полками. */
 calorimetry:{
-  title:'Нагрев, плавление и кипение: график с полками',
-  /* Сцена — график T(Q) с полками плавления и кипения. Поэтому ни осей с
-     числами, ни надписи «сетка N м». */
+  title:'Нагрев, плавление и кипение',
+  pageRects:[[0,0,1,1]],   // на телефоне: опыт целиком, затем поле
   schema:true,
   params:[
     {key:'subst',label:'Вещество',type:'select',default:'water',
@@ -951,71 +917,74 @@ calorimetry:{
   anchors(s,p){ return [{x:0,y:0}]; },
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-50)/(11.2*PX_PER_M),(H-50)/(8.8*PX_PER_M)),1e-7,30);
-    return {x:0,y:-0.4,scale};
+    const scale=clamp(Math.min((W-40)/(7.4*PX_PER_M),(H-40)/(7*PX_PER_M)),1e-7,30);
+    return {x:0.8,y:-0.4,scale};
   },
+  /* Сцена — сам опыт: стакан на нагревателе и термометр. График T(t) — на полях. */
   draw(ctx,s,v,p){
-    const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'),
-          sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
-    const S=this.S(p), stg=this.stages(p), Qt=this.Qtotal(p);
-    const cur=this.stateAtQ(p,s.Q);
-    // ---- график T(Q) ----
-    const x0=-5.2, x1=5.2, y0=-1.6, y1=3.2;
-    const Tmin=Math.min(p.T0,S.Tm)-20, Tmax=S.Tb+230;
-    const X=Q=>x0+(x1-x0)*clamp(Q/Qt,0,1);
-    const Y=T=>y0+(y1-y0)*clamp((T-Tmin)/(Tmax-Tmin),0,1);
-    ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1.2); ctx.globalAlpha=.85;
-    ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y0); ctx.moveTo(x0,y0); ctx.lineTo(x0,y1); ctx.stroke();
-    ctx.globalAlpha=1;
-    v.label(ctx,'T, °C',x0,y1,-4,-8,ink3);
-    v.text(ctx,'Q →',x1,y0-10/ppm(),ink3,10,'right');
-    // опорные температуры
-    for(const [T,lab,col] of [[S.Tm,`плавление ${S.Tm} °C`,sec],[S.Tb,`кипение ${S.Tb} °C`,dang]]){
-      ctx.strokeStyle=col; ctx.globalAlpha=.35; ctx.setLineDash([v.lw(3),v.lw(4)]); ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(x0,Y(T)); ctx.lineTo(x1,Y(T)); ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha=1;
-      v.text(ctx,lab,x1,Y(T)+10/ppm(),col,10,'right',true);
+    const acc=v.c('--accent'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
+    const S=this.S(p), stg=this.stages(p), Qt=this.Qtotal(p), cur=this.stateAtQ(p,s.Q), k=1/ppm();
+    /* доли фаз: твёрдое, жидкое, пар */
+    let sol=0, liq=0, gas=0;
+    switch(cur.kind){
+      case 'нагрев твёрдого': sol=1; break;
+      case 'плавление': sol=1-cur.frac; liq=cur.frac; break;
+      case 'нагрев жидкости': liq=1; break;
+      case 'кипение': liq=1-cur.frac; gas=cur.frac; break;
+      default: gas=1;
     }
-    // сама ломаная: наклон — нагрев, полка — переход
-    ctx.strokeStyle=acc; ctx.lineWidth=v.lw(2.2); ctx.beginPath();
-    ctx.moveTo(X(0),Y(stg[0].T0));
-    for(const g of stg){ ctx.lineTo(X(g.Q0),Y(g.T0)); ctx.lineTo(X(g.Q1),Y(g.T1)); }
-    ctx.stroke();
-    // подписи этапов
-    for(const g of stg){
-      const xm=(X(g.Q0)+X(g.Q1))/2, flat=Math.abs(g.T1-g.T0)<1e-9;
-      // полки уже подписаны у пунктиров «плавление/кипение» — подписываем только наклоны
-      if(flat || X(g.Q1)-X(g.Q0)<0.5) continue;
-      v.label(ctx,g.kind,xm,Y((g.T0+g.T1)/2),6,12,ink3);
+    // нагреватель: спираль, число витков-«жаров» растёт с мощностью
+    const hx0=-2.2, hx1=2.2, hy=-1.9;
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.6); ctx.strokeRect(hx0,hy-0.5,hx1-hx0,0.5);
+    const glow=clamp(p.P/5000,0.08,1);
+    ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.4); ctx.globalAlpha=0.35+0.6*glow; ctx.beginPath();
+    for(let i=0;i<=80;i++){ const x=hx0+0.2+(hx1-hx0-0.4)*i/80, y=hy-0.25+0.13*Math.sin(i*0.9); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.stroke(); ctx.globalAlpha=1;
+    v.label(ctx,`нагреватель ${NB.fmt(p.P)} Вт`,hx0,hy-0.5,0,14,ink3);
+    // стакан
+    const x0=-1.8, x1=1.8, y0=-1.8, H=3.6, fill=0.62*H;
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(2);
+    ctx.beginPath(); ctx.moveTo(x0,y0+H); ctx.lineTo(x0,y0); ctx.lineTo(x1,y0); ctx.lineTo(x1,y0+H); ctx.stroke();
+    // жидкость: косая штриховка, уровень — доля жидкости
+    const hl=fill*(liq+(sol>0?0.15*liq:0));
+    if(liq>0){ NB.hatchRect(ctx,v,x0,y0,x1,y0+hl,{gap:6,alpha:0.55,color:acc});
+      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(1.4); ctx.beginPath(); ctx.moveTo(x0,y0+hl); ctx.lineTo(x1,y0+hl); ctx.stroke(); }
+    // твёрдое: куски с перекрёстной штриховкой, тают по краям
+    if(sol>0){ const n=6, sz=0.95*Math.sqrt(sol)+0.1;
+      for(let i=0;i<n;i++){ const cx=x0+0.55+(i%3)*1.25, cy=y0+0.1+Math.floor(i/3)*1.0+(liq>0?hl*0.4:0);
+        NB.hatchRect(ctx,v,cx-sz/2,cy,cx+sz/2,cy+sz*0.9,{gap:5,cross:true,alpha:0.7});
+        ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.2); ctx.strokeRect(cx-sz/2,cy,sz,sz*0.9); } }
+    // пузырьки при кипении, пар над стаканом
+    if(cur.kind==='кипение'||gas>0){
+      ctx.strokeStyle=ink3; ctx.lineWidth=v.lw(1);
+      if(cur.kind==='кипение') for(let i=0;i<9;i++){ const ph=(s.t*0.9+i*0.37)%1, bx=x0+0.3+(i*0.41)%(x1-x0-0.6), by=y0+0.1+ph*Math.max(0.1,hl-0.2);
+        ctx.beginPath(); ctx.arc(bx,by,0.06+0.05*ph,0,7); ctx.stroke(); }
+      const nv=Math.round(4+14*gas);
+      for(let i=0;i<nv;i++){ const ph=(s.t*0.35+i*0.618)%1, vx=x0+0.2+((i*0.73)%1)*(x1-x0-0.4)+0.15*Math.sin(s.t*2+i), vy=y0+hl+0.2+ph*(H+0.8-hl);
+        ctx.globalAlpha=1-ph; ctx.beginPath(); ctx.moveTo(vx,vy); ctx.quadraticCurveTo(vx+0.12,vy+0.15,vx,vy+0.3); ctx.stroke(); }
+      ctx.globalAlpha=1;
     }
-    // текущая точка
-    const cx=X(s.Q), cy=Y(cur.T);
-    ctx.strokeStyle=dang; ctx.lineWidth=v.lw(1.2); ctx.setLineDash([v.lw(3),v.lw(3)]);
-    ctx.beginPath(); ctx.moveTo(cx,y0); ctx.lineTo(cx,cy); ctx.moveTo(x0,cy); ctx.lineTo(cx,cy); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(cx,cy,v.lw(4.5),0,7); ctx.fill();
-    v.label(ctx,`${cur.T.toFixed(1)} °C`,cx,cy,8,-8,dang);
-    // ---- полоса подведённой теплоты ----
-    let bottomPart=y0-14/ppm();
+    v.label(ctx,`${S.name}, ${NB.fmt(p.m)} кг — ${cur.kind}`,x0,y0+H,0,-10,acc);
+    // термометр: столбик до текущей T, риски плавления и кипения
+    const tx=3.2, ty0=-1.6, ty1=2.4, Tmin=Math.min(p.T0,S.Tm)-20, Tmax=Math.max(S.Tb,p.T0)+230;
+    const TY=T=>ty0+(ty1-ty0)*clamp((T-Tmin)/(Tmax-Tmin),0,1);
+    ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.4); ctx.strokeRect(tx-0.12,ty0,0.24,ty1-ty0);
+    ctx.beginPath(); ctx.arc(tx,ty0-0.12,0.22,0,7); ctx.stroke();
+    ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(tx,ty0-0.12,0.16,0,7); ctx.fill();
+    ctx.fillRect(tx-0.06,ty0-0.1,0.12,TY(cur.T)-ty0+0.1);
+    for(const [T,lab,col] of [[S.Tm,`${S.Tm} °C`,sec],[S.Tb,`${S.Tb} °C`,dang]]){
+      ctx.strokeStyle=col; ctx.lineWidth=v.lw(1.2); ctx.beginPath(); ctx.moveTo(tx+0.14,TY(T)); ctx.lineTo(tx+0.4,TY(T)); ctx.stroke();
+      v.label(ctx,lab,tx+0.4,TY(T),4,4,col); }
+    v.label(ctx,`${cur.T.toFixed(1)} °C`,tx,TY(cur.T),-62,4,dang);
+    // полоса подведённой теплоты: ширина участка — сколько теплоты он требует
     if(p.bar){
-      const by=-2.5-10/ppm(), bh=0.42;
-      ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.2);
-      ctx.strokeRect(x0,by,x1-x0,bh);
-      const cols=[sec,meas,acc,dang,ink3];
-      stg.forEach((g,i)=>{
-        const a=X(g.Q0), b=X(g.Q1);
-        ctx.fillStyle=cols[i%cols.length]; ctx.globalAlpha=.28;
-        ctx.fillRect(a,by,b-a,bh); ctx.globalAlpha=1;
-      });
-      ctx.fillStyle=dang; ctx.globalAlpha=.55;
-      ctx.fillRect(x0,by,cx-x0,bh); ctx.globalAlpha=1;
-      const k=1/ppm();
-      bottomPart=ART.paragraph(ctx,v,`подведено Q = ${(s.Q/1000).toFixed(1)} из ${(Qt/1000).toFixed(1)} кДж; ширина участка — сколько теплоты он «съедает»`,x0,by-11*k,x1-x0,ink3,9.5);
+      const bx0=-2.2, bx1=3.8, by=-3.5, bh=0.36, X=Q=>bx0+(bx1-bx0)*clamp(Q/Qt,0,1);
+      ctx.strokeStyle=ink; ctx.lineWidth=v.lw(1.2); ctx.strokeRect(bx0,by,bx1-bx0,bh);
+      stg.forEach((g,i)=>{ if(i) { ctx.beginPath(); ctx.moveTo(X(g.Q0),by); ctx.lineTo(X(g.Q0),by+bh); ctx.stroke(); }
+        if(g.T1===g.T0) NB.hatchRect(ctx,v,X(g.Q0),by,X(g.Q1),by+bh,{gap:5,cross:true,alpha:0.35}); });
+      NB.hatchRect(ctx,v,bx0,by,X(s.Q),by+bh,{gap:3,alpha:0.8,color:dang});
+      v.label(ctx,`Q = ${(s.Q/1000).toFixed(1)} из ${(Qt/1000).toFixed(1)} кДж; клетка — переход`,bx0,by,0,14,ink3);
     }
-    // вывод — строками в пикселях под полосой: при любом масштабе не наезжают
-    { const k=1/ppm(), yb=bottomPart-6*k;
-      v.text(ctx,`${S.name}, ${p.m} кг: сейчас — ${cur.kind}`,x0,yb,acc,10,'left',true);
-      ART.paragraph(ctx,v,'на полке вся теплота идёт на разрыв связей, а не на нагрев — термометр стоит',x0,yb-15*k,x1-x0,ink3,10); }
   }
 }
 ,
@@ -1058,7 +1027,6 @@ bernoulli:{
     {type:'group',label:'Показывать'},
     {key:'mano', label:'Манометрические трубки',type:'check',default:true},
     {key:'lines',label:'Линии тока и частицы',type:'check',default:true},
-    {key:'plot', label:'Эпюру давления вдоль трубы',type:'check',default:true},
     {key:'reyn', label:'Число Рейнольдса (проверка идеальности)',type:'check',default:true},
 
   ],
@@ -1182,8 +1150,8 @@ bernoulli:{
   ],
   fit(p,vp){
     const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-    const scale=clamp(Math.min((W-60)/(14*PX_PER_M),(H-60)/(15*PX_PER_M)),0.002,30);
-    return {x:0,y:1.6,scale};
+    const scale=clamp(Math.min((W-60)/(14*PX_PER_M),(H-60)/(11.4*PX_PER_M)),0.002,30);
+    return {x:0,y:3.0,scale};   // давление вдоль трубы — на полях
   },
   /* Радиус трубы на картинке: ∝ √A, как у круглого сечения. */
   rAt(p,x){ return 0.66*Math.sqrt(this.areaAt(p,x)/1e-2); },
@@ -1256,23 +1224,6 @@ bernoulli:{
       v.label(ctx,t,x,y-this.rAt(p,x),-Math.round(t.length*3.05),16,meas);
     }
 
-    // ---- эпюра давления вдоль трубы
-    if(p.plot){
-      const gy=-4.4, gh=1.7;
-      const hs=xs.map(x=>this.headAt(p,x));
-      const hi=Math.max(...hs,0.001), lo=Math.min(...hs,0);
-      const Y=h=>gy+(h-lo)/Math.max(hi-lo,1e-6)*gh;
-      ctx.strokeStyle=ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1);
-      ctx.beginPath(); ctx.moveTo(X0,Y(0)); ctx.lineTo(X1,Y(0)); ctx.stroke(); ctx.globalAlpha=1;
-      ctx.fillStyle=ART.cc_(ART.rgb(acc)||[40,80,200],0.08); ctx.beginPath(); ctx.moveTo(X0,Y(0));
-      xs.forEach((x,i)=>ctx.lineTo(x,Y(hs[i]))); ctx.lineTo(X1,Y(0)); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle=acc; ctx.lineWidth=v.lw(2);
-      ctx.beginPath();
-      xs.forEach((x,i)=>{ const y=Y(hs[i]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
-      ctx.stroke();
-      v.label(ctx,'давление вдоль трубы: в горловине — провал',X0,gy+gh,2,-6,ink3);
-      v.label(ctx,'0',X0,Y(0),-14,0,ink3);
-    }
 
     // ---- вывод
     const v1=this.vAt(p,X0), v2=this.vAt(p,0);

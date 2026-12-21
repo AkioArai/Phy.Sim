@@ -522,7 +522,10 @@ tir:{
     const lines=[{t:c===null?`n₁ = ${F(n1)} ≤ n₂ = ${F(n2)} — предельного угла нет`:`sin θпр = n₂/n₁ = ${F(n2)}/${F(n1)} → θпр = ${F(c)}°`,c:'theory'}];
     if(p.mode==='flat'){ const r=this.refr(p);
       lines.push({t:r===null?`θ₁ = ${F(p.ang)}° ≥ θпр — света наружу нет, R = 100 %`:`θ₂ = ${F(r)}°, отражается ${F(this.reflectPct(p))} %`,c:'live'});
-      return {lines,plots:[]};   // θ₂(θ₁) и R(θ₁) сцена рисует сама
+      return {lines,plots:[{title:'угол преломления θ₂(θ₁), °',xl:'θ₁, °',x0:0,x1:89,y0:0,y1:90,dot:[p.ang,r===null?NaN:r],
+        series:[{f:a=>a,kind:'theory',color:'--ink-3'},{f:a=>{ q.ang=a; const v=this.refr(q); return v===null?NaN:v; },kind:'live'}]},
+        {title:'отражённая доля R(θ₁), %',xl:'θ₁, °',x0:0,x1:89,y0:0,y1:105,dot:[p.ang,this.isTIR(p)?100:this.reflectPct(p)],
+        series:[{f:a=>{ q.ang=a; return this.isTIR(q)?100:this.reflectPct(q); },kind:'theory'}]}]};
     }
     lines.push({t:`NA = √(n₁² − n₂²) = ${F(this.NA(p))}, вход до ${F(this.acceptance(p))}°`,c:'theory'},
       {t:`на стенку ${F(this.wallAngle(p))}° ${this.guided(p)?'≥':'<'} θпр — ${this.guided(p)?'свет ведётся':'свет уходит'}`,c:'live'});
@@ -602,7 +605,7 @@ tir:{
   },
   fit(p,vp){
     if(p.mode==='fiber'){ const L=p.len; return fitWithCaption(vp,L+4.8,6.4,-1.2,0.6,this.explanations(p)); }
-    return fitWithCaption(vp,19.4,8.8,0,0,[],14);
+    return fitWithCaption(vp,10.4,8.8,-5.1,0,[],14);   // графики θ₂(θ₁), R(θ₁) — на полях
   },
   /* ----- общий рисунок границы двух сред и графики к нему (и для «преломления») -----
      o: {cx,cy,R, from:+1 — свет приходит сверху, −1 — снизу, n1,n2,name1,name2,
@@ -664,20 +667,6 @@ tir:{
     v.text(ctx,dT?`θ₂ = ${d1(o.a2)}°`:'преломлённого луча нет',cx+R-0.18,cy-f*(R-0.36),dT?acc:meas,11,'right',true);
     ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(cx,cy,v.lw(3.2),0,7); ctx.fill();
   },
-  /* два графика справа: θ₂(θ₁) и доля отражения R(θ₁) — вся зависимость, точка — где мы сейчас */
-  angleCharts(ctx,v,o){
-    const acc=v.c('--accent'), meas=v.c('--measure'), ink3=v.c('--ink-3'), dang=v.c('--danger');
-    const rad=Math.PI/180, th2=t=>{ const q=o.n1*Math.sin(t*rad)/o.n2; return Math.abs(q)<=1?Math.asin(q)/rad:NaN; };
-    const marks=o.crit!=null?[{x:o.crit,color:meas,label:'θпр'}]:[];
-    ART.plot(ctx,v,{x:o.x,y:o.y+o.h*0.56,w:o.w,h:o.h*0.44-0.75,x0:0,x1:90,y0:0,y1:90,nx:3,ny:2,
-      title:'закон Снеллиуса: n₁ sin θ₁ = n₂ sin θ₂',yl:'θ₂, °',
-      series:[{f:t=>t,color:ink3,dash:true,width:1},{f:th2,color:acc}],marks,
-      dots:[{x:o.a1,y:o.a2===null?NaN:o.a2,color:acc}]});
-    ART.plot(ctx,v,{x:o.x,y:o.y,w:o.w,h:o.h*0.44-0.75,x0:0,x1:90,y0:0,y1:100,nx:3,ny:2,
-      title:'сколько света отражается',yl:'R, %',xl:'θ₁, °',
-      series:[{f:t=>100*SIMS.tir.fresnel(o.n1,o.n2,t),color:meas}],marks,
-      dots:[{x:o.a1,y:100*o.Rf,color:dang}]});
-  },
   /* Дуга между двумя направлениями — строим по векторам, а не через ctx.arc:
      ось Y в сцене направлена вверх, и углы холста зеркалились бы. */
   textRef:34,
@@ -711,7 +700,6 @@ tir:{
       const tir=this.isTIR(p), r=this.refr(p), Rf=tir?1:this.reflectPct(p)/100;
       this.boundary(ctx,v,{cx:-5.1,cy:0,R:4.2,from:-1,n1:this.n1(p),n2:this.n2(p),name1:this.nameOf[p.mat1],name2:this.nameOf[p.mat2],
         a1:p.ang,a2:r,Rf,crit:p.crit?c:null,refl:tir||p.weak,arcs:true,norm:true});
-      this.angleCharts(ctx,v,{x:2.0,y:-3.6,w:6.6,h:7.9,n1:this.n1(p),n2:this.n2(p),a1:p.ang,a2:r,Rf,crit:c});
       return;
     }
     const linesOf=this.explanations(p);
@@ -1623,7 +1611,10 @@ refraction:{
     const lines=[{t:`n₁ sin θ₁ = ${F(n1)}·sin ${F(p.ang)}° = ${F(n1*Math.sin(p.ang*Math.PI/180))}`,c:'theory'},
       t2===null?{t:`sin θ₂ > 1 — полное внутреннее отражение (θкр = ${F(cr)}°)`,c:'live'}:{t:`θ₂ = arcsin(${F(n1*Math.sin(p.ang*Math.PI/180))}/${F(n2)}) = ${F(t2)}°`,c:'live'},
       {t:`отражается R = ${F(this.R(p)*100)} % (Френель), λ = ${F(p.lam)} нм`,c:'ink'}];
-    return {lines,plots:[]};   // θ₂(θ₁) и R(θ₁) сцена рисует сама
+    return {lines,plots:[{title:'угол преломления θ₂(θ₁), °',xl:'θ₁, °',x0:0,x1:89,y0:0,y1:90,dot:[p.ang,t2===null?NaN:t2],
+        series:[{f:a=>a,kind:'theory',color:'--ink-3'},{f:a=>{ q.ang=a; const v=this.theta2(q); return v===null?NaN:v; },kind:'live'}]},
+        {title:'отражённая доля R(θ₁), %',xl:'θ₁, °',x0:0,x1:89,y0:0,y1:105,dot:[p.ang,this.R(p)*100],
+        series:[{f:a=>{ q.ang=a; return this.R(q)*100; },kind:'theory'}]}]};
   },
   readouts(s,p){
     const n1=this.n1(p), n2=this.n2(p), t2=this.theta2(p), cr=this.critical(p), R=this.R(p);
@@ -1672,13 +1663,12 @@ refraction:{
       [`отражается ${(R*100).toFixed(1)} %, проходит ${((1-R)*100).toFixed(1)} % (формулы Френеля)${cr!==null?` · предельный угол ${cr.toFixed(1)}°`:''}`,css('--ink-3')]];
   },
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,19.4,8.8,0,0,[],14); },
+  fit(p,vp){ return fitWithCaption(vp,10.4,8.8,-5.1,0,[],14); },   // графики — на полях
   draw(ctx,s,v,p){
     const n1=this.n1(p), n2=this.n2(p), t2=this.theta2(p), cr=this.critical(p), R=this.R(p);
     const nm={air:'воздух',water:'вода',glass:'стекло',diamond:'алмаз'};
     SIMS.tir.boundary(ctx,v,{cx:-5.1,cy:0,R:4.2,from:1,n1,n2,name1:nm[p.mat1],name2:nm[p.mat2],
       a1:p.ang,a2:t2,Rf:R,crit:p.arcs?cr:null,refl:p.refl,arcs:p.arcs,norm:p.norm,fronts:p.fronts,lam:p.lam,ph:s.ph});
-    SIMS.tir.angleCharts(ctx,v,{x:2.0,y:-3.6,w:6.6,h:7.9,n1,n2,a1:p.ang,a2:t2,Rf:R,crit:cr});
   }
 },
 
@@ -1829,7 +1819,6 @@ interf2:{
 
     {type:'group',label:'Показывать'},
     {key:'field',label:'Волновая картина',type:'check',default:true},
-    {key:'plot', label:'Распределение интенсивности',type:'check',default:true},
     {key:'coh',  label:'Когерентные источники',type:'check',default:true}
   ],
   /* разность хода Δ = d·sinθ; максимумы при Δ = mλ, минимумы при Δ = (m+½)λ */
@@ -1856,7 +1845,11 @@ interf2:{
     return {lines:[{t:`Δy = λL/d = ${F(p.lam)}·10⁻⁹·${F(p.Ls)}/${F(p.d)}·10⁻³ = ${F(this.spacing(p)*1e3)} мм`,c:'theory'},
       {t:`в точке y = ${F(p.ymm)} мм: Δ = d sin θ = ${F(D*1e9)} нм = ${F(m)} λ`,c:'live'},
       {t:p.coh?`I = 4I₀cos²(πΔ/λ) = ${F(this.I(p,y))} I₀`:'некогерентные: I = 2I₀ везде, полос нет',c:'ink'}],
-      plots:[]};   // I(y) нарисован у самого экрана
+      plots:[{title:'интенсивность на экране I(y), I₀',xl:'y, мм',x0:-20,x1:20,y0:0,y1:4.2,dot:[p.ymm,this.I(p,y)],
+        series:[{pts:this._iy(p),kind:'theory'}]}]};
+  },
+  _iy(p){ const k=[p.d,p.lam,p.Ls,p.coh].join('|'); if(this._ik&&this._ik.k===k) return this._ik.v;
+    const v=[]; for(let i=0;i<=400;i++){ const y=-20+40*i/400; v.push([y,this.I(p,y*1e-3)]); } this._ik={k,v}; return v;
   },
   readouts(s,p){
     const y=p.ymm*1e-3, d=this.delta(p,y), m=this.order(p,y), I=this.I(p,y);
@@ -1890,7 +1883,7 @@ interf2:{
       [txt,p.coh?css('--accent'):css('--ink-3')],
       [`ширина полосы Δy = λL/d = ${(this.spacing(p)*1e3).toFixed(2)} мм · волны на схеме увеличены: настоящая λ в тысячи раз меньше d`,css('--ink-3')]];
   },
-  fit(p,vp){ return fitWithCaption(vp,11.4,7.2,1.1,0,this.explanations(p)); },
+  fit(p,vp){ return fitWithCaption(vp,10.2,7.2,0.5,0,this.explanations(p)); },   // I(y) — на полях
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const S1={x:-3.4,y:0.55}, S2={x:-3.4,y:-0.55}, SCR=4.2, linesOf=this.explanations(p), RGB=ART.rgbλ(p.lam), col=`rgb(${RGB})`;
@@ -1926,15 +1919,6 @@ interf2:{
       ctx.fillRect(SCR+0.06, yy, 0.34, 2*ys/N*1.2);
     }
     ctx.globalAlpha=1;
-    if(p.plot){
-      ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.6); ctx.beginPath();
-      for(let i=0;i<=300;i++){
-        const yy=-ys+2*ys*i/300, I=this.I(p,(yy/0.28)*1e-3), xx=SCR+0.55+I*0.42;
-        i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);
-      }
-      ctx.stroke();
-      v.text(ctx,'I(y)',SCR+1.55,ys+0.25,meas,10,'center',true);
-    }
     // лучи к точке наблюдения
     const yObs=clamp(p.ymm*0.28,-ys,ys);
     ctx.strokeStyle=ink; ctx.globalAlpha=.8; ctx.lineWidth=v.lw(1.4);
@@ -2009,7 +1993,11 @@ grating:{
         {t:`порядков видно: ${this.maxAngles(p).length}, ширина пика ∝ 1/N, N = ${p.N}`,c:'live'}]
       :[{t:`a sin θ = mλ (минимумы): sin θ₁ = ${F(lam/(p.a*1e-6))}`,c:'theory'},
         {t:`центральный максимум шириной 2λ/a = ${F(2*lam/(p.a*1e-6))} рад`,c:'live'}];
-    return {lines,plots:[]};   // I(θ) нарисован у самого экрана
+    return {lines,plots:[{title:'интенсивность I(sin θ), доли максимума',xl:'sin θ',x0:-1,x1:1,y0:0,y1:1.05,
+      series:[{pts:this._is(p),kind:'theory'}]}]};
+  },
+  _is(p){ const k=[p.mode,p.N,p.d,p.a,p.lam].join('|'); if(this._ik&&this._ik.k===k) return this._ik.v;
+    const v=[]; for(let i=0;i<=600;i++){ const x=-1+2*i/600; v.push([x,this.I(p,Math.asin(x))]); } this._ik={k,v}; return v;
   },
   readouts(s,p){
     if(p.mode==='grating'){
@@ -2052,7 +2040,7 @@ grating:{
     return [[`a·sinθ = mλ — это условие МИНИМУМОВ${m1?`; первый под углом ${(m1.th*180/Math.PI).toFixed(1)}°`:': минимумов нет, свет расходится во все стороны'}`,ink,true],
       ['чем уже щель, тем шире центральный максимум: каждая точка щели — источник вторичной волны (Гюйгенс)',ink3]];
   },
-  fit(p,vp){ return fitWithCaption(vp,12.4,7.4,0.1,0.1,this.explanations(p)); },
+  fit(p,vp){ return fitWithCaption(vp,11.2,7.4,-0.5,0.1,this.explanations(p)); },   // I(θ) — на полях
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const X0=-5.6, XS=-2.6, XSCR=4.2, HH=3.2, linesOf=this.explanations(p), RGB=ART.rgbλ(p.lam), col=`rgb(${RGB})`;
@@ -2103,10 +2091,6 @@ grating:{
       ctx.fillRect(XSCR+0.06,y-0.02,0.34,2*HH/220*1.3);
     }
     ctx.globalAlpha=1;
-    ctx.strokeStyle=meas; ctx.lineWidth=v.lw(1.6); ctx.beginPath();
-    for(let i=0;i<=500;i++){ const th=-thMax+2*thMax*i/500, y=yOf(th), xx=XSCR+0.55+this.I(p,th)*1.5; i?ctx.lineTo(xx,y):ctx.moveTo(xx,y); }
-    ctx.stroke();
-    v.text(ctx,'I(θ)',XSCR+1.3,HH+0.25,meas,10,'center',true);
     // отметки: максимумы решётки / минимумы щели; подписи — только пока не слипаются
     if(p.marks){
       const qs=p.mode==='grating'?this.maxAngles(p):this.minAngles(p), px=ppm();

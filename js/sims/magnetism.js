@@ -250,7 +250,7 @@ battery:{
   /* Сцена — схема цепи: метров на ней нет. Поэтому ни осей с числами, ни
      надписи «сетка N м». */
   schema:true,
-  pageRects:[[0,0,.62,1],[.62,0,1,.52],[.62,.52,1,1]],   // на телефоне — по частям, панели стоят вплотную
+  pageRects:p=>p.topo==='series'?[[0,0,1,1]]:[[0,0,.62,1],[.62,0,1,.52],[.62,.52,1,1]],   // графики — на полях
   params:[
     {key:'topo',label:'Схема',type:'select',default:'series',
      options:[{v:'series', t:'R + C последовательно (RC-заряд)'},
@@ -323,7 +323,9 @@ battery:{
         {t:`I = (ℰ/R)exp(−t/τ) = ${F(I0)}·exp(−${F(s.t/tau)}) = ${F(I0*Math.exp(-s.t/tau))} мА`,c:'theory'},
         {t:`расчёт цепи: I = ${F(s.isrc*1000)} мА, Uc = ${F(s.capV.C1||0)} В`,c:'live'}],
         plots:[{title:'ток зарядки I(t), мА',xl:'t, с',x0:0,x1:Math.max(5*tau,s.t),y0:0,y1:I0*1.1,dot:[s.t,s.isrc*1000],
-          series:[{f:t=>I0*Math.exp(-t/tau),kind:'theory'},{pts,kind:'live'}]}]};
+          series:[{f:t=>I0*Math.exp(-t/tau),kind:'theory'},{pts,kind:'live'}]},
+          {title:'напряжение на конденсаторе Uc(t), В',xl:'t, с',x0:0,x1:Math.max(5*tau,s.t),y0:0,y1:p.U*1.1,dot:[s.t,s.capV.C1||0],
+          series:[{f:t=>p.U*(1-Math.exp(-t/tau)),kind:'theory'},{pts:h.map(r=>[r[0],r[2]]),kind:'live'}]}]};
     }
     const net=this.build(p), lines=[{t:`ЭДС ${F(p.U)} В, ток батареи ${F(s.isrc*1000)} мА`,c:'live'}];
     let P=0;
@@ -352,7 +354,7 @@ battery:{
     {name:'Два резистора параллельно',values:{topo:'parR',U:12,R1:2,R2:3}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,16,8.6,0,0,[],20); },
+  fit(p,vp){ return p.topo==='series'?fitWithCaption(vp,10.4,8.6,-2.8,0,[],20):fitWithCaption(vp,16,8.6,0,0,[],20); },
   /* Слева — схема с приборами, справа — то, что из неё следует:
      для RC — графики I(t) и U_C(t) с теорией, для двух резисторов —
      столбики законов Кирхгофа (напряжения складываются или токи делятся). */
@@ -414,13 +416,7 @@ battery:{
       flowPaths=[[xL,-0.45],[xL,yT],[xR,yT],[xR,yB],[xL,yB],[xL,-0.45]];
       if(p.topo==='series'){
         const tau=p.R1*p.C1/1000, T=Math.max(5*tau,0.05), Uc=s.capV.C1||0, h=s.hist||[];
-        const P1=ART.plot(ctx,v,{x:2.9,y:0.8,w:4.6,h:2.1,x0:0,x1:T,y0:0,y1:p.U/(p.R1)*1.1,xl:'t, с',yl:'I, мА',title:'ток падает',
-          series:[{f:t=>p.U/p.R1*Math.exp(-t/tau),color:ink3,dash:true},{pts:h.map(q=>[q[0],q[1]]),color:dang}],
-          marks:[{x:tau,label:'τ',color:meas}],dots:[{x:Math.min(s.t,T),y:I,color:dang}]});
-        ART.plot(ctx,v,{x:2.9,y:-3.1,w:4.6,h:2.1,x0:0,x1:T,y0:0,y1:p.U*1.1,xl:'t, с',yl:'U_C, В',title:'конденсатор заряжается',
-          series:[{f:t=>p.U*(1-Math.exp(-t/tau)),color:ink3,dash:true},{pts:h.map(q=>[q[0],q[2]]),color:sec}],
-          marks:[{x:tau,label:'τ = RC',color:meas}],dots:[{x:Math.min(s.t,T),y:Uc,color:sec}]});
-        v.text(ctx,`за τ = ${fmt(tau)} с — до 63 % ℰ`,2.9,-3.95,ink3,10,'left');
+        // I(t) и U_C(t) — на полях тетради
       } else {
         const U1=Vd(c1), U2=Vd(c2), bx=2.4, bw=4.9;
         v.text(ctx,'Последовательно: напряжения складываются',bx,3.25,ink,11,'left',true);
@@ -1323,8 +1319,8 @@ generator:{
       const A=this.emfAmp(p), E=this.emfGen(p,s.ang), w=p.omega;
       return {lines:[{t:`ℰ₀ = NBSω = ${F(p.Nturn)}·${F(p.B)}·${F(p.area)}·${F(w)} = ${F(A)} В`,c:'theory'},
         {t:`ℰ = ℰ₀ sin φ = ${F(E)} В, ℰд = ℰ₀/√2 = ${F(A/Math.SQRT2)} В`,c:'live'}],
-        plots:[{title:'ЭДС от угла рамки, В',xl:'φ, °',x0:0,x1:360,dot:[((s.ang*180/Math.PI)%360+360)%360,E],
-          series:[{f:a=>A*Math.sin(a*Math.PI/180),kind:'theory'}]}]};
+        plots:[{title:'за оборот: ЭДС (синяя) и поток NΦ·ω (пунктир), В',xl:'φ, °',x0:0,x1:360,dot:[((s.ang*180/Math.PI)%360+360)%360,E],
+          series:[{f:a=>A*Math.cos(a*Math.PI/180),kind:'theory'},{f:a=>A*Math.sin(a*Math.PI/180),kind:'live'}]}]};
     }
     if(p.mode==='rl'){
       const tau=this.tau(p), Im=p.Usrc/p.Rres, I=this.Irl(p,s.t);
@@ -1337,7 +1333,9 @@ generator:{
     return {lines:[{t:`U₂ = U₁N₂/N₁ = ${F(p.U1)}·${F(p.N2)}/${F(p.N1)} = ${F(tr.U2)} В`,c:'theory'},
       {t:`идеальный: U₁I₁ = U₂I₂, I₂ = I₁N₁/N₂`,c:'ink'}],
       plots:[{title:'выход U₂(N₂), В',xl:'N₂',x0:10,x1:500,y0:0,dot:[p.N2,tr.U2],
-        series:[{f:n=>p.U1*n/p.N1,kind:'theory'}]}]};
+        series:[{f:n=>p.U1*n/p.N1,kind:'theory'}]},
+        {title:'u₁ (пунктир) и u₂ во времени, В',xl:'t, с',x0:0,x1:2,dot:[s.t%2,tr.U2*Math.sin(2*Math.PI*0.6*(s.t%2))],
+        series:[{f:t=>p.U1*Math.sin(2*Math.PI*0.6*t),kind:'theory'},{f:t=>tr.U2*Math.sin(2*Math.PI*0.6*t),kind:'live'}]}]};
   },
   readouts(s,p){
     if(p.mode==='gen'){
@@ -1382,7 +1380,7 @@ generator:{
     {name:'Понижающий трансформатор',values:{mode:'trans',N1:300,N2:100,U1:100}}
   ],
   textRef:34,
-  fit(p,vp){ return fitWithCaption(vp,16,8.8,3,-0.2,[],20); },
+  fit(p,vp){ return fitWithCaption(vp,11,8.8,0,-0.2,[],20); },   // графики — на полях
   draw(ctx,s,v,p){
     const acc=v.c('--accent'), meas=v.c('--measure'), dang=v.c('--danger'), sec=v.c('--second'), ink=v.c('--ink-2'), ink3=v.c('--ink-3');
     const fmt=(x,d)=>numberOnScene(x,d==null?3:d).replace('.',',');
@@ -1419,13 +1417,6 @@ generator:{
       // ручка поворота — середина ближней стороны рамки
       ctx.fillStyle=dang; ctx.beginPath(); ctx.arc(c1[0],c1[1],v.lw(5),0,7); ctx.fill();
       v.text(ctx,`поле B = ${p.B} Тл · рамка ${p.Nturn} вит. · S = ${p.area} м²`,-4.4,3.45,ink3,10,'left');
-      // справа: поток и ЭДС за оборот
-      const T=2*Math.PI, th=((a%T)+T)%T;
-      ART.plot(ctx,v,{x:6.2,y:-2.6,w:4.4,h:4.6,x0:0,x1:360,y0:-1.15,y1:1.15,nx:4,ny:2,xl:'угол, °',yl:'доля от максимума',title:'за один оборот',
-        series:[{f:x=>Math.cos(x*Math.PI/180),color:sec,label:'Φ'},{f:x=>Math.sin(x*Math.PI/180),color:meas,label:'ЭДС'}],
-        marks:[{x:th*180/Math.PI,color:ink3}],dots:[{x:th*180/Math.PI,y:Math.cos(th),color:sec},{x:th*180/Math.PI,y:Math.sin(th),color:meas}]});
-      v.text(ctx,'ЭДС наибольшая, когда поток Φ = 0',6.2,-3.45,ink3,9.5,'left');
-      v.text(ctx,`амплитуда NBSω = ${fmt(A)} В`,6.2,-3.95,meas,10,'left',true);
       if(!p.auto) v.text(ctx,'тяните красную точку, чтобы повернуть рамку',-4.4,-3.95,ink3,9.5,'left');
       return;
     }
@@ -1444,11 +1435,6 @@ generator:{
       if(I>0.01*Imax) ART.flowDots(ctx,v,[[xL,-0.45],[xL,yT],[xR,yT],[xR,yB],[xL,yB],[xL,-0.45]],s.t*Math.min(3,1.5*I/Imax*2),dang);
       v.text(ctx,`ЭДС самоиндукции ${fmt(UL)} В`,xR-0.6,0,sec,10,'right',true);
       v.text(ctx,'против нарастания тока',xR-0.6,-0.45,ink3,9.5,'right');
-      const T=Math.max(5*tau,0.5);
-      ART.plot(ctx,v,{x:6.0,y:-2.4,w:4.6,h:4.4,x0:0,x1:T,y0:0,y1:Imax*1.12,xl:'t, с',yl:'I, А',title:'ток нарастает плавно',
-        series:[{f:t=>this.Irl(p,t),color:dang},{f:t=>Imax,color:ink3,dash:true,label:'U/R'}],marks:[{x:tau,label:'τ = L/R',color:meas}],dots:[{x:Math.min(s.t,T),y:I,color:dang}]});
-      v.text(ctx,`за τ = ${fmt(tau)} с ток доходит до 63 % от U/R`,6.0,-3.4,ink3,9.5,'left');
-      v.text(ctx,`энергия в катушке W = LI²/2 = ${fmt(0.5*p.Lind*I*I)} Дж`,6.0,-3.9,meas,10,'left',true);
       return;
     }
     /* ---------- ТРАНСФОРМАТОР ---------- */
@@ -1472,11 +1458,6 @@ generator:{
     v.text(ctx,`U₂ = ${fmt(tr.U2)} В`,4.6,-0.85,acc,12,'center',true);
     v.text(ctx,`N₁ = ${p.N1}`,kx0+th2/2,-1.95,dang,10,'center',true); v.text(ctx,`N₂ = ${p.N2}`,kx1-th2/2,-1.95,acc,10,'center',true);
     v.text(ctx,`U₂/U₁ = N₂/N₁ = ${fmt(tr.ratio)} — ${tr.kind}`,0,ky0-0.5,ink,11,'center',true);
-    const Am=Math.max(p.U1,tr.U2);
-    ART.plot(ctx,v,{x:6.6,y:-2.3,w:4.0,h:4.3,x0:0,x1:2,y0:-Am*1.15,y1:Am*1.15,nx:2,ny:2,xl:'t, с',yl:'u, В',title:'напряжения в обмотках',
-      series:[{f:t=>p.U1*Math.sin(w*t),color:dang,label:'u₁'},{f:t=>tr.U2*Math.sin(w*t),color:acc,label:'u₂'}],
-      marks:[{x:(s.t%2),color:ink3}]});
-    v.text(ctx,'мощность (без потерь) сохраняется: U₁I₁ = U₂I₂',6.6,-3.4,ink3,9.5,'left');
   }
 }
 ,
