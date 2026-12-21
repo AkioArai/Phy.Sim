@@ -106,8 +106,32 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       return out;
     },
     onPress:labPress,
-    layout_(narrowly){ return narrowly?{ax:0,ay:4.0,px:-3.8,py:-4.1}:{ax:-4.6,ay:0,px:0.5,py:0}; },
-    fit(p,vp){ return LAB.narrowly(vp)?LAB.fitted(vp,8.9,15.8,0,0):LAB.fitted(vp,17.6,7.9,-0.4,0); },
+    layout_(narrowly){ return narrowly?{ax:0,ay:4.0,px:-3.8,py:-4.1}:{ax:-4.6,ay:0,px:0.5,py:-1.9}; },
+    fit(p,vp){ return LAB.narrowly(vp)?LAB.fitted(vp,8.9,12.4,0,1.9):LAB.fitted(vp,17.6,7.9,-0.4,0); },
+    pageRects:[[0,0,1,1]],
+    logName(p){ return 'slits1:'+[p.E,p.d,p.a,p.L,p.open,p.which].join('|'); },
+    /* Поле: журнал каретки N/t(x) или гистограмма экрана ± √N, теория |ψ|² */
+    margin(s,p){
+      const X=this.X(p), lines=[], plots=[], N=p.det==='scan'?s.N:s.hits.length, r=s.tE>0?N/s.tE:0;
+      lines.push({t:`λ = h/√(2mE) = ${NB.fmt(this.lam(p)*1e3)} пм`,c:'ink'});
+      lines.push(p.open==='both'&&!p.which?{t:`Δx = λL/d = ${NB.fmt(this.fringe(p))} мм`,c:'theory'}:{t:'путь известен или щель одна — полос нет',c:'theory'});
+      lines.push({t:`N = ${N} за ${NB.fmt(s.tE)} с → ${NB.fmt(r)} ± ${NB.fmt(Math.sqrt(Math.max(N,1))/Math.max(s.tE,1e-9))} 1/с`,c:'live'});
+      if(p.det==='scan'){
+        const log=LAB.journalOf(this.logName(p)), ser=[];
+        if(p.theory) ser.push({f:x=>p.rate*this.Pwindow(Object.assign({},p,{xd:x/X*100}))+this.bg/40,kind:'theory'});
+        ser.push({dots:log});
+        plots.push({title:`N/t на каретке, 1/с · ${log.length} точек`,xl:'x, мм',x0:-X,x1:X,y0:0,series:ser});
+        if(!log.length) lines.push({t:'двигайте каретку и записывайте точки',c:'ink'});
+      } else if(p.hist){
+        const nb=40, w=2*X/nb, b=this._bins||(this._bins=new Array(nb)); b.fill(0);
+        for(const q of s.hits){ const i=Math.floor((q.x+X)/w); if(i>=0&&i<nb) b[i]++; }
+        const ser=[{bars:b.slice(),a:-X,d:w},{dots:b.map((n,i)=>({x:-X+(i+0.5)*w,y:n,σ:Math.sqrt(n)})),bare:true}];
+        if(p.theory){ let S=0; for(let i=0;i<nb;i++) S+=this.I(p,-X+(i+0.5)*w);
+          const Nr=s.hits.length; ser.unshift({f:x=>Nr>0?Nr*this.I(p,x)/S:0,kind:'theory'}); }
+        plots.push({title:'попадания по экрану ± √N',xl:'x, мм',x0:-X,x1:X,y0:0,series:ser});
+      }
+      return {lines,plots};
+    },
     draw(ctx,s,v,p){
       LAB.frame();
       const c=LAB.colOf(v), Lr=this.layout_(LAB.narrowly()), ax=Lr.ax, ay=Lr.ay, X=this.X(p);
@@ -168,8 +192,7 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       LAB.displayOf(ctx,v,px+0.25,py+2.12,3.5,0.66,String(N),{unitOf_:'отсчётов N'});
       LAB.displayOf(ctx,v,px+3.95,py+2.12,3.4,0.66,s.tE.toFixed(1),{unitOf_:'экспозиция, с'});
       LAB.displayOf(ctx,v,px+0.25,py+1.15,7.1,0.66,`${r.toFixed(2)} ± ${(Math.sqrt(Math.max(N,1))/Math.max(s.tE,1e-9)).toFixed(2)}`,{unitOf_:'скорость N/t ± √N/t, 1/с'});
-      const logName='slits1:'+[p.E,p.d,p.a,p.L,p.open,p.which].join('|');
-      const log=LAB.journalOf(logName);
+      const logName=this.logName(p);
       if(p.det==='scan'){
         LAB.buttonOf(ctx,v,px,py+0.2,2.55,0.55,'Записать точку',(s,p)=>{ if(s.tE<=0) return;
           LAB.recordIt(logName,{x:p.xd/100*SIMS.slits1.X(p),y:s.N/s.tE,σ:Math.sqrt(Math.max(s.N,1))/s.tE}); s.N=0; s.tE=0; });
@@ -178,26 +201,6 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       } else {
         LAB.buttonOf(ctx,v,px,py+0.2,3.7,0.55,'Очистить экран',(s)=>{ s.hits.length=0; s.bins.fill(0); s.tE=0; s.path_=[0,0]; });
         if(3.8*ppm()>=150) v.text(ctx,'каждая точка — один электрон',px+5.6,py+0.47,c.ink3,9,'center');
-      }
-      // график
-      if(p.det==='scan'){
-        const ymax=Math.max(1,...log.map(q=>q.y+q.σ),p.theory?(p.rate*this.Pwindow(Object.assign({},p,{xd:0}))+0.01)*1.15:0);
-        const M=LAB.graphOf(ctx,v,{x:px,y:py-3.6,w:7.6,h:3.55,x0:-X,x1:X,y0:0,y1:ymax*1.08,xl:'x каретки, мм',yl:'N/t, 1/с',name_:`журнал: ${log.length} точек`});
-        if(p.theory) LAB.curveOf(ctx,v,M,-X,X,x=>p.rate*this.Pwindow(Object.assign({},p,{xd:x/X*100}))+this.bg/40,c.dang,true,160);
-        LAB.pointsOf(ctx,v,M,log,c.acc);
-        const xn=M.X(p.xd/100*X); ctx.strokeStyle=c.ink3; ctx.globalAlpha=.5; ctx.lineWidth=v.lw(1); ctx.beginPath(); ctx.moveTo(xn,M.y); ctx.lineTo(xn,M.y+M.h); ctx.stroke(); ctx.globalAlpha=1;
-        if(!log.length) v.text(ctx,'двигайте каретку и записывайте точки',M.x+M.w/2,M.y+M.h/2,c.ink3,9.5,'center');
-      } else if(p.hist){
-        const nb=40, b=new Array(nb).fill(0), w=2*X/nb;
-        for(const q of s.hits){ const i=Math.floor((q.x+X)/w); if(i>=0&&i<nb) b[i]++; }
-        const mx=Math.max(4,...b.map(n=>n+Math.sqrt(n)));
-        const M=LAB.graphOf(ctx,v,{x:px,y:py-3.6,w:7.6,h:3.55,x0:-X,x1:X,y0:0,y1:mx*1.08,xl:'x на экране, мм',yl:'попаданий',name_:'распределение по экрану ± √N'});
-        LAB.cols(ctx,v,M,b,-X,w,c.acc,0.35);
-        LAB.pointsOf(ctx,v,M,b.map((n,i)=>({x:-X+(i+0.5)*w,y:n,σ:Math.sqrt(n)})),c.acc,2.2);
-        if(p.theory){
-          let S=0; for(let i=0;i<nb;i++) S+=this.I(p,-X+(i+0.5)*w);
-          const Nr=s.hits.length; LAB.curveOf(ctx,v,M,-X,X,x=>Nr>0?Nr*this.I(p,x)/S:0,c.dang,false,300);
-        }
       }
     }
   });
@@ -263,17 +266,38 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       return out;
     },
     onPress:labPress,
-    narrowly(W,H){ return (W||460)<1.05*(H||320); },
-    layout_(narrowly){ return narrowly?{ax:0,ay:3.9,px:-3.9,py:-4.3}:{ax:-4.5,ay:0,px:0.6,py:0}; },
-    fit(p,vp){
-      const W=(vp&&vp.W)||460,H=(vp&&vp.H)||320;
-      if(this.narrowly(W,H)) return ART.fitBox(vp,9.0,16.4,0,-0.25-1);
-      return ART.fitBox(vp,17.8,8.2,-0.3,0);
+    fit(p,vp){ return ART.fitBox(vp,9.0,8.3,-0.1,-0.2); },
+    pageRects:[[0,0,1,1]],
+    /* Поле: журнал I(U) или U₃(f) с усами ±σ, теория пунктиром, прямая МНК */
+    margin(s,p){
+      const log=LAB.journalOf(this.logName(p)), Em=this.Emax(p), W0=this.W0(p), lines=[], plots=[];
+      lines.push({t:`hf = 1240/${p.lam} = ${NB.fmt(this.Ephot(p))} эВ`,c:'ink'});
+      lines.push(Em>0?{t:`Eмакс = hf − W₀ = ${NB.fmt(Em)} эВ → U₃ = ${NB.fmt(Em)} В`,c:'theory'}:{t:`hf < W₀ = ${NB.fmt(W0)} эВ — тока нет`,c:'theory'});
+      lines.push({t:`I = ${LAB.withErr(s.measOf,s.sigmaMeas)} пА при U = ${NB.fmt(p.U)} В`,c:'live'});
+      if(p.plot==='IU'){
+        const ser=[];
+        if(p.graph) ser.push({f:U=>this.Isat_pA(p)*this.frac(p,U),kind:'theory'});
+        ser.push({dots:log});
+        plots.push({title:`I(U), пА · ${log.length} точек`,xl:'U, В',x0:-5,x1:5,series:ser,dot:[p.U,s.measOf]});
+        if(!log.length) lines.push({t:'меняйте U и записывайте ток',c:'ink'});
+      } else {
+        const fmin=Math.min(3,...log.map(q=>q.x)), fmax=Math.max(12,...log.map(q=>q.x)), ser=[];
+        if(p.graph) ser.push({f:f=>this.h*f*1e14/this.e-W0,kind:'theory'});
+        ser.push({dots:log});
+        const R=LAB.lsq(log);
+        if(R){ ser.push({pts:[[fmin,R.a*fmin+R.b],[fmax,R.a*fmax+R.b]],kind:'live'});
+          const h=R.a*this.e/1e14, σh=R.σa*this.e/1e14;
+          lines.push({t:`МНК: h = (${LAB.withErr(h*1e34,σh*1e34)})·10⁻³⁴ Дж·с`,c:'live'});
+          lines.push({t:`W₀ = ${LAB.withErr(-R.b,R.σb)} эВ (табл. ${NB.fmt(W0)})`,c:'live'});
+        } else lines.push({t:'найдите U, где ток пропал, для 3–5 длин волн',c:'ink'});
+        plots.push({title:`U₃(f), В · ${log.length} точек`,xl:'f, 10¹⁴ Гц',x0:fmin,x1:fmax,y0:0,series:ser});
+      }
+      return {lines,plots};
     },
     logName(p){ return 'photoeffect:'+p.plot+(p.plot==='IU'?':'+[p.metal,p.lam,p.inten].join('|'):':'+p.metal); },
     draw(ctx,s,v,p){
       LAB.frame();
-      const c=LAB.colOf(v), nd=typeof CW!=='undefined'&&this.narrowly(CW,CH), Lr=this.layout_(nd), ax=Lr.ax, ay=Lr.ay;
+      const c=LAB.colOf(v), ax=0, ay=0.5;
       const E=this.Ephot(p), W0=this.W0(p), Em=this.Emax(p), light=ART.colorLambda(p.lam);
       /* ---- установка: лампа → монохроматор → фотоэлемент, под ним цепь ---- */
       const cx=ax+2.0, cy=ay+1.55, R=1.3, xc=cx-0.85, xa=cx+0.75, yw=ay-1.75, frac=this.frac(p);
@@ -320,34 +344,14 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       } else {
         v.text(ctx,Em>0?`hf = ${E.toFixed(2)} эВ > W₀ — электроны вылетают`:`hf = ${E.toFixed(2)} эВ < W₀ — тока нет при любой яркости`,ax-3.9,ay-3.55,Em>0?c.ink3:c.dang,9.5,'left');
       }
-      /* ---- пульт: журнал и график ---- */
-      const px=Lr.px, py=Lr.py, log=LAB.journalOf(this.logName(p)), im=this.logName(p);
+      /* ---- пульт: запись в журнал (сам график — на полях) ---- */
+      const px=ax-3.9, py=ay-4.6, im=this.logName(p);
       if(p.plot==='IU'){
-        LAB.buttonOf(ctx,v,px,py+3.0,3.6,0.6,'Записать I(U)',(s,p)=>LAB.recordIt(SIMS.photoeffect.logName(p),{x:p.U,y:s.measOf,σ:s.sigmaMeas}));
+        LAB.buttonOf(ctx,v,px,py,3.6,0.6,'Записать I(U)',(s,p)=>LAB.recordIt(SIMS.photoeffect.logName(p),{x:p.U,y:s.measOf,σ:s.sigmaMeas}));
       } else {
-        LAB.buttonOf(ctx,v,px,py+3.0,3.6,0.6,'Записать U₃ при этой f',(s,p)=>LAB.recordIt(SIMS.photoeffect.logName(p),{x:SIMS.photoeffect.freq(p)/1e14,y:-p.U,σ:0.03}));
+        LAB.buttonOf(ctx,v,px,py,3.6,0.6,'Записать U₃ при этой f',(s,p)=>LAB.recordIt(SIMS.photoeffect.logName(p),{x:SIMS.photoeffect.freq(p)/1e14,y:-p.U,σ:0.03}));
       }
-      LAB.buttonOf(ctx,v,px+3.75,py+3.0,3.85,0.6,'Очистить журнал',()=>LAB.clearIt(im));
-      if(p.plot==='IU'){
-        const Imax=Math.max(1,this.Isat_pA(Object.assign({},p,{inten:100}))*1.1,...log.map(q=>q.y+q.σ));
-        const M=LAB.graphOf(ctx,v,{x:px,y:py-3.6,w:7.6,h:6.35,x0:-5,x1:5,y0:-0.15*Imax/4,y1:Imax,xl:'U, В',yl:'I, пА',name_:`I(U): ${log.length} точек · λ = ${p.lam} нм, ${p.inten} %`});
-        if(p.graph) LAB.curveOf(ctx,v,M,-5,5,U=>this.Isat_pA(p)*this.frac(p,U),c.dang,true,300);
-        LAB.pointsOf(ctx,v,M,log,c.acc);
-        ctx.fillStyle=c.meas; const X0=M.X(p.U), Y0=M.Y(s.measOf); ctx.beginPath(); ctx.arc(X0,Y0,LAB.px(4),0,7); ctx.fill();
-        if(p.graph&&Em>0&&-Em>=-5) v.text(ctx,`−U₃ = −${Em.toFixed(2)} В`,M.X(-Em)-LAB.px(6),M.y+M.h*0.12,c.dang,9,'right');
-        if(!log.length) v.text(ctx,'меняйте U и записывайте ток',M.x+M.w*0.62,M.y+M.h*0.25,c.ink3,9.5,'center');
-      } else {
-        const fmin=Math.min(3,...log.map(q=>q.x)), fmax=Math.max(12,...log.map(q=>q.x));
-        const M=LAB.graphOf(ctx,v,{x:px,y:py-3.6,w:7.6,h:6.35,x0:fmin,x1:fmax,y0:0,y1:Math.max(3,...log.map(q=>q.y+0.3)),xl:'f, 10¹⁴ Гц',yl:'U₃, В',name_:`U₃(f): ${log.length} точек · ${({cs:'цезий',na:'натрий',zn:'цинк',pt:'платина'})[p.metal]}`});
-        if(p.graph) LAB.curveOf(ctx,v,M,fmin,fmax,f=>this.h*f*1e14/this.e-W0,c.dang,true,40);
-        LAB.pointsOf(ctx,v,M,log,c.acc);
-        const R=LAB.lsq(log);
-        if(R){ LAB.line_(ctx,v,M,R,fmin,fmax,c.acc);
-          const h=R.a*this.e/1e14, σh=R.σa*this.e/1e14;
-          v.text(ctx,`наклон → h = (${LAB.withErr(h*1e34,σh*1e34)})·10⁻³⁴ Дж·с`,M.x+LAB.px(6),M.y+M.h-LAB.px(10),c.acc,9.5,'left',true);
-          v.text(ctx,`сдвиг → W₀ = ${LAB.withErr(-R.b,R.σb)} эВ`,M.x+LAB.px(6),M.y+M.h-LAB.px(26),c.acc,9.5,'left',true);
-        } else v.text(ctx,'подберите U, при котором ток пропал, и запишите; повторите для 3–5 длин волн',M.x+M.w/2,M.y+M.h*0.55,c.ink3,9,'center');
-      }
+      LAB.buttonOf(ctx,v,px+3.75,py,3.85,0.6,'Очистить журнал',()=>LAB.clearIt(im));
     }
   });
 })();
@@ -434,10 +438,26 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       return out;
     },
     onPress:labPress,
-    fit(p,vp){ return LAB.narrowly(vp)?LAB.fitted(vp,9,15.6,0,-0.3):LAB.fitted(vp,17.6,8.3,-0.2,0); },
+    fit(p,vp){ return ART.fitBox(vp,8.8,8.5,0,-0.15); },
+    pageRects:[[0,0,1,1]],
+    /* Поле: счёт по интервалам ± √n, ожидание с мёртвым временем и фоном */
+    margin(s,p){
+      const fon=(p.bg?this.bgSpeed:0)*p.gate, ef=this.effective(p);
+      const expect=t=>this.activity(p,t)*ef*p.gate/(1+this.activity(p,t)*ef*this.tauDead)+fon;
+      const tmax=Math.max(p.half*5,s.t+p.gate), est=this.estimate(s,p), ser=[];
+      if(p.curve) ser.push({f:expect,kind:'theory'});
+      if(p.bg&&p.curve) ser.push({pts:[[0,fon],[tmax,fon]],kind:'theory',color:'--ink-3'});
+      ser.push({dots:s.rowsOf.map(q=>({x:q.t,y:Math.max(q.n,p.logy?0.6:0),σ:Math.sqrt(Math.max(q.n,1))}))});
+      const lines=[
+        {t:`N = N₀·2^(−t/T½), T½ = ${NB.fmt(p.half)} с`,c:'ink'},
+        {t:`осталось 2^(−${NB.fmt(s.t)}/${NB.fmt(p.half)}) = ${NB.fmt(this.frac(p,s.t)*100)} %`,c:'theory'},
+        est?{t:`по наклону ln n: T½ = ${LAB.withErr(est.T,est.σT)} с`,c:'live'}:{t:'T½ появится после 4–5 интервалов',c:'ink'}];
+      return {lines,plots:[{title:`отсчётов за ${p.gate} с · ${s.rowsOf.length} интервалов`,xl:'t, с',x0:0,x1:tmax,
+        y0:p.logy?Math.max(0.5,fon*0.5||0.5):0,logY:p.logy,series:ser}]};
+    },
     draw(ctx,s,v,p){
       LAB.frame();
-      const c=LAB.colOf(v), nd=LAB.narrowly(), ax=nd?0:-4.5, ay=nd?3.9:0, px=nd?-3.8:0.6, py=nd?-4.1:0;
+      const c=LAB.colOf(v), ax=0, ay=0.4, px=ax-3.9, py=ay-4.55;
       const pr=this.product(p);
       /* ---- вверху: ядра образца (увеличено) — распавшиеся гаснут по закону 2^(−t/T½) ---- */
       const cols=10, rows=5, gx0=ax-3.9, gy0=ay+1.75, st=0.3;
@@ -450,7 +470,8 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
         else { ctx.strokeStyle=c.ink3; ctx.lineWidth=v.lw(1); ctx.stroke(); } }
       v.text(ctx,`ядра образца (увеличено): осталось ${left} из ${cols*rows}`,gx0,gy0+rows*st+0.3,c.ink2,9.5,'left');
       if(p.atoms){
-        v.text(ctx,`${p.A},${p.Z} → ${pr.A},${pr.Z} + ${({alpha:'α',beta:'e⁻ + ν̄',gamma:'γ'})[p.type]}`,ax+3.9,gy0+1.3,c.acc,10.5,'right',true);
+        const nuc=(A,Z)=>String(A).replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d])+String(Z).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d])+'X';
+        v.text(ctx,`${nuc(p.A,p.Z)} → ${nuc(pr.A,pr.Z)} + ${({alpha:'α',beta:'e⁻ + ν̄',gamma:'γ'})[p.type]}`,ax+3.9,gy0+1.3,c.acc,10.5,'right',true);
         v.text(ctx,`N = N₀·2^(−t/T½), T½ = ${p.half} с`,ax+3.9,gy0+0.8,c.ink3,9.5,'right');
       }
       /* ---- посередине: образец под окном счётчика Гейгера ---- */
@@ -470,22 +491,8 @@ function labPress(s,p,wx,wy,px,py){ return LAB.onPress(s,p,wx,wy,px,py); }
       LAB.displayOf(ctx,v,ax+0.15,ay-2.2,3.5,0.7,String(s.rowsOf.length?s.rowsOf[s.rowsOf.length-1].n:0),{name_:'прошлый интервал'});
       LAB.displayOf(ctx,v,ax-3.65,ay-3.5,3.6,0.62,String(s.total),{name_:'всего'});
       LAB.displayOf(ctx,v,ax+0.15,ay-3.5,3.5,0.62,s.t.toFixed(1).replace('.',',')+' с',{name_:'время'});
-      /* ---- график: счёт по интервалам ---- */
-      const fon=(p.bg?this.bgSpeed:0)*p.gate, ef=this.effective(p);
-      const expect=t=>this.activity(p,t)*ef*p.gate/(1+this.activity(p,t)*ef*this.tauDead)+fon;
-      const tmax=Math.max(p.half*5,s.t+p.gate);
-      const ymax=Math.max(5,expect(0)*1.15,...s.rowsOf.map(q=>q.n+Math.sqrt(q.n)));
-      const M=LAB.graphOf(ctx,v,{x:px,y:py-3.6,w:7.6,h:6.2,x0:0,x1:tmax,y0:p.logy?Math.max(0.5,fon*0.5||0.5):0,y1:ymax*1.1,logY:p.logy,
-        xl:'t, с',yl:`отсчётов за ${p.gate} с`,name_:`журнал счёта: ${s.rowsOf.length} интервалов`});
-      if(p.curve) LAB.curveOf(ctx,v,M,0,tmax,expect,c.dang,true,200);
-      LAB.pointsOf(ctx,v,M,s.rowsOf.map(q=>({x:q.t,y:Math.max(q.n,p.logy?0.6:0),σ:Math.sqrt(Math.max(q.n,1))})),c.acc,2.6);
-      if(p.bg&&p.curve){ ctx.save(); ctx.strokeStyle=c.ink3; ctx.setLineDash([v.lw(2),v.lw(3)]); ctx.lineWidth=v.lw(1);
-        const Y=M.Y(fon); ctx.beginPath(); ctx.moveTo(M.x,Y); ctx.lineTo(M.x+M.w,Y); ctx.stroke(); ctx.restore();
-        v.text(ctx,'фон',M.x+M.w-LAB.px(4),M.Y(fon)+LAB.px(8),c.ink3,8.5,'right'); }
-      const est=this.estimate(s,p);
-      v.text(ctx,est?`по наклону ln n: T½ = ${LAB.withErr(est.T,est.σT)} с`:'T½ появится после 4–5 интервалов',M.x+M.w-LAB.px(6),M.y+M.h-LAB.px(10),est?c.acc:c.ink3,9.5,'right',true);
-      LAB.buttonOf(ctx,v,px,py+2.95,3.6,0.6,'Новый образец',(s)=>{ Object.assign(s,SIMS.decay.init(p)); });
-      LAB.buttonOf(ctx,v,px+3.75,py+2.95,3.85,0.6,p.logy?'Шкала: линейная':'Шкала: логарифм',(s,p)=>{ p.logy=!p.logy; if(typeof renderParams==='function') renderParams(); });
+      LAB.buttonOf(ctx,v,px,py,3.6,0.6,'Новый образец',(s)=>{ Object.assign(s,SIMS.decay.init(p)); });
+      LAB.buttonOf(ctx,v,px+4.0,py,3.8,0.6,p.logy?'Шкала: линейная':'Шкала: логарифм',(s,p)=>{ p.logy=!p.logy; if(typeof renderParams==='function') renderParams(); });
     }
   });
 })();

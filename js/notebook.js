@@ -145,8 +145,10 @@ NB.fmt=function(v){ const a=Math.abs(v); if(!isFinite(v)) return '—'; if(a<1e-
   return s.replace('.',',').replace(/^-/,'−'); };
 /* Маленький график в пикселях; возвращает нижний край */
 NB.miniPlot=function(ctx,P,x,top,W,H,fs,col,ink3){
+  /* series: {pts|f, kind, color} — линии; {dots:[{x,y,σ}]} — точки журнала
+     с усами ±σ; {bars:[…], a, d} — столбики гистограммы. P.logY — лог. шкала. */
   const ser=P.series||[]; let x0=P.x0,x1=P.x1,y0=P.y0,y1=P.y1;
-  const pts=ser.map(S=>S.pts||[]);
+  const pts=ser.map(S=>S.pts||(S.dots?S.dots.map(q=>[q.x,q.y]):S.bars?S.bars.map((b,i)=>[S.a+(i+0.5)*S.d,b]):[]));
   const all=[].concat(...pts);
   if(x0==null) x0=all.length?Math.min(...all.map(q=>q[0])):0;
   if(x1==null) x1=all.length?Math.max(...all.map(q=>q[0])):1;
@@ -156,20 +158,33 @@ NB.miniPlot=function(ctx,P,x,top,W,H,fs,col,ink3){
   if(y0==null) y0=ys.length?Math.min(0,...ys):0;
   if(y1==null) y1=ys.length?Math.max(...ys):1;
   if(!(y1>y0)){ y1=y0+1; }
-  const pad=(y1-y0)*0.06; if(P.y0==null) y0-=pad*(y0<0?1:0); if(P.y1==null) y1+=pad;
+  const lg=!!P.logY&&y0>0;
+  if(!lg){ const pad=(y1-y0)*0.06; if(P.y0==null) y0-=pad*(y0<0?1:0); if(P.y1==null) y1+=pad; }
+  const ly=v=>lg?Math.log10(Math.max(v,1e-300)):v, yA=ly(y0), yB=ly(y1);
   const tH=fs+6, gx=x+30, gy=top+tH, gw=W-34, gh=H;
-  const X=t=>gx+(t-x0)/(x1-x0)*gw, Y=v=>gy+gh-(v-y0)/(y1-y0)*gh;
+  const X=t=>gx+(t-x0)/(x1-x0)*gw, Y=v=>gy+gh-(ly(v)-yA)/(yB-yA)*gh;
   ctx.font=sceneFont(fs); ctx.fillStyle=ink3; ctx.textAlign='left'; NB.fitText(ctx,P.title||'',x,top+fs/2+1,W);
   ctx.strokeStyle=ink3; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx,gy+gh); ctx.lineTo(gx+gw,gy+gh); ctx.stroke();
-  if(y0<0&&y1>0){ ctx.globalAlpha=0.4; ctx.beginPath(); ctx.moveTo(gx,Y(0)); ctx.lineTo(gx+gw,Y(0)); ctx.stroke(); ctx.globalAlpha=1; }
+  if(!lg&&y0<0&&y1>0){ ctx.globalAlpha=0.4; ctx.beginPath(); ctx.moveTo(gx,Y(0)); ctx.lineTo(gx+gw,Y(0)); ctx.stroke(); ctx.globalAlpha=1; }
   ctx.font=sceneFont(fs-1); ctx.textAlign='right';
   ctx.fillText(NB.fmt(y1),gx-3,gy+4); ctx.fillText(NB.fmt(y0),gx-3,gy+gh-3);
   ctx.textAlign='left'; ctx.fillText(NB.fmt(x0),gx,gy+gh+fs/2+3);
   ctx.textAlign='right'; ctx.fillText((P.xl?P.xl+' ':'')+NB.fmt(x1),gx+gw,gy+gh+fs/2+3);
   ctx.save(); ctx.beginPath(); ctx.rect(gx,gy-2,gw+2,gh+4); ctx.clip();
-  ser.forEach((S,i)=>{ const r=S.pts||fv[i]; if(!r||r.length<2) return;
-    const th=S.kind==='theory'; ctx.strokeStyle=S.color?(S.color.slice(0,2)==='--'?(css(S.color)||col.ink):S.color):(th?col.theory:col.live); ctx.lineWidth=th?1.3:1.8;
-    ctx.setLineDash(th?[5,4]:[]); ctx.beginPath(); let pen=false; r.forEach(q=>{ if(!isFinite(q[1])){ pen=false; return; } const px=X(q[0]), py=Y(q[1]); pen?ctx.lineTo(px,py):ctx.moveTo(px,py); pen=true; }); ctx.stroke(); });
+  const colOf=(S,th)=>S.color?(S.color.slice(0,2)==='--'?(css(S.color)||col.ink):S.color):(th?col.theory:col.live);
+  ser.forEach((S,i)=>{
+    if(S.bars){ ctx.fillStyle=colOf(S,false); ctx.globalAlpha=0.35; const yb=Y(lg?y0:Math.max(y0,0));
+      S.bars.forEach((b,j)=>{ if(!(b>0)) return; const a=X(S.a+j*S.d), e=X(S.a+(j+1)*S.d), yt=Y(b); ctx.fillRect(Math.min(a,e),yt,Math.abs(e-a)*0.9,yb-yt); });
+      ctx.globalAlpha=1; return; }
+    if(S.dots){ const c=colOf(S,false); ctx.strokeStyle=c; ctx.fillStyle=c; ctx.lineWidth=1.2;
+      S.dots.forEach(q=>{ const px=X(q.x), py=Y(q.y); if(!isFinite(px)||!isFinite(py)) return;
+        const sg=q.σ||q.s||0;
+        if(sg>0){ const a=Y(lg?Math.max(q.y-sg,y0):q.y-sg), b=Y(q.y+sg); ctx.beginPath(); ctx.moveTo(px,a); ctx.lineTo(px,b); ctx.moveTo(px-2.5,a); ctx.lineTo(px+2.5,a); ctx.moveTo(px-2.5,b); ctx.lineTo(px+2.5,b); ctx.stroke(); }
+        if(!S.bare) ctx.fillRect(px-2.5,py-2.5,5,5); });
+      return; }
+    const r=S.pts||fv[i]; if(!r||r.length<2) return;
+    const th=S.kind==='theory'; ctx.strokeStyle=colOf(S,th); ctx.lineWidth=th?1.3:1.8;
+    ctx.setLineDash(th?[5,4]:[]); ctx.beginPath(); let pen=false; r.forEach(q=>{ if(!isFinite(q[1])||(lg&&!(q[1]>0))){ pen=false; return; } const px=X(q[0]), py=Y(q[1]); pen?ctx.lineTo(px,py):ctx.moveTo(px,py); pen=true; }); ctx.stroke(); });
   ctx.setLineDash([]);
   if(P.dot&&isFinite(P.dot[1])){ ctx.fillStyle=col.live; ctx.beginPath(); ctx.arc(X(P.dot[0]),Y(P.dot[1]),3,0,7); ctx.fill(); }
   ctx.restore();
