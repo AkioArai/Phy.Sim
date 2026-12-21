@@ -1,0 +1,6 @@
+13.3.0 — electricity, magnetism and optics in the "living notebook" style.
+• 26 electricity, magnetism and optics scenes get a notebook margin: formulas with live numbers and computed-vs-theory plots.
+• Plots are no longer duplicated: the scene shows the experiment, every plot lives in the margin.
+• Calorimetry: a beaker on a heater and a thermometer instead of a chart.
+• Otto cycle and real gas: a cylinder with a piston, the p–V diagram in the margin.
+• The diffraction grating draws twice as fast.
