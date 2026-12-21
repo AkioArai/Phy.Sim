@@ -51,7 +51,7 @@ gas:{
                 trail:[]});
     }
     return {t:0, mol, wallHits:0, impulse:0, pressAcc:0, pressN:0, Pema:null,
-            Tstart:p.T, Tnow:p.T, event:null, __stop:null};
+            Tstart:p.T, Tnow:p.T, event:null, __stop:null, tr:[]};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -98,6 +98,40 @@ gas:{
         for(const m of s.mol){ m.vx*=lam; m.vy*=lam; }
       }
     } else { s.Tnow=this.measure(s,p).Tkin; s.Twant=null; }
+    { const M=this.measure(s,p); NB.rec(s,[s.t,M.P,this.Ptheory(s,p)],0.05,300); }
+  },
+  /* Давление идеального газа в 2D: P·V = N·m⟨v²⟩/2. Координаты в step
+     сдвигаются на v·60 за секунду, а импульс стенке считается как 2m|v|,
+     отсюда множитель 60/2 = 30 в единицах сцены. */
+  Ptheory(s,p){
+    /* Центр молекулы отражается на расстоянии r от стенки, поэтому удары
+       по x (обе стенки) идут с частотой 60|vₓ|/(w − 2r), каждый даёт 2m|vₓ|.
+       Импульс делим на весь периметр,
+       как и в step. При r → 0 это ровно P = 30·N m⟨v²⟩/V. */
+    const wx=p.Lx*(p.piston?p.pistonX:1), r=0.12*Math.sqrt(p.mMol);
+    let sx=0, sy=0; for(const m of s.mol){ sx+=m.vx*m.vx; sy+=m.vy*m.vy; }
+    return 120*p.mMol*(sx/(wx-2*r)+sy/(p.Ly-2*r))/(2*(wx+p.Ly));
+  },
+  /* Гистограмма скоростей в долях v_ср.кв: плотность на единицу x = v/v_ср.кв.
+     Распределение Максвелла в 2D (Рэлея): f(x) = 2x·e^(−x²). */
+  histo(s,p,nb,xmax){
+    const v0=this.vrms(Object.assign({},p,{T:s.Tnow||p.T})), c=new Array(nb).fill(0), dx=xmax/nb;
+    for(const m of s.mol){ const k=Math.floor(Math.hypot(m.vx,m.vy)/v0/dx); if(k<nb) c[k]++; }
+    return c.map(n=>n/(Math.max(1,s.mol.length)*dx));
+  },
+  /* Поле тетради: давление от ударов о стенки против P = N m⟨v²⟩/2V
+     и гистограмма скоростей против горба Максвелла. */
+  margin(s,p){
+    const F=NB.fmt, M=this.measure(s,p), Pt=this.Ptheory(s,p), nb=14, xm=2.8, h=this.histo(s,p,nb,xm), dx=xm/nb;
+    const step=[]; h.forEach((y,i)=>{ step.push([i*dx,y],[(i+1)*dx,y]); });
+    return { lines:[
+      {t:`P V = N m⟨v²⟩/2 (в 2D, V без слоя r у стенок) → P = ${F(Pt)}`,c:'theory'},
+      {t:`удары о стенки: P = ${F(M.P)}  (${F(100*(M.P/Pt-1))} %)`,c:'live'},
+      {t:`T = m⟨v²⟩/2k = ${F(M.Tkin)} K`,c:'ink'}],
+      plots:[{title:'давление P(t): удары и теория',xl:'t, с',x0:Math.max(0,s.t-20),x1:Math.max(20,s.t),y0:0,
+        series:[{pts:NB.col(s,1),kind:'live'},{pts:NB.col(s,2),kind:'theory'}]},
+        {title:'скорости: доля на v/v_ср.кв, Максвелл — пунктир',xl:'v/v_ср.кв',x0:0,x1:xm,y0:0,y1:1.2,
+        series:[{pts:step,kind:'live'},{f:x=>2*x*Math.exp(-x*x),kind:'theory'}]}]};
   },
   /* измеренные величины */
   measure(s,p){
@@ -260,7 +294,7 @@ micro:{
     const n=side.filter(Boolean).length;
     cnt[n]=1;
     return {t:0, side, n, acc:0, moves:0, cnt, samples:1,
-            returns:0, tRet:null, flash:0, last:-1, event:null, __stop:null};
+            returns:0, tRet:null, flash:0, last:-1, event:null, __stop:null, tr:[[0,n,this.lnW(p.N,n)]]};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -284,6 +318,25 @@ micro:{
          макросистеме не наступает никогда */
       if(s.n===p.N && s.last!==-1){ s.returns++; s.tRet=s.t; }
     }
+    NB.rec(s,[s.t,s.n,this.lnW(p.N,s.n)],0.02,400);
+  },
+  /* Модель Эренфестов: каждый переход берёт случайную молекулу, поэтому
+     в среднем n − N/2 убывает в (1 − 2/N) раз за переход:
+     ⟨n(t)⟩ = N/2 + (n₀ − N/2)·e^(−2·rate·t/N). */
+  nMean(p,n0,t){ return p.N/2+(n0-p.N/2)*Math.exp(-2*p.rate*t/p.N); },
+  /* Поле тетради: n(t) против среднего по Эренфесту и рост S = k ln W. */
+  margin(s,p){
+    const F=NB.fmt, N=p.N, n0=s.tr&&s.tr.length?s.tr[0][1]:s.n, tau=N/(2*p.rate);
+    const T=Math.max(6*tau,Math.min(s.t,60)), x0=Math.max(0,s.t-T);
+    return { lines:[
+      {t:`S/k = ln C(${N}, ${s.n}) = ${F(this.lnW(N,s.n))}`,c:'live'},
+      {t:`максимум ln C(N, N/2) = ${F(this.lnW(N,Math.round(N/2)))}`,c:'theory'},
+      {t:`⟨n⟩ = N/2 + (n₀ − N/2)e^(−t/τ), τ = N/2ν = ${F(tau)} с`,c:'theory'},
+      {t:`«все слева» снова: раз в 2^N/ν = ${F(this.tReturn(p))} с`,c:'ink'}],
+      plots:[{title:'молекул слева n(t), среднее — пунктир',xl:'t, с',x0,x1:x0+T,y0:0,y1:N,dot:[s.t,s.n],
+        series:[{pts:NB.col(s,1),kind:'live'},{f:t=>this.nMean(p,n0,t),kind:'theory'}]},
+        {title:'энтропия S/k = ln W',xl:'t, с',x0,x1:x0+T,y0:0,y1:this.lnW(N,Math.round(N/2))*1.1||1,dot:[s.t,this.lnW(N,s.n)],
+        series:[{pts:NB.col(s,2),kind:'live'},{f:()=>this.lnW(N,Math.round(N/2)),kind:'theory'}]}]};
   },
   /* среднее время возврата в состояние «все слева»: обратная вероятность,
      делённая на частоту переходов. Для N = 200 это 10⁵² лет. */
@@ -516,6 +569,23 @@ thermo:{
      Q ≠ 0, то есть панель противоречила и названию процесса, и задачам, где
      работа адиабаты считается как νR(T₀−T)/(γ−1). */
   Cv(p){ return this.R/Math.max(p.gamma-1,1e-6); },
+  /* первый закон на пути до u: ΔU, работа газа A и тепло Q = ΔU + A, Дж */
+  law1(p,u){ const st=this.stateAt(p,u), A=this.workTo(p,u), dU=p.n*this.Cv(p)*(st.T-p.T0); return {st,A,dU,Q:dU+A}; },
+  /* Поле тетради: первый закон с числами текущего кадра и как Q, ΔU, A
+     набегают по ходу процесса (u — доля пути). */
+  margin(s,p){
+    const F=NB.fmt, L=this.law1(p,s.u), kJ=x=>F(x/1000);
+    const ends=[0,0.25,0.5,0.75,1].map(u=>this.law1(p,u));
+    const ys=[].concat(...ends.map(e=>[e.A,e.dU,e.Q]));
+    const lo=Math.min(0,...ys)/1000, hi=Math.max(0,...ys)/1000;
+    return { lines:[
+      {t:`Q = ΔU + A = ${kJ(L.dU)} + ${kJ(L.A)} = ${kJ(L.Q)} кДж`,c:'live'},
+      {t:`ΔU = ν·R/(γ − 1)·ΔT = ${F(p.n)}·${F(this.Cv(p))}·${F(L.st.T-p.T0)} Дж`,c:'ink'},
+      {t:`pV = νRT: ${F(L.st.P/1000)} кПа · ${F(L.st.V)} л, T = ${F(L.st.T)} K`,c:'ink'}],
+      plots:[{title:'по ходу процесса: A — синяя, ΔU — серая, Q — пунктир, кДж',xl:'доля пути',x0:0,x1:1,y0:lo-(hi-lo)*0.05,y1:hi+(hi-lo)*0.05,dot:[s.u,L.A/1000],
+        series:[{f:u=>this.law1(p,u).A/1000,kind:'live'},{f:u=>this.law1(p,u).dU/1000,kind:'live',color:'--ink-3'},{f:u=>this.law1(p,u).Q/1000,kind:'theory'}]},
+        {title:'температура T, K',xl:'доля пути',x0:0,x1:1,dot:[s.u,L.st.T],series:[{f:u=>this.stateAt(p,u).T,kind:'live'}]}]};
+  },
   readouts(s,p){
     const st=this.stateAt(p,s.u), W=this.workTo(p,s.u);
     const dU=(p.proc==='iso'&&!this.circuit(p))?0 : p.n*this.Cv(p)*(st.T-p.T0);
@@ -672,6 +742,28 @@ carnot:{
     const eff=1-p.T2/p.T1;                           // КПД Карно
     return {Q1,Q2,W,eff,effReal:W/Q1};
   },
+  /* энтропия газа относительно точки A: на изотермах νR ln(V/V₀), на адиабатах постоянна */
+  entropy(p,f){
+    const pt=this.points(p), st=this.stateAt(p,f), seg=Math.floor(((f%4)+4)%4), k=p.n*this.R;
+    if(seg===0) return k*Math.log(st.Vm/pt.VA);
+    if(seg===1) return k*Math.log(pt.VB/pt.VA);
+    if(seg===2) return k*Math.log(pt.VB/pt.VA)+k*Math.log(st.Vm/pt.VC);
+    return 0;
+  },
+  /* Поле тетради: цикл в осях T–S — прямоугольник; его площадь — работа,
+     а Q₁/T₁ = Q₂/T₂ — энтропия, взятая у нагревателя, вся отдана холодильнику. */
+  margin(s,p){
+    const F=NB.fmt, pf=this.perf(p), S1=p.n*this.R*Math.log(p.ratio), f=((s.f%4)+4)%4;
+    const rect=[[0,p.T1],[S1,p.T1],[S1,p.T2],[0,p.T2],[0,p.T1]];
+    const past=[]; for(let i=0;i<=60;i++){ const g=f*i/60; past.push([this.entropy(p,g),this.stateAt(p,g).T]); }
+    return { lines:[
+      {t:`η = 1 − T₂/T₁ = 1 − ${F(p.T2)}/${F(p.T1)} = ${F(100*pf.eff)} %`,c:'theory'},
+      {t:`W/Q₁ = ${F(pf.W)}/${F(pf.Q1)} = ${F(100*pf.effReal)} %`,c:'live'},
+      {t:`Q₁/T₁ = ${F(pf.Q1/p.T1)} = Q₂/T₂ = ${F(pf.Q2/p.T2)} Дж/К`,c:'ink'}],
+      plots:[{title:'цикл в осях T–S: площадь = работа',xl:'S, Дж/К',x0:-S1*0.08,x1:S1*1.08,y0:p.T2*0.85,y1:p.T1*1.06,
+        dot:[this.entropy(p,s.f),this.stateAt(p,s.f).T],
+        series:[{pts:rect,kind:'theory'},{pts:past,kind:'live'}]}]};
+  },
   init(p){ return {t:0,f:0,cycles:0,event:null,__stop:null}; },
   step(s,dt,p){
     if(s.event) return;
@@ -781,8 +873,10 @@ calorimetry:{
     if(T<S.Tm){ const q=S.cS*m*(S.Tm-T); out.push({kind:'нагрев твёрдого',Q0:Q,Q1:Q+q,T0:T,T1:S.Tm}); Q+=q; T=S.Tm; }
     if(T0<=S.Tm){ const q=S.lam*m; out.push({kind:'плавление',Q0:Q,Q1:Q+q,T0:S.Tm,T1:S.Tm}); Q+=q; }
     if(T<S.Tb){ const q=S.cL*m*(S.Tb-Math.max(T,S.Tm)); out.push({kind:'нагрев жидкости',Q0:Q,Q1:Q+q,T0:Math.max(T,S.Tm),T1:S.Tb}); Q+=q; T=S.Tb; }
-    { const q=S.r*m; out.push({kind:'кипение',Q0:Q,Q1:Q+q,T0:S.Tb,T1:S.Tb}); Q+=q; }
-    out.push({kind:'нагрев пара',Q0:Q,Q1:Q+S.cG*m*200,T0:S.Tb,T1:S.Tb+200});
+    /* начали уже паром (T₀ > T_кип) — кипеть нечему, сразу греем пар */
+    if(T0<=S.Tb){ const q=S.r*m; out.push({kind:'кипение',Q0:Q,Q1:Q+q,T0:S.Tb,T1:S.Tb}); Q+=q; }
+    const Tv=Math.max(T0,S.Tb);
+    out.push({kind:'нагрев пара',Q0:Q,Q1:Q+S.cG*m*200,T0:Tv,T1:Tv+200});
     return out;
   },
   /* Температура и фаза при подведённой теплоте Q */
@@ -798,9 +892,23 @@ calorimetry:{
     return {T:last.T1, kind:last.kind, frac:1};
   },
   Qtotal(p){ const st=this.stages(p); return st[st.length-1].Q1; },
-  init(p){ return {t:0,Q:0,event:null,__stop:null,marks:{}}; },
+  init(p){ return {t:0,Q:0,event:null,__stop:null,marks:{},tr:[[0,this.stateAtQ(p,0).T]]}; },
+  /* Поле тетради: формула текущего этапа с числами и T(t) с полками. */
+  margin(s,p){
+    const F=NB.fmt, S=this.S(p), st=this.stateAtQ(p,s.Q), g=this.stages(p).find(q=>q.kind===st.kind)||{};
+    const c={'нагрев твёрдого':S.cS,'нагрев жидкости':S.cL,'нагрев пара':S.cG}[st.kind];
+    const kJ=x=>F(x/1000);
+    const L=c?{t:`Q = c m ΔT = ${F(c)}·${F(p.m)}·${F(g.T1-g.T0)} = ${kJ(g.Q1-g.Q0)} кДж`,c:'theory'}
+      :{t:`Q = ${st.kind==='плавление'?'λ':'r'} m = ${kJ(st.kind==='плавление'?S.lam:S.r)}·${F(p.m)} = ${kJ(g.Q1-g.Q0)} кДж`,c:'theory'};
+    const T=this.Qtotal(p)/p.P;
+    return { lines:[{t:`сейчас: ${st.kind}, T = ${F(st.T)} °C`,c:'live'},L,
+      {t:`подведено Q = P t = ${F(p.P)}·${F(s.t)} = ${kJ(s.Q)} кДж`,c:'ink'}],
+      plots:[{title:'температура T(t), °C: полки — переходы',xl:'t, с',x0:0,x1:T,dot:[s.t,st.T],
+        series:[{pts:NB.col(s,1),kind:'live'},{f:t=>this.stateAtQ(p,Math.min(p.P*t,this.Qtotal(p))).T,kind:'theory'}]}]};
+  },
   step(s,dt,p){
     s.t+=dt; s.Q+=p.P*dt;
+    NB.rec(s,[s.t,this.stateAtQ(p,Math.min(s.Q,this.Qtotal(p))).T],0.05,400);
     const st=this.stages(p);
     // отмечаем начало каждого фазового перехода
     for(const g of st){

@@ -369,6 +369,58 @@ const res = await page.evaluate(() => {
     marginOk('bernoulli', { dy: 0.7 }, 0.2);
   }
 
+  /* ===== Молекулярная физика и термодинамика ===== */
+  { // gas: давление от ударов о стенки = P V = N m⟨v²⟩/2; нагреватель доводит до цели
+    const o = marginOk('gas', { N: 400 }, 10), a = o.st.tr.filter(r => r[0] > 2);
+    const mean = j => a.reduce((z, r) => z + r[j], 0) / a.length;
+    check('gas: давление ударов = теории (среднее за 8 с, N = 400)', mean(1) / mean(2), 1, 0.01);
+    const h = marginOk('gas', { N: 200, heater: true, Tset: 900, theat: 5 }, 8);
+    check('gas: нагреватель довёл газ до 900 K', h.d.measure(h.st, h.pr).Tkin, 900, 1e-6);
+    check('gas: гистограмма нормирована', h.d.histo(h.st, h.pr, 14, 4).reduce((z, x) => z + x, 0) * 4 / 14, 1, 1e-9);
+  }
+  { // micro: среднее n(t) по 300 прогонам = N/2 + (n₀ − N/2)e^(−2νt/N)
+    let acc = 0; for (let k = 0; k < 300; k++) acc += run('micro', { N: 60, rate: 60 }, 0.5).st.n;
+    const m = SIMS.micro.nMean({ N: 60, rate: 60 }, 60, 0.5);
+    truth('micro: среднее n(0,5 с) по Эренфесту (±1,5 ≈ 7σ)', Math.abs(acc / 300 - m) < 1.5, `${acc / 300} против ${m}`);
+    marginOk('micro', { N: 30, rate: 60 }, 3);
+  }
+  { // thermo: первый закон, изотерма и адиабата
+    const T = SIMS.thermo, pr = {}; for (const q of T.params) if (q.key) pr[q.key] = q.default;
+    check('thermo: работа изотермы = νRT ln(V/V₀)', T.law1(pr, 1).A, pr.n * 8.314 * pr.T0 * Math.log(pr.Vend / pr.V0), 1e-7);
+    pr.proc = 'adiab'; const L = T.law1(pr, 1);
+    check('thermo: на адиабате Q = 0 (Симпсон)', L.Q / L.A + 1, 1, 1e-6);
+    for (const proc of ['iso', 'isobar', 'isochor', 'adiab', 'poly']) marginOk('thermo', { proc }, 1);
+    marginOk('thermo', { proc: 'isobar', proc2: 'isochor', T2: 300 }, 3);
+  }
+  { // carnot: Q₁/T₁ = Q₂/T₂, η = 1 − T₂/T₁, цикл T–S замкнут
+    const C = SIMS.carnot, pr = {}; for (const q of C.params) if (q.key) pr[q.key] = q.default; const pf = C.perf(pr);
+    check('carnot: Q₁/T₁ = Q₂/T₂', pf.Q1 / pr.T1 - pf.Q2 / pr.T2 + 1, 1, 1e-12);
+    check('carnot: W/Q₁ = 1 − T₂/T₁', pf.effReal, pf.eff, 1e-12);
+    check('carnot: энтропия в конце цикла = 0', C.entropy(pr, 3.9999999) + 1, 1, 1e-6);
+    marginOk('carnot', {}, 4);
+  }
+  { // otto: КПД по площади цикла = формуле
+    for (const cyc of ['otto', 'diesel']) {
+      const O = SIMS.otto, pr = {}; for (const q of O.params) if (q.key) pr[q.key] = q.default; pr.cyc = cyc;
+      check(`otto (${cyc}): A/Q₁ = формуле КПД`, O.balanceSheet(pr).η, O.etaFormula(pr), 1e-6);
+      marginOk('otto', { cyc }, 1);
+    }
+  }
+  { // calorimetry: вся теплота — сумма этапов; пар не кипит повторно
+    const K = SIMS.calorimetry, pr = {}; for (const q of K.params) if (q.key) pr[q.key] = q.default;
+    check('calorimetry: лёд −30 °C → пар +200 °C', K.Qtotal(pr), 0.5 * (2100 * 30 + 334000 + 4200 * 100 + 2260000 + 2000 * 200), 1e-12);
+    pr.T0 = 150; truth('calorimetry: пар 150 °C — только нагрев пара', K.stages(pr).length === 1 && K.stages(pr)[0].kind === 'нагрев пара');
+    const o = marginOk('calorimetry', {}, 60);
+    let w = 0; for (const r of o.st.tr) w = Math.max(w, Math.abs(r[1] - K.stateAtQ(o.pr, Math.min(o.pr.P * r[0], K.Qtotal(o.pr))).T));
+    check('calorimetry: записанная T(t) = T(Q = Pt)', w + 1, 1, 1e-6);
+  }
+  { // vdw: правило равных площадей, давление насыщенного пара при τ = 0,9
+    const V = SIMS.vdw, m = V.maxwellOn(0.9);
+    check('vdw: площади петли равны', V.integral(0.9, m.phiL, m.phiP) - m.piN * (m.phiP - m.phiL) + 1, 1, 1e-9);
+    check('vdw: π_н(τ = 0,9) = 0,647', m.piN, 0.647, 0.001);
+    marginOk('vdw', { tau: 0.9 }, 14); marginOk('vdw', { tau: 1.15 }, 5);
+  }
+
 
 
 

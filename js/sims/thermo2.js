@@ -76,10 +76,25 @@ vdw:{
   piR(τ,φ){ const m=this.maxwellOn(τ); if(m&&φ>m.phiL&&φ<m.phiP) return m.piN; return this.pv(τ,φ); },
   liquidShare(τ,φ){ const m=this.maxwellOn(τ); if(!m) return 0; if(φ<=m.phiL) return 1; if(φ>=m.phiP) return 0; return (m.phiP-φ)/(m.phiP-m.phiL); },
   φ(p,t){ return p.phi0*Math.pow(p.phi1/p.phi0,clamp(t/p.dur,0,1)); },
-  init(p){ return {t:0,event:null,__stop:null}; },
+  init(p){ return {t:0,event:null,__stop:null,tr:[[0,this.piR(p.tau,p.phi0)]]}; },
+  /* Поле тетради: правило Максвелла с числами (площади петли над и под
+     горизонталью равны) и давление при сжатии — с полкой насыщенного пара. */
+  margin(s,p){
+    const F=NB.fmt, v=this.vOf(p), φ=this.φ(p,s.t), m=this.maxwellOn(p.tau), MPa=π=>π*v.pc/1e6;
+    const lines=[{t:`π = 8τ/(3φ − 1) − 3/φ² = ${F(this.piR(p.tau,φ))} при φ = ${F(φ)}`,c:'live'}];
+    if(m){
+      const d=this.integral(p.tau,m.phiL,m.phiP)-m.piN*(m.phiP-m.phiL);
+      lines.push({t:`насыщенный пар: π = ${F(m.piN)} (${F(MPa(m.piN))} МПа)`,c:'theory'},
+        {t:`∫π dφ − πΔφ на ${F(m.phiL)}…${F(m.phiP)} = ${F(Math.abs(d)<1e-9?0:d)}`,c:'theory'},
+        {t:`жидкости x = (φп − φ)/(φп − φж) = ${F(100*this.liquidShare(p.tau,φ))} %`,c:'ink'});
+    } else lines.push({t:'τ ≥ 1: петли нет, газ не сжижается',c:'theory'});
+    return {lines, plots:[{title:'давление при сжатии p(t), МПа',xl:'t, с',x0:0,x1:p.dur,y0:0,dot:[s.t,MPa(this.piR(p.tau,φ))],
+      series:[{pts:NB.col(s,1).map(q=>[q[0],MPa(q[1])]),kind:'live'},{f:t=>MPa(this.piR(p.tau,this.φ(p,t))),kind:'theory'}]}]};
+  },
   step(s,dt,p){
     if(s.event) return;
     s.t+=dt;
+    NB.rec(s,[s.t,this.piR(p.tau,this.φ(p,s.t))],0.05,400);
     if(s.t>=p.dur){ s.t=p.dur; s.event={type:'end',t:s.t};
       const x=this.liquidShare(p.tau,this.φ(p,s.t));
       s.__stop=p.tau>=1?'Выше критической температуры газ не сжижается: жидкость так и не появилась'
