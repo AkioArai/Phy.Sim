@@ -1,0 +1,5 @@
+13.2.0 — mechanics in the "living notebook" style.
+• Every mechanics scene has a notebook margin: formulas with live numbers and computed-vs-theory plots.
+• Rolling: a body without enough friction now slides.
+• Rolling and draining a vessel follow exact formulas.
+• On phones the margin is a separate page of the scene.

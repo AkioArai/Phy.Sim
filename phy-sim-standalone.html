@@ -21,7 +21,7 @@
      файлом (file://) браузер их просто не запросит — на однофайловую сборку,
      .apk и .exe это никак не влияет. -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="physim-build" content="13.1.0">
+<meta name="physim-build" content="13.2.0">
 <script>
   /* СТОРОЖ ЗАГРУЗКИ. Написан на ES5 нарочно: он обязан дожить до конца на
      любом движке, иначе на старом планшете некому объяснить, что случилось.
@@ -5066,6 +5066,110 @@ const NB={
 };
 globalThis.NB=NB;
 
+/* ===================== ПОЛЕ ТЕТРАДИ =====================
+   Карточка на поле холста в экранных пикселях: живые графики и формулы
+   с числами текущего кадра. Сцена описывает её функцией def.margin(s,p):
+     { lines:[ 'строка' | {t:'строка', c:'live'|'theory'|'ink'} ],
+       plots:[ {title, xl, yl, x0,x1,y0,y1 (необязательно),
+                series:[{pts:[[x,y],…] | f:x=>y, kind:'live'|'theory'}],
+                dot:[x,y]} ] }
+   live — синие чернила (расчёт), theory — красный карандаш пунктиром.
+   На десктопе карточка стоит в левом верхнем углу и сцена вписывается
+   рядом (viewInFrame считает её препятствием). На телефоне карточка —
+   отдельная часть сцены в листалке частей (pagedView). */
+NB.CARD={ w:250, pad:10, plotH:96, line:15 };
+NB.cardSpec=function(a){
+  if(!a||!a.def||typeof a.def.margin!=='function') return null;
+  try{ return a.def.margin(a.state,a.params)||null; }catch(_){ return null; }
+};
+NB.cardPage=function(a){ return !!(a&&a.pages&&a.pages.rects[a.pages.k]&&a.pages.rects[a.pages.k].card); };
+/* Прямоугольник карточки в пикселях холста {l,t,w,h} или null */
+NB.cardRect=function(a,spec){
+  spec=spec||NB.cardSpec(a); if(!spec) return null;
+  if(a.pages) return NB.cardPage(a)?{l:12,t:46,w:CW-24,h:CH-58,full:true}:null;
+  if(CW<520||CH<260) return null;                         // узкий холст без частей — карточку не рисуем
+  const C=NB.CARD, w=Math.min(C.w,Math.round(CW*0.34)), np=(spec.plots||[]).length, nl=(spec.lines||[]).length;
+  let h=C.pad*2+nl*C.line+np*(C.plotH+2*11+22);
+  /* полоса предупреждения сцены лежит поверх холста сверху — карточку опускаем под неё */
+  const wb=typeof document!=='undefined'&&document.getElementById('warnbar');
+  const t=wb&&!wb.classList.contains('hidden')&&wb.offsetHeight? wb.offsetHeight+16 : 10;
+  h=Math.min(h,CH-t-10);
+  return {l:10,t,w,h};
+};
+NB.card=function(ctx,a){
+  const spec=NB.cardSpec(a), R=spec&&NB.cardRect(a,spec); if(!R) return;
+  const C=NB.CARD, ink=css('--ink-2'), ink3=css('--ink-3'), bg=css('--canvas')||'#111';
+  const col={live:css('--accent')||ink, theory:css('--warn')||css('--bad')||ink3, ink};
+  const big=!!R.full, fs=big?13:11, lh=big?20:C.line;
+  ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
+  if(big){ ctx.fillStyle=bg; ctx.fillRect(0,0,CW,CH); }
+  ctx.fillStyle=bg; ctx.fillRect(R.l,R.t,R.w,R.h);
+  ctx.strokeStyle=ink3; ctx.lineWidth=1; ctx.globalAlpha=0.8; ctx.strokeRect(R.l+0.5,R.t+0.5,R.w-1,R.h-1); ctx.globalAlpha=1;
+  ctx.textBaseline='middle'; ctx.textAlign='left';
+  let y=R.t+C.pad+lh/2; const x=R.l+C.pad, W=R.w-2*C.pad;
+  for(const L of spec.lines||[]){
+    const o=typeof L==='string'?{t:L}:L; if(y>R.t+R.h-6) break;
+    ctx.font=(o.b?'600 ':'')+sceneFont(fs); ctx.fillStyle=col[o.c]||ink;
+    NB.fitText(ctx,o.t,x,y,W); y+=lh;
+  }
+  const plots=spec.plots||[]; if(plots.length){
+    const room=R.t+R.h-C.pad-(y-lh/2), ph=Math.max(40,Math.min(big?220:C.plotH,room/plots.length-(2*fs+22)));
+    for(const P of plots){ y=NB.miniPlot(ctx,P,x,y-lh/2+6,W,ph,fs,col,ink3)+8; if(y>R.t+R.h) break; }
+  }
+  ctx.restore();
+};
+/* Текст, ужатый по ширине: длинную строку обрезаем многоточием */
+NB.fitText=function(ctx,t,x,y,W){
+  t=String(t); if(ctx.measureText(t).width<=W){ ctx.fillText(t,x,y); return; }
+  while(t.length>2&&ctx.measureText(t+'…').width>W) t=t.slice(0,-1);
+  ctx.fillText(t+'…',x,y);
+};
+NB.fmt=function(v){ const a=Math.abs(v); if(!isFinite(v)) return '—'; if(a<1e-9) return '0';
+  if(a>=1e6||a<0.01){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    return (m.toFixed(1)+'·10'+String(e).replace(/-/,'⁻').replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d])).replace('.',',').replace(/^-/,'−'); }
+  const s=a>=100?v.toFixed(0):a>=10?v.toFixed(1):v.toFixed(2);
+  return s.replace('.',',').replace(/^-/,'−'); };
+/* Маленький график в пикселях; возвращает нижний край */
+NB.miniPlot=function(ctx,P,x,top,W,H,fs,col,ink3){
+  const ser=P.series||[]; let x0=P.x0,x1=P.x1,y0=P.y0,y1=P.y1;
+  const pts=ser.map(S=>S.pts||[]);
+  const all=[].concat(...pts);
+  if(x0==null) x0=all.length?Math.min(...all.map(q=>q[0])):0;
+  if(x1==null) x1=all.length?Math.max(...all.map(q=>q[0])):1;
+  if(!(x1>x0)) x1=x0+1;
+  const fv=ser.map(S=>{ if(!S.f) return null; const r=[]; for(let i=0;i<=60;i++){ const t=x0+(x1-x0)*i/60; r.push([t,S.f(t)]); } return r; });
+  const ys=all.map(q=>q[1]).concat(...fv.filter(Boolean).map(r=>r.map(q=>q[1]))).filter(isFinite);
+  if(y0==null) y0=ys.length?Math.min(0,...ys):0;
+  if(y1==null) y1=ys.length?Math.max(...ys):1;
+  if(!(y1>y0)){ y1=y0+1; }
+  const pad=(y1-y0)*0.06; if(P.y0==null) y0-=pad*(y0<0?1:0); if(P.y1==null) y1+=pad;
+  const tH=fs+6, gx=x+30, gy=top+tH, gw=W-34, gh=H;
+  const X=t=>gx+(t-x0)/(x1-x0)*gw, Y=v=>gy+gh-(v-y0)/(y1-y0)*gh;
+  ctx.font=sceneFont(fs); ctx.fillStyle=ink3; ctx.textAlign='left'; NB.fitText(ctx,P.title||'',x,top+fs/2+1,W);
+  ctx.strokeStyle=ink3; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx,gy+gh); ctx.lineTo(gx+gw,gy+gh); ctx.stroke();
+  if(y0<0&&y1>0){ ctx.globalAlpha=0.4; ctx.beginPath(); ctx.moveTo(gx,Y(0)); ctx.lineTo(gx+gw,Y(0)); ctx.stroke(); ctx.globalAlpha=1; }
+  ctx.font=sceneFont(fs-1); ctx.textAlign='right';
+  ctx.fillText(NB.fmt(y1),gx-3,gy+4); ctx.fillText(NB.fmt(y0),gx-3,gy+gh-3);
+  ctx.textAlign='left'; ctx.fillText(NB.fmt(x0),gx,gy+gh+fs/2+3);
+  ctx.textAlign='right'; ctx.fillText((P.xl?P.xl+' ':'')+NB.fmt(x1),gx+gw,gy+gh+fs/2+3);
+  ctx.save(); ctx.beginPath(); ctx.rect(gx,gy-2,gw+2,gh+4); ctx.clip();
+  ser.forEach((S,i)=>{ const r=S.pts||fv[i]; if(!r||r.length<2) return;
+    const th=S.kind==='theory'; ctx.strokeStyle=S.color?(S.color.slice(0,2)==='--'?(css(S.color)||col.ink):S.color):(th?col.theory:col.live); ctx.lineWidth=th?1.3:1.8;
+    ctx.setLineDash(th?[5,4]:[]); ctx.beginPath(); let pen=false; r.forEach(q=>{ if(!isFinite(q[1])){ pen=false; return; } const px=X(q[0]), py=Y(q[1]); pen?ctx.lineTo(px,py):ctx.moveTo(px,py); pen=true; }); ctx.stroke(); });
+  ctx.setLineDash([]);
+  if(P.dot&&isFinite(P.dot[1])){ ctx.fillStyle=col.live; ctx.beginPath(); ctx.arc(X(P.dot[0]),Y(P.dot[1]),3,0,7); ctx.fill(); }
+  ctx.restore();
+  return gy+gh+fs+4;
+};
+/* Запись ряда для графиков на полях: строка [t, …] раз в every секунд,
+   не больше max строк (старые прореживаем через одну — график не рвётся). */
+NB.rec=function(s,row,every,max){
+  const tr=s.tr||(s.tr=[]), last=tr.length?tr[tr.length-1][0]:-Infinity;
+  if(row[0]-last<every-1e-9) return;
+  tr.push(row); if(tr.length>(max||300)){ const k=[]; for(let i=0;i<tr.length;i+=2) k.push(tr[i]); s.tr=k; }
+};
+NB.col=function(s,j){ return (s.tr||[]).map(r=>[r[0],r[j]]); };
+
 ;
 'use strict';
 /* ===================== ВОЛНОВОЙ ПАКЕТ: УРАВНЕНИЕ ШРЁДИНГЕРА =====================
@@ -5343,7 +5447,7 @@ kin1d:{
     {key:'stopMeet',label:'Останавливать при встрече тел (пересечение x(t))',type:'check',default:true}
   ],
   init(p){
-    return {t:0, prevD:null, event:null, __stop:null, b:[bodyKin(p,0),bodyKin(p,1)], ribbon:[[],[]], traceMark:0};
+    return {t:0, prevD:null, event:null, __stop:null, b:[bodyKin(p,0),bodyKin(p,1)], ribbon:[[],[]], traceMark:0, tr:[[0,+p.x01,+p.v01,+p.x02,+p.v02]]};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -5420,6 +5524,7 @@ kin1d:{
         const r=b.landed?{x:b.x}:bodyAt(b,tk); s.ribbon[i].push(r.x); if(s.ribbon[i].length>400) s.ribbon[i].shift(); }
       s.traceMark=+(tk+Δ).toFixed(6); }
     s.t=t;
+    NB.rec(s,[t,s.b[0].x,s.b[0].v,s.b[1].x,s.b[1].v],0.04,250);
   },
   anchors(s,p){
     const n=(p.bodies==='2')?2:1, out=[{x:0,y:0}];
@@ -5470,6 +5575,40 @@ kin1d:{
      values:{bodies:'2',axis:'x',law1:'stages',x01:0,v01:0,T11:5,A11:2,T12:20,T13:0,A13:0,law2:'a',x02:150,v02:-18,a2:1.5,delay:0,stopMeet:true,ground:false,tStop:0}}
   ],
   /* вписываем весь «прогон»: считаем координаты обоих тел до события/до 12 с */
+  /* сколько секунд длится «прогон»: до события или 12 с */
+  horizon(p){
+    const n=(p.bodies==='2')?2:1, bodies=[bodyKin(p,0),bodyKin(p,1)];
+    let T = p.tStop>0 ? p.tStop : 12;
+    const quad=(p.law1||'a')==='a'&&(p.law2||'a')==='a';
+    if(n===2 && p.stopMeet){ const tm=quad?meetTime(p):firstRoot(τ=>bodyAt(bodies[0],τ).x-bodyAt(bodies[1],τ).x,60,0.05);
+      if(isFinite(tm)&&tm>0) T=Math.min(T,tm*1.15); }
+    if(p.ground){ for(let i=0;i<n;i++){ const tg=groundTau(bodies[i],p.gx);
+      if(isFinite(tg)&&tg>0) T=Math.min(T,bodies[i].t0+tg*1.1); } }
+    return clamp(T,0.5,60);
+  },
+  /* Поле тетради: x(t) и v(t) — синим что было, красным пунктиром точное
+     решение закона движения (без плоскости — до первого касания) */
+  margin(s,p){
+    const n=(p.bodies==='2')?2:1, T=Math.max(this.horizon(p),s.t), F=NB.fmt;
+    const th=(i,key)=>{ const b=bodyKin(p,i), tg=p.ground?groundTau(b,p.gx):NaN, tEnd=isFinite(tg)?b.t0+tg:Infinity;
+      return t=>(t<b.t0-1e-9||t>tEnd)?NaN:bodyAt(b,t)[key]; };
+    const ser=(j,key)=>{ const r=[{pts:NB.col(s,j),kind:'live'},{f:th(0,key),kind:'theory'}];
+      if(n===2) r.push({pts:NB.col(s,j+2),kind:'live',color:css('--second')},{f:th(1,key),kind:'theory'}); return r; };
+    const b=s.b[0], law=p.law1||'a', t=s.t, lines=[];
+    if(law==='a'&&!(p.ground&&p.rest>0)){
+      const sg=x=>x<0?' − ':' + ';
+      lines.push({t:`x = x₀ + v₀t + at²/2`,c:'ink'});
+      lines.push({t:`= ${F(+p.x01)}${sg(p.v01)}${F(Math.abs(p.v01))}·${F(t)}${sg(p.a1)}${F(Math.abs(p.a1))}·${F(t)}²/2 = ${F(b.x)} м`,c:'live'});
+      lines.push({t:`v = v₀ + at = ${F(b.v)} м/с`,c:'live'});
+    } else {
+      lines.push({t:`x = ${F(b.x)} м,  v = ${F(b.v)} м/с`,c:'live'});
+      lines.push({t:`a = ${F(b.started?b.acc:0)} м/с²,  путь ${F(b.path)} м`,c:'ink'});
+    }
+    if(n===2) lines.push({t:`зазор x₂ − x₁ = ${F(s.b[1].x-b.x)} м`,c:'ink'});
+    return { lines, plots:[
+      {title:'x(t), м: линия — прошло, пунктир — закон',xl:'t, с',yl:'x, м',x0:0,x1:T,series:ser(1,'x'),dot:[t,b.x]},
+      {title:'v(t), м/с — наклон x(t)',xl:'t, с',yl:'v, м/с',x0:0,x1:T,series:ser(2,'v'),dot:[t,b.v]} ]};
+  },
   fit(p,vp){
     const n=(p.bodies==='2')?2:1;
     const bodies=[bodyKin(p,0),bodyKin(p,1)];
@@ -5732,7 +5871,7 @@ proj2d:{
   init(p){
     const R=[0,1,2].map(i=>this.posOf(p,i,0));
     return {t:0, trails:R.map(r=>[[r.x,r.y,0]]), hmax:R.map(r=>r.y),
-            landed:[false,false,false], event:null, __stop:null, ribbon:[[],[],[]], traceMark:0};
+            landed:[false,false,false], event:null, __stop:null, ribbon:[[],[],[]], traceMark:0, tr:[[0,R[0].x,R[0].y,R[0].vx,R[0].vy]]};
   },
   put(s,p,t,n){
     s.t=t;
@@ -5747,6 +5886,27 @@ proj2d:{
     while(s.traceMark<=t+1e-9){ const tk=s.traceMark;
       for(let i=0;i<n;i++){ const b=this.bodyP(p,i); if(tk<b.t0-1e-9) continue; const r=this.posOf(p,i,tk); s.ribbon[i].push([r.x,r.y,r.z]); if(s.ribbon[i].length>300) s.ribbon[i].shift(); }
       s.traceMark=+(tk+0.5).toFixed(6); }
+    const r0=this.posOf(p,0,t); NB.rec(s,[t,r0.x,r0.y,r0.vx,r0.vy],0.04,250);
+  },
+  /* Поле тетради: проекции движутся независимо — vx постоянна, vy убывает
+     прямой с наклоном a_y; y(t) — парабола. Линия — прошло, пунктир — закон. */
+  margin(s,p){
+    const F=NB.fmt, b=this.bodyP(p,0), th=b.ang*Math.PI/180, f=b.az*Math.PI/180, g=-p.ay;
+    const vx=b.v0*Math.cos(th)*Math.cos(f), vy0=b.v0*Math.sin(th), r=this.posOf(p,0,s.t), tf=fallTime(b.y0,vy0,p.ay);
+    const T=Math.max(s.t,isFinite(tf)?tf:(p.tStop>0?p.tStop:6));
+    const law=key=>t=>{ if(t<b.t0||t>b.t0+tf+1e-9) return NaN; const q=this.posOf(p,0,Math.min(t,b.t0+tf-1e-9)); return q[key]; };
+    const t=Math.max(0,s.t-b.t0), lines=[
+      {t:`x = x₀ + v₀cosθ·t = ${F(b.x0)} + ${F(vx)}·${F(t)} = ${F(r.x)} м`,c:'live'},
+      {t:`y = y₀ + v₀sinθ·t − gt²/2 = ${F(r.y)} м`,c:'live'},
+      {t:`vx = ${F(r.vx)} м/с,  vy = ${F(r.vy)} м/с`,c:'ink'} ];
+    if(g>0&&isFinite(tf)){ const H=b.y0+Math.max(0,vy0)**2/(2*g);
+      lines.push({t:`полёт ${F(tf)} с,  H = ${F(H)} м,  L = ${F(vx*tf)} м`,c:'theory'}); }
+    const S=j=>NB.col(s,j);
+    return { lines, plots:[
+      {title:'проекции скорости vx(t) и vy(t), м/с',xl:'t, с',x0:0,x1:T,dot:[s.t,r.vy],
+       series:[{pts:S(3),kind:'live'},{pts:S(4),kind:'live'},{f:law('vx'),kind:'theory'},{f:law('vy'),kind:'theory'}]},
+      {title:'высота y(t), м — парабола',xl:'t, с',x0:0,x1:T,y0:0,dot:[s.t,r.y],
+       series:[{pts:S(2),kind:'live'},{f:law('y'),kind:'theory'}]} ]};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -6206,6 +6366,27 @@ river:{
   },
   tCross(p){ const {vy}=this.vel(p); return vy>1e-9 ? p.d/vy : Infinity; },
   init(p){ return {t:0,x:0,y:0,trail:[[0,0]],event:null,__stop:null}; },
+  /* снос и время переправы как функции угла носа θ (в градусах) */
+  driftAt(p,deg){ const th=deg*Math.PI/180, vy=p.vb*Math.sin(th); return vy>1e-9?(p.u+p.vb*Math.cos(th))*p.d/vy:NaN; },
+  timeAt(p,deg){ const vy=p.vb*Math.sin(deg*Math.PI/180); return vy>1e-9?p.d/vy:NaN; },
+  /* Поле тетради: вся «карта» переправы — снос и время для каждого угла
+     носа; точка — нынешний угол. Пунктир здесь — формула, линия — расчёт
+     этой лодки, которая уже плывёт. */
+  margin(s,p){
+    const F=NB.fmt, V=this.vel(p), th=p.ang*Math.PI/180, tc=this.tCross(p);
+    const lines=[{t:`скорость у берега v + u = (${F(V.vx)}; ${F(V.vy)}) м/с`,c:'ink'}];
+    if(isFinite(tc)) lines.push({t:`t = d/(v·sinθ) = ${F(p.d)}/${F(V.vy)} = ${F(tc)} с`,c:'live'},
+                               {t:`Δx = (u + v·cosθ)·t = ${F(V.vx)}·${F(tc)} = ${F(V.vx*tc)} м`,c:'live'});
+    else lines.push({t:'поперёк лодка не движется: v·sinθ ≤ 0',c:'theory'});
+    if(p.vb>p.u) lines.push({t:`без сноса: cosθ = −u/v, θ = ${F(Math.acos(-p.u/p.vb)*180/Math.PI)}°`,c:'theory'});
+    else lines.push({t:`меньше всего снос при cosθ = −v/u, θ = ${F(Math.acos(-p.vb/p.u)*180/Math.PI)}°`,c:'theory'});
+    const dx=this.driftAt(p,p.ang), lim=Math.max(3*p.d,Math.abs(dx)||0);
+    return { lines, plots:[
+      {title:'снос Δx(θ), м: где кривая пересекает 0 — без сноса',xl:'θ, °',x0:10,x1:170,
+       y0:-lim,y1:lim,dot:[p.ang,dx],series:[{f:d=>this.driftAt(p,d),kind:'theory'}]},
+      {title:'время переправы t(θ), с: меньше всего при θ = 90°',xl:'θ, °',x0:10,x1:170,y0:0,
+       y1:Math.min(4*p.d/p.vb,Math.max(this.timeAt(p,10),0)),dot:[p.ang,this.timeAt(p,p.ang)],series:[{f:d=>this.timeAt(p,d),kind:'theory'}]} ]};
+  },
   put(s,p,t){
     const V=this.vel(p);
     s.t=t; s.x=V.vx*t; s.y=clamp(V.vy*t,0,p.d);
@@ -6270,7 +6451,17 @@ river:{
     const X=isFinite(tc)?V.vx*tc:V.vx*20;
     const L=Math.max(Math.abs(X),p.d)*1.5;
     // вода и берега
-    ctx.fillStyle=v.c('--accent-soft'); ctx.fillRect(-L,0,3*L,p.d);
+    /* Вода — штрихи течения: они плывут со скоростью u (сдвиг u·t), а их
+       густота растёт с u. Стоячая вода — пустая полоса. Берега — косая
+       штриховка земли. */
+    if(p.u>0){ const rows=9, gap=Math.max(p.d/6,p.d*0.9/Math.sqrt(p.u)), dash=Math.min(gap*0.45,p.d*0.12);
+      ctx.save(); ctx.beginPath(); ctx.rect(-L,0,3*L,p.d); ctx.clip();
+      ctx.strokeStyle=v.c('--ink-3'); ctx.lineWidth=v.lw(1); ctx.globalAlpha=0.55; ctx.beginPath();
+      for(let r=0;r<rows;r++){ const yy=p.d*(r+0.5)/rows, sh=((s.t*p.u+r*gap*0.37)%gap+gap)%gap;
+        for(let x=-L-gap+sh;x<2*L;x+=gap){ ctx.moveTo(x,yy); ctx.lineTo(x+dash,yy); } }
+      ctx.stroke(); ctx.restore(); }
+    NB.hatchRect(ctx,v,-L,-p.d*0.06,2*L,0,{gap:7,alpha:0.4});
+    NB.hatchRect(ctx,v,-L,p.d,2*L,p.d*1.06,{gap:7,alpha:0.4});
     ctx.strokeStyle=v.c('--ink-2'); ctx.lineWidth=v.lw(2);
     ctx.beginPath(); ctx.moveTo(-L,0); ctx.lineTo(2*L,0); ctx.moveTo(-L,p.d); ctx.lineTo(2*L,p.d); ctx.stroke();
     v.label(ctx,'свой берег',-L*0.35,0,0,16,v.c('--ink-3'));
@@ -6372,12 +6563,27 @@ circular:{
     const v0=p.v0||0, a=p.at||0;
     if(Math.abs(a)<1e-12) return v0>0?L/v0:Infinity;
     const D=v0*v0+2*a*L; if(D<0) return Infinity; const t=(-v0+Math.sqrt(D))/a; return t>0?t:Infinity; },
-  init(p){ return {t:0,phi:0,trail:[],event:null,__stop:null}; },
+  init(p){ return {t:0,phi:0,trail:[],event:null,__stop:null,tr:[[0,p.R,0,this.kin(p,0).ac]]}; },
   put(s,p,t){
     const K=this.kin(p,t);
     s.t=t; s.phi=p.mode==='acc'?K.sgn*K.path/p.R:K.sgn*K.w*t;
     if(p.trail){ s.trail.push([p.R*Math.cos(s.phi),p.R*Math.sin(s.phi)]);
       if(s.trail.length>4000) s.trail.shift(); }
+    NB.rec(s,[t,p.R*Math.cos(s.phi),p.R*Math.sin(s.phi),K.ac],Math.min(0.04,this.kin(p,0).T/120||0.04),250);
+  },
+  /* Поле тетради: проекции x(t) = R·cos φ и y(t) = R·sin φ — гармонические
+     колебания; центростремительное ускорение aₙ = v²/R */
+  margin(s,p){
+    const F=NB.fmt, K=this.kin(p,s.t), K0=this.kin(p,0), T=Math.max(s.t,p.turns>0?this.tTurns(p,p.turns):(isFinite(K0.T)?Math.min(2*K0.T,60):6));
+    const ang=t=>{ const k=this.kin(p,t); return p.mode==='acc'?k.sgn*k.path/p.R:k.sgn*k.w*t; };
+    const lines=[{t:`aₙ = v²/R = ${F(K.v)}²/${F(p.R)} = ${F(K.ac)} м/с²`,c:'live'},
+      {t:`ω = v/R = ${F(K.w)} рад/с,  T = 2πR/v = ${F(K.T)} с`,c:'ink'}];
+    if(p.mode==='acc') lines.push({t:`aτ = ${F(K.at)},  |a| = √(aτ² + aₙ²) = ${F(K.a)} м/с²`,c:'ink'});
+    return { lines, plots:[
+      {title:'проекции x(t) = R·cos φ, y(t) = R·sin φ, м',xl:'t, с',x0:0,x1:T,y0:-p.R,y1:p.R,dot:[s.t,p.R*Math.cos(s.phi)],
+       series:[{pts:NB.col(s,1),kind:'live'},{pts:NB.col(s,2),kind:'live'},{f:t=>p.R*Math.cos(ang(t)),kind:'theory'},{f:t=>p.R*Math.sin(ang(t)),kind:'theory'}]},
+      {title:'aₙ(t) = v²/R, м/с²',xl:'t, с',x0:0,x1:T,y0:0,dot:[s.t,K.ac],
+       series:[{pts:NB.col(s,3),kind:'live'},{f:t=>this.kin(p,t).ac,kind:'theory'}]} ]};
   },
   step(s,dt,p){
     if(s.event) return;
@@ -6553,7 +6759,24 @@ newton2:{
     const n=this.N(p);
     const b=[0,1,2].map(i=>({x:[p.x1,p.x2,p.x3][i], v:[p.v1,p.v2,p.v3][i], a:0, fr:0, N:0,
       x0:[p.x1,p.x2,p.x3][i], path:0}));   // x0 — старт, path — пройденный путь
-    return {t:0,b,n,hits:0,dE:0,p0:this.mom(p,b,n),slip:false,event:null,__stop:null};
+    return {t:0,b,n,hits:0,dE:0,p0:this.mom(p,b,n),slip:false,event:null,__stop:null,tr:[]};
+  },
+  /* Поле тетради: трение покоя подстраивается под тягу, пока не упрётся в
+     μs·N, потом сразу падает до μd·N — «срыв». Пороги — пунктиром. */
+  margin(s,p){
+    const F=NB.fmt, n=this.N(p), i=this.targetOf(p)-1, b=s.b[i], m=this.mass(p,i), al=p.alpha*Math.PI/180;
+    const Fe=this.Fv(p,s.t), Fx=Fe*Math.cos(al), N=Math.max(0,m*p.g-Fe*Math.sin(al)), rough=this.rough(p,i);
+    const lines=[{t:`F·cosα = ${F(Fx)} Н,  N = mg − F·sinα = ${F(N)} Н`,c:'ink'}];
+    if(rough) lines.push({t:`покой: Fтр ≤ μs·N = ${F(p.mus*N)} Н,  скольжение: μd·N = ${F(p.mud*N)} Н`,c:'theory'});
+    lines.push({t:`a = (F·cosα + Fтр)/m = (${F(Fx)} ${b.fr<0?'−':'+'} ${F(Math.abs(b.fr))})/${F(m)} = ${F(b.a)} м/с²`,c:'live'});
+    if(n>1) lines.push({t:`импульс системы ${F(this.mom(p,s.b,n))} кг·м/с, ударов ${s.hits}`,c:'ink'});
+    const T=Math.max(s.t,p.tStop>0?p.tStop:(p.Flaw==='ramp'?Math.max(4,1.5*(rough?p.mus*m*p.g:10)/Math.max(p.Fa*Math.cos(al),1e-9)):6));
+    const S=j=>NB.col(s,j);
+    const vs=[]; for(let k=0;k<n;k++) vs.push({pts:S(3+k),kind:'live',color:k?css('--second'):null});
+    return { lines, plots:[
+      {title:`тяга F·cosα и трение |Fтр| тела ${i+1}, Н`,xl:'t, с',x0:0,x1:T,y0:0,
+       series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')}].concat(rough?[{f:()=>p.mus*N,kind:'theory'},{f:()=>p.mud*N,kind:'theory'}]:[])},
+      {title:'скорости тел v(t), м/с: наклон — ускорение',xl:'t, с',x0:0,x1:T,series:vs} ]};
   },
   mom(p,b,n){ let s=0; for(let i=0;i<n;i++) s+=this.mass(p,i)*b[i].v; return s; },
   kin(p,b,n){ let s=0; for(let i=0;i<n;i++) s+=0.5*this.mass(p,i)*b[i].v**2; return s; },
@@ -6619,6 +6842,7 @@ newton2:{
         }
       }
     }
+    { const i=this.targetOf(p)-1, Fe=this.Fv(p,s.t); NB.rec(s,[s.t,Fe*Math.cos(al),Math.abs(s.b[i].fr)].concat(s.b.slice(0,n).map(q=>q.v)),0.04,250); }
     if(p.stopRest && !(s.done&&s.done.rest) && s.t>0.3 &&
        s.b.slice(0,n).every(b=>Math.abs(b.v)<1e-4)){
       s.event={t,type:'rest'};
@@ -6804,7 +7028,27 @@ incline:{
     const L=this.Leff(s0,p);
     if(p.start==='bottom'){ s0.s=L; s0.v=-(p.v0||0); } else { s0.s=0; s0.v=p.v0||0; }
     s0.s0=s0.s; if(Math.abs(s0.v)>1e-9){ s0.slipped=true; s0.thSlip=p.auto?p.th:null; }
+    s0.tr=[[0,s0.s,s0.v]];
     return s0; },
+  /* ускорение бруска (+ вниз по склону) при угле deg, если он уже едет вниз */
+  aDown(p,deg){ const th=deg*Math.PI/180, m2=p.m2||0; return (p.m*p.g*(Math.sin(th)-p.mud*Math.cos(th))-m2*p.g)/(p.m+m2); },
+  /* Поле тетради: s(t) — парабола с a = g(sinθ − μd·cosθ); ускорение как
+     функция угла — с порогом срыва tg θ = μs */
+  margin(s,p){
+    const F=NB.fmt, f=this.forces(s,p), deg=this.ang(s,p), m2=p.m2||0, thS=Math.atan(p.mus)*180/Math.PI;
+    const lines=[{t:`N = mg·cosθ = ${F(f.N)} Н,  mg·sinθ = ${F(f.along)} Н`,c:'ink'},
+      m2>0?{t:`a = (mg·sinθ − m₂g + Fтр)/(m + m₂) = ${F(f.a)} м/с²`,c:'live'}
+          :{t:`a = g(sinθ ∓ μd·cosθ) = ${F(f.a)} м/с²`,c:'live'},
+      {t:`срыв из покоя при tg θ = μs: θ = ${F(thS)}°`,c:'theory'}];
+    const L=this.Leff(s,p), T=Math.max(s.t,p.tStop>0?p.tStop:6);
+    const a0=this.forces({t:0,s:s.s0,v:(s.tr[0]||[0,0,0])[2],thSlip:null},p).a, v0=(s.tr[0]||[0,0,0])[2];
+    const simple=!p.auto&&m2===0&&(v0>=0);
+    return { lines, plots:[
+      {title:'путь вдоль склона s(t), м (от вершины)',xl:'t, с',x0:0,x1:T,y0:0,y1:L,dot:[s.t,s.s],
+       series:[{pts:NB.col(s,1),kind:'live'}].concat(simple&&a0>0||v0>0?[{f:t=>{ const q=s.s0+v0*t+a0*t*t/2; return q>L?NaN:q; },kind:'theory'}]:[])},
+      {title:'ускорение вниз a(θ), м/с²: левее порога брусок стоит',xl:'θ, °',x0:0,x1:85,y0:0,y1:p.g,dot:[deg,Math.max(0,f.a)],
+       series:[{f:d=>d<thS&&m2===0?0:Math.max(0,this.aDown(p,d)),kind:'theory'}]} ]};
+  },
   step(s,dt,p){
     if(s.event) return;
     let t=s.t+dt;
@@ -6835,7 +7079,7 @@ incline:{
         s.v=s.event?s.v:0; return; }
       if(s.s<=0&&s.v<0){ s.s=0; s.stopped=true; s.event={t:s.t,type:'top'}; s.__stop=`Брусок дошёл до вершины: t = ${s.t.toFixed(3)} с, v = ${(-s.v).toFixed(2)} м/с`; return; }
     }
-    s.t=t;
+    s.t=t; NB.rec(s,[s.t,s.s,s.v],0.04,250);
     if(p.tStop>0&&t>=p.tStop){ s.event={t,type:'time'}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; }
   },
   geom(s,p){                       // положение бруска на плоскости (вершина в (0,H))
@@ -7020,7 +7264,34 @@ loop:{
           s.__stop=`Отрыв: t = ${s.t.toFixed(3)} с, высота ${hgt.toFixed(3)} м, скорость ${o.v.toFixed(3)} м/с, угол ${o.angle.toFixed(1)}°`; return; }
       }
     }
+    { const o=this.stateOf(s,p); NB.rec(s,[s.t,isFinite(o.angle)&&!s.flight?o.angle:NaN,o.N/(p.m*p.g),p.m*o.v*o.v/2,p.m*p.g*o.y],0.02,300); }
     if(p.tStop>0&&s.t>=p.tStop-1e-9){ s.event={type:'time',t:s.t}; s.__stop=`Остановка по времени: t = ${s.t.toFixed(2)} с`; } },
+  /* N/mg как функция угла по закону сохранения энергии (без отрыва):
+     петля и нить — угол от нижней точки, сфера — от вершины */
+  nTheory(p,deg){ const f=deg*Math.PI/180, R=p.R, g=p.g, v0=p.v0||0;
+    if(p.mode==='loop'){ const v2=v0*v0+2*g*(p.h-(R-R*Math.cos(f))); return v2<0?NaN:v2/(g*R)+Math.cos(f); }
+    if(p.mode==='sphere'){ const f0=v0>0?0:0.02, v2=v0*v0+2*g*R*(Math.cos(f0)-Math.cos(f)); return Math.cos(f)-v2/(g*R); }   // старт — с лёгким толчком, как в init
+    const y0=-R*Math.cos(p.th0*Math.PI/180), v2=v0*v0+2*g*(y0+R*Math.cos(f)); return v2<0?NaN:v2/(g*R)+Math.cos(f); },
+  /* Поле тетради: где N/mg пересекает ноль — там отрыв. Энергия: Ek и Ep
+     перетекают, сумма — горизонталь. */
+  margin(s,p){
+    const F=NB.fmt, o=this.stateOf(s,p), m=p.m, g=p.g, R=p.R;
+    const E=m*(o.v*o.v/2+g*o.y), lines=[];
+    if(p.mode==='loop') lines.push({t:`v² = v₀² + 2g(h − y) = ${F(o.v*o.v)} м²/с²`,c:'live'},
+      {t:`N = m(v²/R + g·cosφ) = ${F(o.N)} Н`,c:'live'},{t:`петля без отрыва при h ≥ 2,5R = ${F(2.5*R)} м (v₀ = 0)`,c:'theory'});
+    else if(p.mode==='sphere') lines.push({t:`N = m(g·cosφ − v²/R) = ${F(o.N)} Н`,c:'live'},{t:`отрыв при cosφ = 2/3: φ = 48,2°, высота 2R/3 над центром`,c:'theory'});
+    else lines.push({t:`T = m(v²/R + g·cosφ) = ${F(o.N)} Н`,c:'live'},{t:`полный оборот при v_низ ≥ √(5gR) = ${F(Math.sqrt(5*g*R))} м/с`,c:'theory'});
+    lines.push({t:`E = mv²/2 + mgy = ${F(E)} Дж (было ${F(s.E0)})`,c:'ink'});
+    const rng=p.mode==='loop'?[0,360]:p.mode==='sphere'?[0,90]:[0,180];
+    const pts=(s.tr||[]).filter(r=>isFinite(r[1])).map(r=>[r[1]>180&&p.mode==='thread'?360-r[1]:Math.abs(r[1]),r[2]]);
+    const T=Math.max(s.t,0.5);
+    return { lines, plots:[
+      {title:`${p.mode==='thread'?'T':'N'}/mg от угла: ноль — отрыв`,xl:'φ, °',x0:rng[0],x1:rng[1],
+       series:[{pts,kind:'live'},{f:d=>this.nTheory(p,d),kind:'theory'},{f:()=>0,kind:'theory'}]},
+      {title:'энергия: Ek, Ep и сумма, Дж',xl:'t, с',x0:0,x1:T,
+       series:[{pts:NB.col(s,3),kind:'live'},{pts:NB.col(s,4),kind:'live',color:css('--second')},
+               {pts:(s.tr||[]).map(r=>[r[0],r[3]+r[4]]),kind:'theory'}]} ]};
+  },
   readouts(s,p){ const s2=this.stateOf(s,p), E=p.m*(s2.v*s2.v/2+p.g*s2.y);
     return [['t',s.t,'с'],['скорость v',s2.v,'м/с'],['высота y',s2.y,'м'],
       [p.mode==='thread'?'натяжение нити T':'сила реакции N',s2.N,'Н'],[p.mode==='thread'?'T / mg':'N / mg',s2.N/(p.m*p.g),''],
@@ -7122,6 +7393,19 @@ conical:{
       if(t>=te&&!(s.done&&s.done.turns)){ s.t=te; s.phi=K.w*te; s.event={t:te,type:'turns'};
         s.__stop=`Пройдено ${p.turns} оборот(а): t = ${te.toFixed(3)} с (период T = ${K.per.toFixed(3)} с)`; return; } }
     s.t=t; s.phi=K.w*t;
+  },
+  /* Поле тетради: круг задаёт угол — от него зависят период и натяжение.
+     Чем круче нить, тем быстрее вращение и тем сильнее натяжение. */
+  margin(s,p){
+    const F=NB.fmt, K=this.kin(p), per=d=>2*Math.PI*Math.sqrt(p.L*Math.cos(d*Math.PI/180)/p.g);
+    return { lines:[
+      {t:`T·cosθ = mg,  T·sinθ = mv²/R  ⇒  tgθ = v²/(gR)`,c:'ink'},
+      {t:`T = mg/cosθ = ${F(p.m*p.g)}/${F(Math.cos(K.th))} = ${F(K.T)} Н`,c:'live'},
+      {t:`v = √(gR·tgθ) = ${F(K.v)} м/с,  R = L·sinθ = ${F(K.R)} м`,c:'live'},
+      {t:`период 2π√(L·cosθ/g) = ${F(K.per)} с, от m не зависит`,c:'theory'} ],
+      plots:[
+      {title:'период обращения от угла, с',xl:'θ, °',x0:0,x1:85,y0:0,dot:[p.th,K.per],series:[{f:per,kind:'theory'}]},
+      {title:'натяжение в весах T/mg = 1/cosθ',xl:'θ, °',x0:0,x1:80,y0:0,y1:6,dot:[p.th,K.T/(p.m*p.g)],series:[{f:d=>1/Math.cos(d*Math.PI/180),kind:'theory'}]} ]};
   },
   /* Проекция 3D → 2D: экранный вектор = (X, Y + kZ). Через неё нужно пропускать
      и координаты, и СИЛЫ — иначе сумма сил на экране получается неверной.        */
@@ -7312,6 +7596,7 @@ orbit:{
         if(s.ksecs.length>12) s.ksecs.shift(); }
     }
     s.rmin=Math.min(s.rmin,r); s.rmax=Math.max(s.rmax,r);
+    NB.rec(s,[s.t,r/1e6,Math.hypot(s.vx,s.vy)/1e3],0.1,300);
     if(p.trail){ s.trail.push([s.x,s.y]); if(s.trail.length>6000) s.trail.shift(); }
     // счётчик витков по накоплению угла
     const ang=Math.atan2(s.y,s.x);
@@ -7328,6 +7613,22 @@ orbit:{
       s.__stop=`Пройдено ${p.turns} витк(а): t = ${s.t.toFixed(2)} ч`; return; }
   },
   anchors(s,p){ return [{x:0,y:0},{x:s.x,y:s.y}]; },
+  /* Поле тетради: r(t) мечется между перигеем и апогеем, которые заданы
+     энергией и моментом импульса; скорость в каждой точке — по формуле
+     vis-viva v² = μ(2/r − 1/a). Пунктир — формулы, линия — интегрирование. */
+  margin(s,p){
+    const F=NB.fmt, o=this.orbitInfo(s,p), mu=o.S.mu, ell=o.e<1&&o.a>0;
+    const rp=ell?o.a*(1-o.e)/1e6:NaN, ra=ell?o.a*(1+o.e)/1e6:NaN, T=Math.max(s.t,ell?Math.min(2.2*o.T/3600,1e4):24);
+    const lines=[{t:`v² = μ(2/r − 1/a) = ${F(o.v/1e3)}² (км/с)²`,c:'live'},
+      ell?{t:`T = 2π√(a³/μ) = ${F(o.T/3600)} ч,  e = ${F(o.e)}`,c:'theory'}:{t:`e = ${F(o.e)} ≥ 1 — орбита незамкнута`,c:'theory'},
+      {t:`E = v²/2 − μ/r = ${F(o.E/1e6)} МДж/кг,  L/2 = ${F(o.L/2e10)}·10¹⁰ м²/с`,c:'ink'}];
+    const visviva=r=>{ const v2=mu*(2/(r*1e6)-1/o.a); return v2>0?Math.sqrt(v2)/1e3:NaN; };
+    return { lines, plots:[
+      {title:'расстояние r(t), 10³ км: между перигеем и апогеем',xl:'t, ч',x0:0,x1:T,y0:0,
+       series:[{pts:NB.col(s,1),kind:'live'}].concat(ell?[{f:()=>rp,kind:'theory'},{f:()=>ra,kind:'theory'}]:[])},
+      {title:'скорость v(t), км/с; пунктир — v²= μ(2/r − 1/a)',xl:'t, ч',x0:0,x1:T,y0:0,
+       series:[{pts:NB.col(s,2),kind:'live'},{pts:(s.tr||[]).map(r=>[r[0],visviva(r[1])]),kind:'theory'}]} ]};
+  },
   /* геометрия орбиты из энергии и момента импульса */
   orbitInfo(s,p){
     const S=this.si(p), r=Math.hypot(s.x,s.y), v=Math.hypot(s.vx,s.vy);
@@ -7541,7 +7842,7 @@ energy:{
       if(p.trail){ s.trail.push([s.x,s.y]); if(s.trail.length>2000) s.trail.shift(); }
     }
     else if(p.mode==='spring'){
-      // гармонические колебания, velocity Verlet (сохраняет энергию точно)
+      // гармонические колебания, velocity Verlet: энергия дрожит на ≈(ωΔt)²/4, но не уплывает
       const a1=-p.k*s.x/p.m;
       s.x+=s.v*dt+0.5*a1*dt*dt;
       const a2=-p.k*s.x/p.m;
@@ -7580,6 +7881,37 @@ energy:{
       }
     }
     if(s.E0===null) s.E0=this.energies(s,p).tot;
+    { const E=this.energies(s,p); NB.rec(s,[s.t,E.Ek,E.Ep+E.Eel,E.Eth,this.coord(s,p)],0.03,300); }
+  },
+  /* координата для энергетической диаграммы: высота, удлинение или путь */
+  coord(s,p){ return p.mode==='hill'?s.y:p.mode==='slope'?s.sp:s.x; },
+  /* Поле тетради. Сверху — энергетическая диаграмма: потенциальная энергия
+     как функция координаты и уровень полной энергии; тело может быть только
+     там, где U ≤ E, а Eкин — расстояние от кривой до уровня. Снизу — энергии
+     во времени: перетекают, сумма (с теплом) постоянна. */
+  margin(s,p){
+    const F=NB.fmt, E=this.energies(s,p), E0=s.E0==null?E.tot:s.E0, m=p.m, g=p.g, c=this.coord(s,p);
+    let lines, P1;
+    if(p.mode==='hill'){ const top=p.h0+Math.max(0,p.v0h)**2/(2*g);
+      lines=[{t:`mv²/2 + mgh = ${F(E.Ek)} + ${F(E.Ep)} = ${F(E.tot)} Дж`,c:'live'},{t:`высшая точка h = h₀ + v₀²/2g = ${F(top)} м`,c:'theory'}];
+      P1={title:'U(h) = mgh и уровень E, Дж',xl:'h, м',x0:0,x1:Math.max(top,0.1)*1.1,y0:0,dot:[c,E.Ep],series:[{f:h=>m*g*h,kind:'live'},{f:()=>E0,kind:'theory'}]}; }
+    else if(p.mode==='spring'){ const A=Math.abs(p.x0);
+      lines=[{t:`mv²/2 + kx²/2 = ${F(E.Ek)} + ${F(E.Eel)} = ${F(E.tot)} Дж`,c:'live'},{t:`точки поворота x = ±${F(A)} м, v_max = x₀√(k/m) = ${F(A*Math.sqrt(p.k/m))} м/с`,c:'theory'}];
+      P1={title:'U(x) = kx²/2 и уровень E: яма',xl:'x, м',x0:-1.4*A-0.1,x1:1.4*A+0.1,y0:0,y1:E0*1.6+1e-9,dot:[c,E.Eel],series:[{f:x=>p.k*x*x/2,kind:'live'},{f:()=>E0,kind:'theory'}]}; }
+    else if(p.mode==='slope'){ const {a,L}=this.slopeOf(p);
+      lines=[{t:`mgh = Eкин + Q,  Q = μN·s = ${F(E.Eth)} Дж`,c:'live'},{t:`на склоне a = g(sinα − μcosα) = ${F(g*(Math.sin(a)-p.muS*Math.cos(a)))} м/с²`,c:'theory'}];
+      const Emech=sp=>{ const sl=Math.min(sp,L), fl=Math.max(0,sp-L); return m*g*p.hs-p.muS*m*g*Math.cos(a)*sl-p.muS*m*g*fl; };
+      const X=Math.max(L*1.5,c*1.2);
+      P1={title:'механическая энергия вдоль пути, Дж: убывает на μN',xl:'s, м',x0:0,x1:X,y0:0,y1:E0,dot:[c,E.Ek+E.Ep],
+          series:[{f:sp=>{ const e=Emech(sp); return e<0?NaN:e; },kind:'theory'},{f:sp=>m*g*this.slopePoint(p,sp).y,kind:'live'}]}; }
+    else { const Ls=p.v0f*p.v0f/(2*p.mu*g);
+      lines=[{t:`mv₀²/2 = μmg·L  ⇒  L = v₀²/(2μg) = ${F(Ls)} м`,c:'theory'},{t:`тепло Q = μmg·x = ${F(E.Eth)} Дж из ${F(E0)}`,c:'live'}];
+      P1={title:'Eкин(x) = E₀ − μmg·x, Дж: прямая до нуля',xl:'x, м',x0:0,x1:Ls*1.1,y0:0,y1:E0,dot:[c,E.Ek],series:[{f:x=>x>Ls?NaN:E0-p.mu*m*g*x,kind:'theory'}]}; }
+    const T=Math.max(s.t,p.tStop>0?p.tStop:3);
+    return { lines, plots:[P1,
+      {title:'энергии во времени, Дж: Eкин, U, тепло; пунктир — сумма',xl:'t, с',x0:0,x1:T,y0:0,
+       series:[{pts:NB.col(s,1),kind:'live'},{pts:NB.col(s,2),kind:'live',color:css('--second')},{pts:NB.col(s,3),kind:'live',color:css('--ink-3')},
+               {pts:(s.tr||[]).map(r=>[r[0],r[1]+r[2]+r[3]]),kind:'theory'}]} ]};
   },
   anchors(s,p){
     if(p.mode==='hill') return [{x:0,y:0},{x:0,y:s.y},{x:0,y:p.h0}];
@@ -7759,7 +8091,7 @@ cmass:{
   hit_(p){ const V=p.mb*p.vb/(p.mb+p.Mb); return {V,h:V*V/(2*p.g),tI:0.25}; },
   init(p){ const s={t:0,event:null,__stop:null};
     if(p.mode==='pend'){ s.th=0; s.w=0; s.hit_=false; s.max=0; }
-    return s; },
+    this.recCM(s,p); return s; },
   step(s,dt,p){ if(s.event) return; let t=s.t+dt; if(p.tStop>0) t=Math.min(t,p.tStop);
     if(p.mode==='boat'){ const T=p.Lb/p.u; if(p.stopEnd&&t>=T&&s.t<T){ s.t=T; s.event={type:'end',t:T}; s.__stop=`Человек дошёл до конца лодки: t = ${T.toFixed(2)} с, лодка сместилась на ${this.boat(p,T).X.toFixed(3)} м`; return; } }
     if(p.mode==='shell'){ const K_=this.projectile(p); if(p.stopEnd&&t>=K_.T&&s.t<K_.T){ s.t=K_.T; s.event={type:'land',t:K_.T};
@@ -7772,7 +8104,35 @@ cmass:{
         if(p.stopEnd&&s.w>0&&w1<=0){ const d=s.w/(s.w-w1); s.th=s.th+(th1-s.th)*d; s.w=0; s.t=tk-h*(1-d); s.max=s.th;
           s.event={type:'max',t:s.t}; s.__stop=`Наибольшее отклонение: ${(s.th*180/Math.PI).toFixed(2)}°, подъём ${(p.Lp*(1-Math.cos(s.th))).toFixed(4)} м`; return; }
         s.th=th1; s.w=w1; s.max=Math.max(s.max,s.th); } }
-    s.t=t; if(p.tStop>0&&t>=p.tStop){ s.event={type:'time',t}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; } },
+    s.t=t; this.recCM(s,p); if(p.tStop>0&&t>=p.tStop){ s.event={type:'time',t}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; } },
+  /* ряд для поля: [t, тело 1, тело 2, центр масс] по горизонтали; у маятника — [t, высота, —, —] */
+  recCM(s,p){ const t=s.t;
+    if(p.mode==='boat'){ const L_=this.boat(p,t); NB.rec(s,[t,L_.X+p.Lb/2,L_.xh,(p.M*(L_.X+p.Lb/2)+p.mh*L_.xh)/(p.M+p.mh)],0.03,300); }
+    else if(p.mode==='shell'){ const a=this.fragment(p,0,t), b=this.fragment(p,1,t); NB.rec(s,[t,a.x,b.x,p.fr*a.x+(1-p.fr)*b.x],0.03,300); }
+    else NB.rec(s,[t,p.Lp*(1-Math.cos(s.th)),0,0],0.01,300); },
+  /* Поле тетради: центр масс замкнутой системы движется так, будто внутренних
+     сил нет — у лодки стоит, у снаряда летит равномерно по x. Маятник:
+     импульс сохраняется в ударе, энергия — после него. */
+  margin(s,p){
+    const F=NB.fmt, S=j=>NB.col(s,j);
+    if(p.mode==='boat'){ const T=p.Lb/p.u, d=p.mh*p.Lb/(p.mh+p.M), L_=this.boat(p,s.t), x0=(p.M*p.Lb/2)/(p.M+p.mh);
+      return { lines:[{t:`MX + m(X + s) = const  ⇒  X = −m·s/(m + M)`,c:'ink'},
+        {t:`лодка: ${F(L_.X)} м, в конце −mL/(m + M) = ${F(-d)} м`,c:'live'}],
+        plots:[{title:'по горизонтали, м: лодка, человек, центр масс',xl:'t, с',x0:0,x1:Math.max(T*1.15,s.t),
+          series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')},{pts:S(3),kind:'live',color:css('--ink-3')},{f:()=>x0,kind:'theory'}]}] }; }
+    if(p.mode==='shell'){ const K_=this.projectile(p), T=K_.T;
+      return { lines:[{t:`x ЦМ = vₓ·t = ${F(K_.vx)}·t — разрыв его не сбивает`,c:'theory'},
+        {t:`осколки: v₁ = ${F(K_.v1)}, v₂ = (vₓ − f·v₁)/(1 − f) = ${F(K_.v2)} м/с`,c:'live'},
+        {t:`падают в ${F(K_.xt+K_.v1*K_.tf)} и ${F(K_.xt+K_.v2*K_.tf)} м,  ЦМ в ${F(2*K_.xt)} м`,c:'ink'}],
+        plots:[{title:'x осколков и центра масс, м; пунктир — vₓ·t',xl:'t, с',x0:0,x1:T,
+          series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')},{pts:S(3),kind:'live',color:css('--ink-3')},{f:t=>K_.vx*t,kind:'theory'}]}] }; }
+    const U_=this.hit_(p), M=p.mb+p.Mb, E1=p.mb*p.vb*p.vb/2, E2=M*U_.V*U_.V/2;
+    return { lines:[{t:`удар: mv = (m + M)V  ⇒  V = ${F(U_.V)} м/с`,c:'live'},
+      {t:`подъём h = V²/2g = ${F(U_.h)} м`,c:'theory'},
+      {t:`в тепло ушло ${F(E1-E2)} Дж из ${F(E1)} (${F(100*(1-E2/E1))} %)`,c:'ink'}],
+      plots:[{title:'высота бруска h(t), м; пунктир — V²/2g',xl:'t, с',x0:0,x1:Math.max(s.t,U_.tI+Math.PI*Math.sqrt(p.Lp/p.g)),y0:0,
+        series:[{pts:S(1),kind:'live'},{f:()=>U_.h,kind:'theory'}]}] };
+  },
   boat(p,t){ const sp=Math.min(p.u*t,p.Lb), X=-p.mh*sp/(p.mh+p.M); return {sp,X,xh:X+sp,v:t<p.Lb/p.u?-p.mh*p.u/(p.mh+p.M):0}; },
   readouts(s,p){ const out=[['t',s.t,'с']];
     if(p.mode==='boat'){ const L_=this.boat(p,s.t), cm=(p.M*(L_.X+p.Lb/2)+p.mh*L_.xh)/(p.M+p.mh);
@@ -7875,7 +8235,27 @@ rotor:{
     const d=this.dyn(p);
     if(p.stopH&&Math.abs(d.a)>1e-12){ const th=Math.sqrt(2*p.h/Math.abs(d.a)); if(t>=th&&s.t<th){ s.t=th; const P_=this.path_(p,th);
       s.event={type:'h',t:th}; s.__stop=`Груз прошёл ${p.h} м: t = ${th.toFixed(3)} с, v = ${Math.abs(P_.v).toFixed(3)} м/с`; return; } }
-    s.t=t; if(p.tStop>0&&t>=p.tStop){ s.event={type:'time',t}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; } },
+    s.t=t; { const e=this.split(p,t); NB.rec(s,[t,e.tr,e.rot,e.dU,this.path_(p,t).v],0.02,300); }
+    if(p.tStop>0&&t>=p.tStop){ s.event={type:'time',t}; s.__stop=`Остановка по времени: t = ${t.toFixed(2)} с`; } },
+  /* энергия, потерянная грузами, делится на поступательную и вращательную */
+  split(p,t){ const P_=this.path_(p,t), v=P_.v, k=this.k(p), sd=Math.abs(P_.s);
+    if(p.mode==='atwood') return {tr:(p.m1+p.m2)*v*v/2, rot:k*p.m0*v*v/2, dU:(p.m1-p.m2)*p.g*P_.s};
+    if(p.mode==='unwind') return {tr:p.m1*v*v/2, rot:k*p.m0*v*v/2, dU:p.m1*p.g*sd};
+    return {tr:p.m0*v*v/2, rot:k*p.m0*p.R*p.R*P_.ω*P_.ω/2, dU:p.m0*p.g*sd}; },
+  /* Поле тетради: ускорение меньше, чем без блока — часть энергии уходит во
+     вращение. Поступательная + вращательная = потеря потенциальной. */
+  margin(s,p){
+    const F=NB.fmt, d=this.dyn(p), k=this.k(p), e=this.split(p,s.t), S=j=>NB.col(s,j);
+    const T=Math.max(s.t,p.stopH&&Math.abs(d.a)>1e-12?Math.sqrt(2*p.h/Math.abs(d.a)):3);
+    const fm=p.mode==='atwood'?`a = (m₁ − m₂)g/(m₁ + m₂ + k·m₀) = ${F(d.a)} м/с²`
+      :p.mode==='unwind'?`a = m₁g/(m₁ + k·m₀) = ${F(d.a)} м/с²`:`a = g/(1 + kR²/r²) = ${F(d.a)} м/с²`;
+    return { lines:[{t:fm,c:'live'},{t:`I = k·m₀R², k = ${F(k)};  вращение забрало ${F(e.tr+e.rot>0?100*e.rot/(e.tr+e.rot):0)} %`,c:'ink'},
+      {t:`Eпост + Eвращ = ${F(e.tr)} + ${F(e.rot)} = ${F(e.tr+e.rot)} Дж = ΔU`,c:'theory'}],
+      plots:[{title:'энергии, Дж: поступательная, вращения; пунктир — потеря U',xl:'t, с',x0:0,x1:T,y0:0,
+        series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')},{pts:S(3),kind:'theory'}]},
+        {title:'скорость груза v(t), м/с; пунктир — без блока',xl:'t, с',x0:0,x1:T,
+        series:[{pts:S(4),kind:'live'},{f:t=>(p.mode==='atwood'?(p.m1-p.m2)/(p.m1+p.m2):1)*p.g*t,kind:'theory'}]} ]};
+  },
   readouts(s,p){ const P_=this.path_(p,s.t);
     return [['t',s.t,'с'],['путь груза',Math.abs(P_.s),'м'],['скорость груза',Math.abs(P_.v),'м/с'],['угловая скорость блока',Math.abs(P_.ω),'рад/с'],['обороты блока',Math.abs(P_.φ)/(2*Math.PI),'']]; },
   graphs:[{label:'Скорость груза',unit:'м/с',series:['v'],get(s,p){ return [Math.abs(SIMS.rotor.path_(p,s.t).v),null]; }}],
@@ -8024,6 +8404,33 @@ econs:{
       }
       if(s.trail){ s.trail.push([s.x,s.y]); if(s.trail.length>4000) s.trail.shift(); }
     }
+    { const E=this.energies(s,p), q=p.exp==='collide'?[p.m1*s.v1,p.m2*s.v2]:p.exp==='spring'?[s.x,0]:[Math.hypot(s.x,s.y)/1e6,0];
+      NB.rec(s,[s.t,E.Ek,E.Ep+E.Eel,E.Eth,q[0],q[1]],p.exp==='orbit'?0.1:0.03,300); }
+  },
+  /* Поле тетради: что сохраняется в каждом опыте. Пружина — яма U(x);
+     удар — импульсы тел и их сумма (ступенька у каждого, сумма ровная);
+     орбита — Eкин и Eпот на килограмм, сумма отрицательна и постоянна. */
+  margin(s,p){
+    const F=NB.fmt, E=this.energies(s,p), T=Math.max(s.t,p.tStop>0?p.tStop:(p.exp==='orbit'?24:3)), S=j=>NB.col(s,j);
+    let lines, P1;
+    if(p.exp==='spring'){ const A=Math.abs(p.x0), E0=p.k*p.x0*p.x0/2;
+      lines=[{t:`mv²/2 + kx²/2 = ${F(E.Ek)} + ${F(E.Eel)} = ${F(E.tot)} Дж`,c:'live'},{t:`kx₀²/2 = ${F(E0)} Дж — столько и всегда`,c:'theory'}];
+      P1={title:'U(x) = kx²/2 и уровень E: яма',xl:'x, м',x0:-1.4*A-0.1,x1:1.4*A+0.1,y0:0,y1:E0*1.6+1e-9,dot:[s.x,E.Eel],series:[{f:x=>p.k*x*x/2,kind:'live'},{f:()=>E0,kind:'theory'}]}; }
+    else if(p.exp==='collide'){ const P0=p.m1*p.u1+p.m2*p.u2, M=p.m1+p.m2;
+      const u1=((p.m1-p.e*p.m2)*p.u1+(1+p.e)*p.m2*p.u2)/M, u2=((p.m2-p.e*p.m1)*p.u2+(1+p.e)*p.m1*p.u1)/M;
+      lines=[{t:`m₁v₁ + m₂v₂ = ${F(p.m1*s.v1)} + ${F(p.m2*s.v2)} = ${F(p.m1*s.v1+p.m2*s.v2)} кг·м/с`,c:'live'},
+        {t:`после удара: v₁ = ${F(u1)}, v₂ = ${F(u2)} м/с (e = ${F(p.e)})`,c:'theory'},
+        {t:`в тепло (1 − e²)·μΔv²/2 = ${F((1-p.e*p.e)*(p.m1*p.m2/M)*(p.u1-p.u2)**2/2)} Дж`,c:'theory'}];
+      P1={title:'импульсы тел и сумма, кг·м/с: сумма не меняется',xl:'t, с',x0:0,x1:T,
+          series:[{pts:S(4),kind:'live'},{pts:S(5),kind:'live',color:css('--second')},{f:()=>P0,kind:'theory'}]}; }
+    else { const o=E, Sg=this.si(p), r=Math.hypot(s.x,s.y);
+      lines=[{t:`v²/2 − GM/r = ${F(o.Ek)} ${o.Ep<0?'−':'+'} ${F(Math.abs(o.Ep))} = ${F(o.tot)} МДж/кг`,c:'live'},
+        {t:o.tot<0?'E < 0 — спутник связан с планетой':'E ≥ 0 — спутник улетит',c:'theory'}];
+      P1={title:'расстояние r(t), 10³ км',xl:'t, ч',x0:0,x1:T,y0:0,series:[{pts:S(4),kind:'live'}]}; }
+    return { lines, plots:[P1,
+      {title:'энергии во времени: Eкин, U, тепло; пунктир — сумма',xl:p.exp==='orbit'?'t, ч':'t, с',x0:0,x1:T,
+       series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')},{pts:S(3),kind:'live',color:css('--ink-3')},
+               {pts:(s.tr||[]).map(r=>[r[0],r[1]+r[2]+r[3]]),kind:'theory'}]} ]};
   },
   anchors(s,p){
     if(p.exp==='spring') return [{x:s.x,y:0},{x:0,y:0}];
@@ -8176,6 +8583,7 @@ momentum:{
       s.xs+=s.vsh*dt*k; s.xg+=s.vg*dt*k;
       if(p.trail){ s.tr1.push([s.xg,0.35]); s.tr2.push([s.xs,-0.35]);
         if(s.tr1.length>260) s.tr1.shift(); if(s.tr2.length>260) s.tr2.shift(); }
+      NB.rec(s,[s.t,p.M*s.vg,p.ms*s.vsh,0,0],0.02,300);
       return;
     }
     const r1=this.rad(p.m1), r2=this.rad(p.m2), R=r1+r2;
@@ -8206,6 +8614,27 @@ momentum:{
       s.tr1.push([s.x1,s.y1]); s.tr2.push([s.x2,s.y2]);
       if(s.tr1.length>300) s.tr1.shift(); if(s.tr2.length>300) s.tr2.shift();
     }
+    NB.rec(s,[s.t,p.m1*s.vx1,p.m2*s.vx2,p.m1*s.vy1,p.m2*s.vy2],0.02,300);
+  },
+  /* Поле тетради: проекции импульсов. У каждой шайбы — ступенька в миг
+     удара, у суммы — ровная линия (пунктир — m₁v₁ и 0). */
+  margin(s,p){
+    const F=NB.fmt, S=j=>NB.col(s,j), sum=(a,b)=>(s.tr||[]).map(r=>[r[0],r[a]+r[b]]);
+    if(s.mode==='recoil'){ const V=this.recoilV(p);
+      return { lines:[{t:`0 = MV + mv  ⇒  V = −mv/M = −${F(p.ms)}·${F(p.vs)}/${F(p.M)} = ${F(-V)} м/с`,c:'live'},
+        {t:`энергия делится обратно массам: Eснаряда/Eпушки = M/m = ${F(p.M/p.ms)}`,c:'theory'}],
+        plots:[{title:'импульсы пушки и снаряда, кг·м/с; сумма — 0',xl:'t, с',x0:0,x1:Math.max(s.t,2),
+          series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')},{pts:sum(1,2),kind:'live',color:css('--ink-3')},{f:()=>0,kind:'theory'}]}] };
+    }
+    const T=Math.max(s.t,3), P0=p.m1*p.v1, lines=[{t:`Σpx = ${F(p.m1*s.vx1+p.m2*s.vx2)} (было ${F(P0)}),  Σpy = ${F(p.m1*s.vy1+p.m2*s.vy2)} кг·м/с`,c:'live'}];
+    if(s.hit){ const a1=Math.atan2(s.vy1,s.vx1)*180/Math.PI, a2=Math.atan2(s.vy2,s.vx2)*180/Math.PI;
+      lines.push({t:`разлёт: ${F(a1)}° и ${F(a2)}°, между ними ${F(Math.abs(a1-a2))}°`,c:'ink'});
+      if(p.e===1&&Math.abs(p.m1-p.m2)<1e-9) lines.push({t:'равные массы, упругий удар: разлетаются под 90°',c:'theory'}); }
+    return { lines, plots:[
+      {title:'px шайб и сумма, кг·м/с; пунктир — m₁v₁',xl:'t, с',x0:0,x1:T,
+       series:[{pts:S(1),kind:'live'},{pts:S(2),kind:'live',color:css('--second')},{pts:sum(1,2),kind:'live',color:css('--ink-3')},{f:()=>P0,kind:'theory'}]},
+      {title:'py шайб и сумма, кг·м/с; пунктир — 0',xl:'t, с',x0:0,x1:T,
+       series:[{pts:S(3),kind:'live'},{pts:S(4),kind:'live',color:css('--second')},{pts:sum(3,4),kind:'live',color:css('--ink-3')},{f:()=>0,kind:'theory'}]} ]};
   },
   readouts(s,p){
     if(s.mode==='recoil'){
@@ -8404,6 +8833,18 @@ stability:{
      d = h·tgα/2. Когда оно достигает w/2, тело встаёт на ребро. */
   shift(p){ return p.h*Math.tan(p.ang*Math.PI/180)/2; },
   init(p){ return {t:0,phi:0,om:0,slide:0,vs:0,fallen:false,event:null,__stop:null}; },
+  /* Поле тетради: два независимых предела. Опрокидывание — точка опоры N
+     уходит к ребру (h·tgα/2 = w/2); скольжение — нужное трение tgα
+     превышает μ. Кто случится раньше, решает меньший угол. */
+  margin(s,p){
+    const F=NB.fmt, tA=this.tipAngle(p), sA=this.slipAngle(p), d=this.shift(p), tg=Math.tan(p.ang*Math.PI/180);
+    return { lines:[{t:`опрокинется при tgα = w/h: α = ${F(tA)}°`,c:'theory'},{t:`соскользнёт при tgα = μ: α = ${F(sA)}°`,c:'theory'},
+      {t:`сейчас α = ${F(p.ang)}°: ${this.verdict(p)}`,c:'live'}],
+      plots:[{title:'сдвиг точки опоры h·tgα/2, м; пунктир — край w/2',xl:'α, °',x0:0,x1:60,y0:0,y1:Math.max(p.w,d*1.2),dot:[p.ang,d],
+        series:[{f:a=>p.h*Math.tan(a*Math.PI/180)/2,kind:'live'},{f:()=>p.w/2,kind:'theory'}]},
+        {title:'нужное трение tgα; пунктир — μ',xl:'α, °',x0:0,x1:60,y0:0,y1:Math.max(1.8,p.mu*1.2),dot:[p.ang,tg],
+        series:[{f:a=>Math.tan(a*Math.PI/180),kind:'live'},{f:()=>p.mu,kind:'theory'}]} ]};
+  },
   step(s,dt,p){
     s.t+=dt;
     const verd=this.verdict(p), a=p.ang*Math.PI/180, g=p.g;
@@ -8644,14 +9085,36 @@ statics:{
     return {th,W,T,comp,Lr,balanced:true};
   },
   init(p){ return {t:0,rot:0,vrot:0,event:null,__stop:null}; },
+  /* Поле тетради: условие равновесия как функция того, что можно двигать.
+     Пунктир — формула, точка — нынешние параметры. */
+  margin(s,p){
+    const F=NB.fmt, d=this.solve(p), g=p.g;
+    if(p.sys==='lever') return { lines:[{t:`m₁g·a = m₂g·b: ${F(d.W1)}·${F(d.a)} ${Math.abs(d.tau)<0.5?'=':'≠'} ${F(d.W2)}·${F(d.b)}`,c:'live'},
+        {t:`момент M = m₂g·b − m₁g·a = ${F(d.tau)} Н·м`,c:'ink'},{t:`равновесие при a = m₂L/(m₁ + m₂) = ${F(d.balancedPiv)} м`,c:'theory'}],
+      plots:[{title:'момент сил тяжести от положения опоры, Н·м',xl:'a, м',x0:0,x1:p.L,dot:[p.piv,d.tau],
+        series:[{f:a=>d.W2*(p.L-a)-d.W1*a,kind:'theory'},{f:()=>0,kind:'theory'}]}] };
+    if(p.sys==='beam') return { lines:[{t:`R₁ + R₂ = Mg + mg = ${F(d.Wb+d.Wl)} Н`,c:'ink'},
+        {t:`R₂ = (Mg·L′/2 + mg·x)/L = ${F(d.R2)} Н,  R₁ = ${F(d.R1)} Н`,c:'live'},
+        {t:d.balanced?'обе реакции ≥ 0 — балка лежит':'реакция < 0: опора не тянет — балка опрокидывается',c:'theory'}],
+      plots:[{title:'реакции опор от положения груза, Н: < 0 — опрокидывание',xl:'x, м',x0:0,x1:Math.max(p.Lb,p.lpos)+0.5,dot:[p.lpos,d.R2],
+        series:[{f:x=>{ const q=this.solve(Object.assign({},p,{lpos:x})); return q.R2; },kind:'live'},{f:x=>{ const q=this.solve(Object.assign({},p,{lpos:x})); return q.R1; },kind:'live',color:css('--second')},{f:()=>0,kind:'theory'}]}] };
+    if(p.sys==='ladder') return { lines:[{t:`стена: F = (Mg/2 + mg·s)·ctgθ = ${F(d.Fw)} Н`,c:'live'},
+        {t:`трение пола держит не больше μN = ${F(d.avail)} Н`,c:'theory'},{t:d.slips?'нужно больше, чем есть, — лестница поедет':'хватает — стоит',c:'ink'}],
+      plots:[{title:'нужное трение от того, где человек, Н; пунктир — μN',xl:'доля длины',x0:0,x1:1,y0:0,dot:[p.sMan,d.need],
+        series:[{f:q=>this.solve(Object.assign({},p,{sMan:q})).need,kind:'live'},{f:()=>d.avail,kind:'theory'}]}] };
+    return { lines:[{t:`T·sinθ = mg  ⇒  T = mg/sinθ = ${F(d.T)} Н`,c:'live'},{t:`стержень сжат: T·cosθ = ${F(d.comp)} Н`,c:'ink'},
+        {t:'чем круче растяжка, тем меньше натяжение',c:'theory'}],
+      plots:[{title:'натяжение растяжки от угла к стене, Н',xl:'θ, °',x0:15,x1:75,y0:0,dot:[p.braceA,d.T],
+        series:[{f:a=>d.W/Math.sin(a*Math.PI/180),kind:'theory'}]}] };
+  },
   step(s,dt,p){
     s.t+=dt;
     // показательное (не гиперточное) вращение неуравновешенных систем
     const d=this.solve(p);
     let drive=0;
     if(p.sys==='lever'){                                         // настоящая динамика: ε = −M·cos φ / I
-      const I=p.m1*d.a*d.a+p.m2*d.b*d.b;
-      drive = -d.tau*Math.cos(s.rot)/Math.max(I,1e-9)/60;
+      const I=p.m1*d.a*d.a+p.m2*d.b*d.b;                       // невесомый стержень, точечные грузы
+      drive = -d.tau*Math.cos(s.rot)/Math.max(I,1e-9)/60;      // ε/60: ниже s.vrot += drive·dt·60 — итого ε·dt
     }
     else if(p.sys==='ladder' && d.slips) drive = -0.15;        // низ уезжает, угол падает: rot < 0
     else if(p.sys==='beam' && !d.balanced)                      // груз вынесен за опору — балка опрокидывается
@@ -9003,11 +9466,35 @@ rolling:{
   fNeed(p,beta){ return p.m*this.acc(p,beta)*beta; },
   fMax(p){ return p.mu*p.m*p.g*Math.cos(p.ang*Math.PI/180); },
   slips(p,beta){ return beta>0 && this.fNeed(p,beta)>this.fMax(p)+1e-9; },
-  tFinish(p,beta){ const a=this.acc(p,beta); return a>1e-9? Math.sqrt(2*p.L/a) : Infinity; },
+  /* Ускорение центра на самом деле: если трения не хватает, тело едет юзом,
+     и центр разгоняется как брусок с трением μ — g(sin α − μ cos α). */
+  aTr(p,beta){
+    if(!this.slips(p,beta)) return this.acc(p,beta);
+    const r=p.ang*Math.PI/180; return p.g*(Math.sin(r)-p.mu*Math.cos(r));
+  },
+  tFinish(p,beta){ const a=this.aTr(p,beta); return a>1e-9? Math.sqrt(2*p.L/a) : Infinity; },
   init(p){
     const st={t:0,event:null,__stop:null,done:{}};
     for(const b of this.BODIES) st[b.key]={s:0,v:0,fin:null};
+    st.tr=[[0,0,0,0,0]];
     return st;
+  },
+  /* Поле тетради: v(t) каждого тела — прямые с наклоном g sin α/(1+β);
+     и полка финиша v = √(2gh/(1+β)). */
+  margin(s,p){
+    const F=NB.fmt, act=this.active(p), r=p.ang*Math.PI/180, h=p.L*Math.sin(r);
+    const T=Math.max(s.t,...act.map(b=>this.tFinish(p,b.beta)).filter(isFinite))*1.05||1;
+    const lines=[{t:`a = g sin α/(1 + β),  h = L sin α = ${F(h)} м`,c:'ink'}];
+    for(const b of act){
+      const tf=this.tFinish(p,b.beta);
+      lines.push({t:`${b.name}: a = ${F(this.aTr(p,b.beta))} м/с², t = ${F(tf)} с${this.slips(p,b.beta)?' (юзом)':''}`,c:s[b.key].fin!==null?'live':'theory'});
+    }
+    const ser=[];
+    this.BODIES.forEach((b,i)=>{ if(!p[b.key]) return;
+      const a=this.aTr(p,b.beta), tf=this.tFinish(p,b.beta);
+      ser.push({pts:NB.col(s,i+1),kind:'live'},{f:t=>a*Math.min(t,tf),kind:'theory'}); });
+    const vmax=Math.sqrt(2*p.g*h)*1.05;
+    return {lines, plots:[{title:'скорость центра v(t) — чем меньше β, тем круче',xl:'t, с',x0:0,x1:T,y0:0,y1:vmax,series:ser}]};
   },
   step(s,dt,p){
     s.t+=dt;
@@ -9016,10 +9503,12 @@ rolling:{
       const o=s[b.key];
       if(o.fin!==null) continue;
       allDone=false;
-      const a=this.acc(p,b.beta);
-      o.v+=a*dt; o.s+=o.v*dt;
-      if(o.s>=p.L){ o.s=p.L; o.fin=s.t; }
+      // равноускоренно — считаем точно, а не накапливаем шаги
+      const a=this.aTr(p,b.beta), tf=this.tFinish(p,b.beta);
+      if(s.t>=tf){ o.s=p.L; o.v=a*tf; o.fin=tf; }
+      else { o.v=a*s.t; o.s=a*s.t*s.t/2; }
     }
+    NB.rec(s,[s.t].concat(this.BODIES.map(b=>s[b.key].v)),0.02,300);
     // как только финишировал первый — отмечаем событие
     if(!s.done.first){
       const fin=this.active(p).filter(b=>s[b.key].fin!==null);
@@ -9195,7 +9684,27 @@ buoyancy:{
   FA(p,d){ return this.rhoL(p)*p.g*this.subVol(p,d); },
   init(p){
     // тело начинает у поверхности и приходит к равновесию
-    return {t:0, d:0.02, v:0, rest:false, event:null, __stop:null};
+    return {t:0, d:0.02, v:0, rest:false, event:null, __stop:null, tr:[]};
+  },
+  /* осадка равновесия: F_A(d) = mg, ищем делением пополам (F_A монотонна) */
+  dEq(p){
+    const W=this.mass(p)*p.g, H=Math.min(this.height(p),p.depth);
+    if(this.FA(p,H)<=W) return H;
+    let lo=0, hi=H; for(let i=0;i<60;i++){ const m=(lo+hi)/2; if(this.FA(p,m)<W) lo=m; else hi=m; }
+    return (lo+hi)/2;
+  },
+  /* Поле тетради: F_A(d) = ρж g V_погр(d) против веса mg — пересечение и есть ватерлиния. */
+  margin(s,p){
+    const F=NB.fmt, W=this.mass(p)*p.g, H=Math.min(this.height(p),p.depth), rl=this.rhoL(p);
+    const FA=this.FA(p,s.d), de=this.dEq(p);
+    const lines=[{t:`F_A = ρж g V = ${F(rl)}·${F(p.g)}·${F(this.subVol(p,s.d))} = ${F(FA)} Н`,c:'live'},
+      {t:`mg = ${F(W)} Н,  ρ/ρж = ${F(p.rho/rl)}`,c:'ink'},
+      {t:this.floats(p)?`плавает: осадка ${F(de)} м, под водой ${F(100*this.subVol(p,de)/this.vol(p))} %`:'тонет: F_A < mg даже целиком',c:'theory'}];
+    const plots=[{title:'сила Архимеда от осадки, F_A(d)/mg',xl:'d, м',x0:0,x1:H,y0:0,y1:Math.max(1.3,this.FA(p,H)/W*1.05),dot:[s.d,FA/W],
+      series:[{f:d=>this.FA(p,d)/W,kind:'theory'},{f:()=>1,kind:'theory',color:'--ink'}]}];
+    if(p.mode!=='scale') plots.push({title:'осадка d(t) садится на ватерлинию',xl:'t, с',x0:0,x1:Math.max(4,s.t),y0:0,y1:H,dot:[s.t,s.d],
+      series:[{pts:NB.col(s,1),kind:'live'},{f:()=>de,kind:'theory'}]});
+    return {lines,plots};
   },
   step(s,dt,p){
     s.t+=dt;
@@ -9213,6 +9722,7 @@ buoyancy:{
     // дно сосуда: глубже погрузиться некуда
     if(s.d>Math.min(H,p.depth)){ s.d=Math.min(H,p.depth); if(s.v>0) s.v=0; }
     if(s.d<0){ s.d=0; if(s.v<0) s.v=0; }
+    NB.rec(s,[s.t,s.d,this.FA(p,s.d)/W],0.02,300);
     if(!s.rest && Math.abs(s.v)<1e-3 && s.t>1.2){
       s.rest=true; s.event={type:'rest',t:s.t};
       s.__stop=this.floats(p)
@@ -9668,11 +10178,25 @@ lift:{
     return {y:y0+σ*pr.s,v:σ*pr.v,a:σ*pr.acc,phase:pr.phase,T:pr.T};
   },
   weight(p,k){ return Math.max(0,p.m*(p.g+k.a)); },
-  init(p){ const s={t:0,event:null,__stop:null}; Object.assign(s,this.cabin(p,0)); return s; },
+  init(p){ const s={t:0,event:null,__stop:null}; Object.assign(s,this.cabin(p,0)); s.tr=[[0,this.weight(p,s)/(p.m*p.g),s.y,s.v]]; return s; },
+  /* Поле тетради: весы показывают m(g + a) — ступеньки перегрузки на разгоне
+     и торможении, ноль в свободном падении. Пунктир — профиль поездки. */
+  margin(s,p){
+    const F=NB.fmt, P=this.weight(p,s), mg=p.m*p.g, S=j=>NB.col(s,j);
+    const T=Math.max(s.t,p.mode==='trip'?this.profileOf(p,0).T*1.08:p.tBreak+Math.sqrt(2*p.H/p.g)*1.1);
+    return { lines:[{t:`P = m(g + a) = ${F(p.m)}·(${F(p.g)} ${s.a<0?'−':'+'} ${F(Math.abs(s.a))}) = ${F(P)} Н`,c:'live'},
+      {t:`весы: ${F(P/p.g)} кг,  перегрузка P/mg = ${F(P/mg)}`,c:'ink'},
+      {t:p.mode==='break'?`удар о дно: v = √(2gH) = ${F(Math.sqrt(2*p.g*p.H))} м/с`:`поездка займёт ${F(this.profileOf(p,0).T)} с`,c:'theory'}],
+      plots:[{title:'перегрузка P/mg(t): 1 — покой, 0 — невесомость',xl:'t, с',x0:0,x1:T,y0:0,y1:Math.max(1.5,(p.g+(p.a||0))/p.g*1.1),dot:[s.t,P/mg],
+        series:[{pts:S(1),kind:'live'},{f:t=>this.weight(p,this.cabin(p,t))/mg,kind:'theory'}]},
+        {title:'высота кабины h(t), м',xl:'t, с',x0:0,x1:T,y0:0,y1:p.H,dot:[s.t,s.y],
+        series:[{pts:S(2),kind:'live'},{f:t=>this.cabin(p,t).y,kind:'theory'}]} ]};
+  },
   step(s,dt,p){
     if(s.event) return;
     const t=s.t+dt, k=this.cabin(p,t);
     Object.assign(s,k); s.t=t;
+    NB.rec(s,[t,this.weight(p,k)/(p.m*p.g),k.y,k.v],0.03,300);
     if(p.mode==='trip'&&k.phase==='приехали'){
       s.event={t,type:'arrive'};
       if(p.stopEnd) s.__stop=`Лифт приехал: ${p.H} м за ${k.T.toFixed(2)} с`;
@@ -11526,6 +12050,21 @@ bernoulli:{
     const L=this.liq(p), A=this.areaAt(p,x);
     const D=2*Math.sqrt(A/Math.PI);              // эквивалентный диаметр круглой трубы
     return L.rho*this.vAt(p,x)*D/L.mu;
+  },
+  /* Поле тетради: Бернулли в узком месте с числами и вдоль трубы
+     H + v²/2g + y = const — сумма трёх «высот» не меняется. */
+  margin(s,p){
+    const F=NB.fmt, g=p.g, v1=this.vAt(p,this.X0), v2=this.vAt(p,0), H2=this.headAt(p,0);
+    const E=p.H1+v1*v1/(2*g);
+    return { lines:[
+      {t:`v = Q/A:  v₁ = ${F(v1)},  v₂ = ${F(v2)} м/с`,c:'live'},
+      {t:`H₂ = H₁ + (v₁² − v₂²)/2g − Δy = ${F(H2)} м`,c:'live'},
+      {t:`H + v²/2g + y = ${F(E)} м везде`,c:'theory'},
+      H2<0?{t:'H₂ < 0: в горле разрежение',c:'theory',b:true}:{t:`p₂ = ρ g H₂ = ${F(this.pAt(p,0)/1000)} кПа`,c:'ink'}],
+      plots:[{title:'напоры вдоль трубы: H(x), v²/2g, сумма',xl:'x, м',x0:this.X0,x1:this.X1,
+        y0:Math.min(0,H2-0.3),y1:Math.max(E,p.H1)*1.08,
+        series:[{f:x=>this.headAt(p,x),kind:'live'},{f:x=>{const v=this.vAt(p,x); return v*v/(2*g);},kind:'live',color:'--ink-3'},
+          {f:x=>this.headAt(p,x)+Math.pow(this.vAt(p,x),2)/(2*g)+this.yAt(p,x),kind:'theory'}]}]};
   },
   init(p){
     const parts=[];
@@ -20544,6 +21083,28 @@ atwood:{
     }
     return out;
   },
+  /* Список грузов с ускорением (вниз +) и натяжением нити, на которой висят. */
+  loads(p,sol){
+    const d=this.db(p), out=[];
+    for(const b of d.blocks) for(const port of this.portList(b)){
+      const it=d.items[b.id+':'+port]; if(!it||it.type!=='mass') continue;
+      const bot=port==='bot';
+      out.push({m:it.m, a:bot?sol.vars['aax:'+b.id]:sol.vars['a:'+b.id+':'+port], T:bot?sol.vars['Tbot:'+b.id]:sol.vars['T:'+b.id]});
+    }
+    return out;
+  },
+  /* Поле тетради: второй закон для каждого груза с числами и баланс
+     мощностей — идеальная нить работы не совершает, Σ T·a = 0. */
+  margin(s,p){
+    if(!this.validate(p).ok) return null;
+    const sol=this.solve(p); if(sol.status!=='ok') return null;
+    const F=NB.fmt, L=this.loads(p,sol);
+    const lines=[{t:'m a = m g − T   (a вниз +)',c:'ink'}];
+    L.slice(0,5).forEach((q,i)=>lines.push({t:`${i+1}) ${F(q.m)}·${F(q.a)} = ${F(q.m*p.g)} − ${F(q.T)}`,c:'live'}));
+    const P=L.reduce((z,q)=>z+q.T*q.a,0);
+    lines.push({t:`Σ T·a = ${F(Math.abs(P)<1e-9?0:P)} — нить работы не совершает`,c:'theory'});
+    return {lines,plots:[]};
+  },
   presets:[
     {name:'Классическая машина Атвуда',values:{__preset:'classic',g:10,mnew:10}},
     {name:'Равные массы: равновесие',values:{__preset:'equal',g:10,mnew:15}},
@@ -21836,6 +22397,22 @@ impact:{
       return {δ:u.d0+A*Math.cos(u.wu*τ),v:-A*u.wu*Math.sin(u.wu*τ),F:u.Fm*Math.cos(u.wu*τ),contact:true,uu_: u}; }
     return {δ:u.d0-p.e*p.v0*(t-u.tau),v:-p.e*p.v0,F:0,contact:false,uu_: u,after:true};
   },
+  /* Поле тетради: F(t) о стенку и о мат. Площади под кривыми равны:
+     ∫F dt = m v₀ (сжатие) + e m v₀ (отскок) = (1 + e) m v₀. */
+  margin(s,p){
+    const F=NB.fmt, u1=this.hit_(p,p.k1), u2=this.hit_(p,p.k2), J=(1+p.e)*p.m*p.v0;
+    const T=u2.tau*1000*1.05, tn=s.t/1000;
+    const part=k=>{ const r=[]; const t1=Math.min(tn,T/1000); if(t1<=0) return r;
+      for(let i=0;i<=80;i++){ const t=t1*i/80; r.push([t*1000,this.trackOf(p,k,t).F/1000]); } return r; };
+    return { lines:[
+      {t:`J = (1 + e) m v₀ = ${F(1+p.e)}·${F(p.m)}·${F(p.v0)} = ${F(J)} Н·с`,c:'theory'},
+      {t:`стенка: τ = ${F(u1.tau*1000)} мс, F_max = ${F(u1.Fm)} Н`,c:'live'},
+      {t:`мат:    τ = ${F(u2.tau*1000)} мс, F_max = ${F(u2.Fm)} Н`,c:'live'},
+      {t:`F_max·τ почти одинаково: удар мягче — дольше`,c:'ink'}],
+      plots:[{title:'сила удара F(t), кН — площадь одна и та же',xl:'t, мс',x0:0,x1:T,y0:0,y1:u1.Fm/1000*1.05,
+        series:[{pts:part(p.k1),kind:'live'},{pts:part(p.k2),kind:'live'},
+          {f:t=>this.trackOf(p,p.k1,t/1000).F/1000,kind:'theory'},{f:t=>this.trackOf(p,p.k2,t/1000).F/1000,kind:'theory'}]}]};
+  },
   startAt(p){ return 0.5*this.hit_(p,p.k2).tau; },           // мяч подлетает полудлительность удара о мат
   init(p){ return {t:-this.startAt(p)*1000,event:null,__stop:null}; },
   step(s,dt,p){
@@ -21994,7 +22571,27 @@ torricelli:{
   },
   level1(p,t){ const z=this.holes(p)[0], h0=Math.max(0,p.Y0-z), r=this.r(p), β=r*Math.sqrt(2*p.g/(1-r*r));
     const k=Math.sqrt(h0)-β*t/2; return z+(k>0?k*k:0); },
-  init(p){ return {t:0,Y:p.Y0,event:null,__stop:null,phase:0}; },
+  init(p){ return {t:0,Y:p.Y0,event:null,__stop:null,phase:0,tr:[[0,p.Y0,this.speeds(p,p.Y0)[0]]]}; },
+  /* время опустошения до отверстия при одном отверстии: √h₀ = βT/2 */
+  tEmpty(p){ const z=this.holes(p)[0], h0=Math.max(0,p.Y0-z), r=this.r(p), β=r*Math.sqrt(2*p.g/(1-r*r)); return β>0?2*Math.sqrt(h0)/β:Infinity; },
+  /* Поле тетради: v = √(2gh), дальность L = 2√(h z), и уровень Y(t) —
+     парабола по t для одного отверстия (dY/dt = −r v). */
+  margin(s,p){
+    const F=NB.fmt, z=this.holes(p), v=this.speeds(p,s.Y), h=Math.max(0,s.Y-z[0]);
+    const lines=[{t:`v = √(2g h) = √(2·${F(p.g)}·${F(h)}) = ${F(v[0])} м/с`,c:'live'},
+      {t:`дальность L = 2√(h z) = ${F(2*Math.sqrt(h*z[0]))} м`,c:'theory'}];
+    if(z.length>1) lines.push({t:`струи: ${v.map(F).join(' · ')} м/с`,c:'ink'});
+    if(p.fill) return {lines:lines.concat([{t:`дальше всех бьёт струя из z = Y₀/2 = ${F(p.Y0/2)} м`,c:'ink'}]),
+      plots:[{title:'дальность струи L(z) при постоянном уровне',xl:'z, м',x0:0,x1:p.Y0,y0:0,y1:p.Y0*1.08,dot:[z[0],2*Math.sqrt(h*z[0])],
+        series:[{f:q=>2*Math.sqrt(Math.max(0,(p.Y0-q)*q)),kind:'theory'}]}]};
+    const one=z.length===1, T=one?this.tEmpty(p):Math.max(10,s.t*1.3);
+    const X=Math.max(s.t,Math.min(T,600))*1.05;
+    if(one) lines.push({t:`вытечет до отверстия за T = 2√h₀/β = ${F(T)} с`,c:'theory'});
+    return {lines, plots:[{title:'уровень воды Y(t), м',xl:'t, с',x0:0,x1:X,y0:0,y1:p.Y0,dot:[s.t,s.Y],
+      series:[{pts:NB.col(s,1),kind:'live'}].concat(one?[{f:t=>this.level1(p,t),kind:'theory'}]:[])},
+      {title:'скорость струи v(t), м/с',xl:'t, с',x0:0,x1:X,y0:0,y1:this.speeds(p,p.Y0)[0]*1.05,dot:[s.t,v[0]],
+      series:[{pts:NB.col(s,2),kind:'live'}].concat(one?[{f:t=>this.speeds(p,this.level1(p,t))[0],kind:'theory'}]:[])}]};
+  },
   step(s,dt,p){
     if(s.event) return;
     s.phase=(s.phase+dt)%10;
@@ -22008,6 +22605,7 @@ torricelli:{
         s.Y=Math.max(bottomPart,Y+h*(k1+2*k2+2*k3+k4)/6); }
       s.t+=dt;
     }
+    NB.rec(s,[s.t,s.Y,this.speeds(p,s.Y)[0]],0.05,300);
     if(s.Y<=bottomPart+1e-9){ s.Y=bottomPart; s.event={type:'empty',t:s.t};
       s.__stop=`Вода вытекла до ${z.length>1?'нижнего ':''}отверстия за ${s.t.toFixed(1)} с`; }
   },
@@ -45010,6 +45608,7 @@ function drawAll(){
   if(typeof forceLegendLayer==='function') forceLegendLayer(sctx);
   drawGridNums(sctx);
   if(a.pages&&typeof pageMask==='function') pageMask(sctx);
+  if(a.def.margin&&typeof NB!=='undefined') NB.card(sctx,a);      // поле тетради: графики и формулы
   applyWorld(octx);
   const list=a.draft?a.annos.concat([a.draft]):a.annos;
   for(const an of list){
@@ -47790,6 +48389,8 @@ function viewInFrame(def,params){
     const r={l:q.left-w.left-6,t:q.top-w.top-6,r:q.right-w.left+6,b:q.bottom-w.top+6};
     if(r.r<=0||r.b<=0||r.l>=CW||r.t>=CH) continue;
     prep_.push(r); }
+  if(def.margin&&typeof NB!=='undefined'){ const a0=A(), R=a0&&NB.cardRect(Object.assign({},a0,{pages:null}));
+    if(R) prep_.push({l:R.l-6,t:R.t-6,r:R.l+R.w+10,b:R.t+R.h+10}); }
   if(!prep_.length) return f;
   const Ls=[0,...prep_.map(r=>r.r)], Rs=[CW,...prep_.map(r=>r.l)], Ts=[0,...prep_.map(r=>r.b)], Bs=[CH,...prep_.map(r=>r.t)];
   let best=null;
@@ -47929,7 +48530,7 @@ function sceneBlocks(g,rects){
   return out_.length>1?out_:null;
 }
 function pagesWanted(a){
-  return a&&a.def&&a.def.schema&&typeof isNarrow==='function'&&isNarrow()
+  return a&&a.def&&(a.def.schema||a.def.margin)&&typeof isNarrow==='function'&&isNarrow()
     &&CW<620&&CH>CW*0.9&&CH>=140&&prefGet('panelPages')!==false
     // у сцен с PV-диаграммой и прочими панелями поверх холста место уже поделено
     &&!['hud','energybox','pvbox','histobox','cmpbox'].some(id=>{ const el=document.getElementById(id);
@@ -47941,10 +48542,16 @@ function pagedView(a,v){
   const D0=DPR; DPR=2; let g=null;
   try{ g=inkTraceAt(a,v,true); }catch(_){ g=null; } finally{ DPR=D0; }
   if(!g||!g.grid) return v;
-  const pr=typeof a.def.pageRects==='function'?a.def.pageRects(a.params):a.def.pageRects, bl=pr?sceneBlocks(g,pr):inkBlocks(g); if(!bl) return v;
+  const pr=typeof a.def.pageRects==='function'?a.def.pageRects(a.params):a.def.pageRects;
+  let bl=pr?sceneBlocks(g,pr):inkBlocks(g);
+  /* Сцена с полем тетради: даже если сама помещается целиком, поле
+     графиков и формул идёт отдельной частью после неё */
+  if(!bl&&a.def.margin) bl=[{l:0,t:0,r:g.nx-1,b:g.ny-1}];
+  if(!bl) return v;
   const k0=PX_PER_M*v.scale, sc=1/g.k;
   const toW=(px,py)=>[v.x+(px-CW/2)/k0, v.y-(py-CH/2)/k0];
   const rects=bl.map(b=>{ const [x0,y1]=toW(b.l*sc,b.t*sc), [x1,y0]=toW((b.r+1)*sc,(b.b+1)*sc); return {x0,x1,y0,y1}; });
+  if(a.def.margin&&typeof NB!=='undefined'&&NB.cardSpec(a)) rects.push(Object.assign({card:true},rects[rects.length-1]));
   const key=rects.length+':'+a.def.title;
   const k=prev&&prev.key===key?Math.min(prev.k,rects.length-1):0;
   a.pages={rects,k,key,base:Object.assign({},v)};
@@ -47962,7 +48569,8 @@ function pageView(a){
    край кадра, иначе выглядят обрезанными кусками. */
 function pageMask(ctx){
   const a=A(); if(!a||!a.pages) return;
-  const r=a.pages.rects[a.pages.k], [x0,y0]=toScreen(r.x0,r.y1), [x1,y1]=toScreen(r.x1,r.y0), p=8;
+  const r=a.pages.rects[a.pages.k]; if(r.card) return;             // поле тетради закрывает холст само
+  const [x0,y0]=toScreen(r.x0,r.y1), [x1,y1]=toScreen(r.x1,r.y0), p=8;
   ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle=VIEW._halo||css('--canvas')||'#fff'; ctx.globalAlpha=0.82;
   ctx.beginPath(); ctx.rect(0,0,CW,CH); ctx.rect(x0-p,y0-p,x1-x0+2*p,y1-y0+2*p); ctx.fill('evenodd');
@@ -47989,15 +48597,22 @@ function refineByInk(a,v){
   const sl=inkTrace(a,v); if(!sl) return v;
   const bw=Math.max(1,sl.r-sl.l), bh=Math.max(1,sl.b-sl.t);
   const fieldOf=prefGet('fitMargin')!=null?+prefGet('fitMargin'):0.88;
-  let k=Math.min(CW*fieldOf/bw, CH*fieldOf/bh);
-  /* только увеличиваем: что «вылезает» за кадр — это силовые линии и оси,
-     они и должны уходить за край */
-  if(k<1.12) return v;
-  k=Math.min(k,3);
+  /* Поле тетради слева занимает свою полосу: рисунок вписываем справа от
+     него и при нужде уменьшаем, чтобы подписи не ушли под карточку */
+  const R=a.def.margin&&typeof NB!=='undefined'?NB.cardRect(Object.assign({},a,{pages:null})):null;
+  const fl=R?R.l+R.w+12:0, fw=CW-fl;
+  let k=Math.min(fw*fieldOf/bw, CH*fieldOf/bh);
+  /* без поля только увеличиваем: что «вылезает» за кадр — это силовые
+     линии и оси, они и должны уходить за край */
+  if(!R&&k<1.12) return v;
+  if(R&&sl.l>=fl&&k<1.12) k=1;
+  k=clamp(k,R?0.35:1,3);
   const ppm0=PX_PER_M*v.scale;
   const cx=(sl.l+sl.r)/2, cy=(sl.t+sl.b)/2;                          // центр следа на экране
   const wx=v.x+(cx-CW/2)/ppm0, wy=v.y-(cy-CH/2)/ppm0;               // он же в мире
-  return Object.assign({},v,{x:wx,y:wy,scale:clamp(v.scale*k,ZMIN,ZMAX)});
+  const sc=clamp(v.scale*k,ZMIN,ZMAX), k1=PX_PER_M*sc, shift=(fl+fw/2-CW/2)/k1;   // центр следа — в центр свободной полосы
+  if(R&&k===1&&sl.l>=fl) return v;
+  return Object.assign({},v,{x:wx-shift,y:wy,scale:sc});
 }
 function fitView(){ const a=A(); if(!a) return;
   let v=viewInFrame(a.def,a.params);
@@ -52729,7 +53344,7 @@ startup();
    когда её нет, значит скрипт умер по дороге, и надо чинить кэш.
    Номер выпуска тут же: сторож сверяет его с номером в разметке и ловит
    случай, когда служебный поток отдал файлы от разных версий. */
-window.PHYSIM_BUILD = '13.1.0';
+window.PHYSIM_BUILD = '13.2.0';
 window.PHYSIM_READY = true;
 
 ;
